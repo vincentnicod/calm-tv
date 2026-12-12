@@ -104,9 +104,10 @@ pgrep -f "[c]leanyourtv/watchdog.sh" >/dev/null || (sh $L/watchdog.sh </dev/null
 [ -e $L/DISABLE ] && exit 0   # LG's Home is selected: only the service runs (manager, Input key picker)
 [ -n "$SKIP" ] && exit 0
 
-# Staged already and nothing it is made from is newer (no update since): skip stage-home.sh, which starts Node while the TV is still booting
+# Staged already and nothing it is made from is newer (no update since): skip stage-home.sh, which starts Node while the TV is still booting.
+# Folders count too: a file removed from the launcher changes only its folder's time.
 if [ -f $L/home-overlay/appinfo.json ] && [ -f $L/home-overlay.staged ] &&
-  [ -z "$(find $L/app $L/stage-home.sh $L/jtool.js $ORIG -type f -newer $L/home-overlay.staged 2>/dev/null | head -n 1)" ]; then
+  [ -z "$(find $L/app $L/stage-home.sh $L/jtool.js $ORIG -newer $L/home-overlay.staged 2>/dev/null | head -n 1)" ]; then
   say "the launcher is staged as it is"
 else
   sh $L/stage-home.sh
