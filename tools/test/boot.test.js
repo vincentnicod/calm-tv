@@ -193,41 +193,40 @@ run(async () => {
   b = boot({ before: () => fs.writeFileSync(path.join(L, 'boot-unfinished'), '') });
   ok(!/mount --bind/.test(b.calls) && !fs.existsSync(path.join(L, 'boot-unfinished')), "boot: after an unfinished boot, LG's Home once");
 
-  // 5. the fast start: staged already, no launcher file newer: stage-home.sh is skipped; a newer file is staged
-  b = boot({
-    before: () => {
-      cp.spawnSync('sh', [path.join(L, 'stage-home.sh')], { env: env() });
-      const old = new Date(Date.now() - 60000);
-      fs.utimesSync(path.join(L, 'app', 'index.html'), old, old);
-    },
-  });
-  ok(/staged as it is/.test(b.log), 'boot: the staging is skipped when nothing changed');
+  // staged, then everything it is made from (files and folders) made older than the stamp, then the change: times are set by hand, so
+  // the result does not depend on how fast the machine is
+  const age = (f, ms) => fs.utimesSync(path.join(L, f), new Date(Date.now() - ms), new Date(Date.now() - ms));
   const restage = (what, change) =>
     boot({
       before: () => {
         cp.spawnSync('sh', [path.join(L, 'stage-home.sh')], { env: env() });
-        const old = new Date(Date.now() - 60000);
-        fs.utimesSync(path.join(L, 'home-overlay.staged'), old, old);
-        for (const f of ['app/index.html', 'stage-home.sh', 'jtool.js', 'backup/home-appinfo.orig.json'])
-          fs.utimesSync(path.join(L, f), new Date(Date.now() - 120000), new Date(Date.now() - 120000));
         change();
+        age('home-overlay.staged', 60000);
+        for (const f of ['app', 'app/index.html', 'stage-home.sh', 'jtool.js', 'backup/home-appinfo.orig.json']) age(f, 120000);
+        if (what.touch) for (const f of what.touch) age(f, 0);
       },
     });
-  b = restage('launcher', () => fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm 2</p>'));
+  // 5. the fast start: staged already, no launcher file newer: stage-home.sh is skipped; a newer file is staged
+  b = restage({}, () => {});
+  ok(/staged as it is/.test(b.log), 'boot: the staging is skipped when nothing changed');
+  b = restage({ touch: ['app/index.html'] }, () => fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm 2</p>'));
   ok(
     /was staged/.test(b.log) && read(path.join(L, 'home-overlay', 'index.html')) === '<p>calm 2</p>',
     'boot: a newer launcher file is staged'
   );
-  b = restage('script', () => fs.utimesSync(path.join(L, 'jtool.js'), new Date(), new Date()));
+  b = restage({ touch: ['jtool.js'] }, () => {});
   ok(/was staged/.test(b.log), 'boot: a newer staging script stages again (a service update)');
-  b = restage('removed', () => {
+  // only a file removed, nothing else changed: the folder's time shows it
+  b = restage({ touch: ['app'] }, () => {
     fs.writeFileSync(path.join(L, 'app', 'old.js'), '1');
     cp.spawnSync('sh', [path.join(L, 'stage-home.sh')], { env: env() });
     fs.unlinkSync(path.join(L, 'app', 'old.js'));
-    fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm 3</p>');
   });
-  ok(!fs.existsSync(path.join(L, 'home-overlay', 'old.js')), 'boot: a file gone from the launcher is removed from the staged copy');
-  b = restage('older content', () => {
+  ok(
+    /was staged/.test(b.log) && !fs.existsSync(path.join(L, 'home-overlay', 'old.js')),
+    'boot: a file gone from the launcher is removed from the staged copy'
+  );
+  b = restage({ touch: ['app'] }, () => {
     // a tar extraction keeps the archive's older time: the content still counts
     fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm 4</p>');
     const old = new Date(Date.now() - 600000);
