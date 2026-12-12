@@ -467,7 +467,8 @@ function derivedEpgUrl(playlistUrl) {
 }
 
 let refreshing = false;
-async function refresh(force) {
+// force: playlist and guide again; epgOnly: the guide again (it is over)
+async function refresh(force, epgOnly) {
   if (refreshing || !settings.playlistUrl) return;
   refreshing = true;
   status = { state: 'loading playlist', error: '' };
@@ -479,7 +480,7 @@ async function refresh(force) {
     }
     status = { state: 'idle', error: '' };
     const epgUrl = settings.epgUrl || playlist.epgUrl || derivedEpgUrl(settings.playlistUrl);
-    if (epgUrl && (force || !epg || epg.v !== 4 || Date.now() - epg.fetchedAt > REFRESH_MS)) {
+    if (epgUrl && (force || epgOnly || !epg || epg.v !== 4 || Date.now() - epg.fetchedAt > REFRESH_MS)) {
       status = { state: 'loading guide', error: '' };
       try {
         epg = await loadEpg(epgUrl, playlist.channels);
@@ -669,12 +670,28 @@ async function handle(req, res, u, body) {
 const guideId = c => (epg && epg.byId && epg.byId[c.id] ? c.id : (epg && epg.map && epg.map[c.key]) || c.id);
 
 // refresh once shortly after start (low priority), then twice a day
+// is the saved guide over: after a long time off it has only programmes that ended (cleanyourtv-WebOS 1622a1e); then it is downloaded
+// again shortly after start, without the playlist, and without waiting for the 12 hours of REFRESH_MS
+// A guide whose ids match no channel of the playlist is not "over": only a guide that has programmes and none ends after now is.
+function epgOver(g, nowMs) {
+  if (!g || !g.byId) return false;
+  const now = Math.floor(nowMs / 1000);
+  let any = false;
+  for (const id of Object.keys(g.byId)) {
+    const list = g.byId[id];
+    if (!list || !list.length) continue;
+    any = true;
+    if (list[list.length - 1][1] > now) return false;
+  }
+  return any;
+}
 function start() {
-  if (settings.playlistUrl) setTimeout(() => refresh(false), 20000);
+  // shortly after start: the guide again when the saved one is over (the playlist only when it is old, as always)
+  if (settings.playlistUrl) setTimeout(() => refresh(false, epgOver(epg, Date.now())), 20000);
   setInterval(() => refresh(false), 6 * 3600 * 1000).unref();
 }
 
 // ctx is not needed: this part keeps its own state
 const create = (/** @type {any} */ _ctx) => ({ name: 'live', prefix: '/api/live/', handle, start });
 
-module.exports = { create, handle, parseM3U, probe, derivedEpgUrl, nameKey };
+module.exports = { epgOver, create, handle, parseM3U, probe, derivedEpgUrl, nameKey };

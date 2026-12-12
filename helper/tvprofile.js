@@ -10,6 +10,15 @@
 //   homeSupported  LG's Home is the flutter or web app the launcher was written for; other kinds need "Set up anyway" (--force).
 //   tested, testedNote  the firmware or SDK is in compat.json (a trailing * matches a prefix).
 //   legacyNode     Node.js before 10 (webOS 5 and 6): the service avoids what Node 8 lacks (see AGENTS.md).
+//   rescanHome     1 where LG's Home is the Flutter app (webOS 24 and newer): the boot script has the app manager read the launcher's
+//                  folder through a moment of another UI language (scripts/rescan-home.sh) instead of restarting it. 0 elsewhere: where
+//                  LG's Home is the web kind (webOS 5 and 6) the app manager already calls it "web", so the rescan proves nothing, and
+//                  the web engine keeps LG's page; there sam is restarted as before.
+//   afterSam       the services scripts/after-sam.sh restarts after the app manager (sam) was restarted for the takeover, which happens
+//                  only when rescan-home.sh did not work. With the flutter or web Home: on webOS 25 (SDK 10) videooutputd and umediaserver
+//                  (video apps played with a black picture now and then), on webOS 26 (SDK 11) arccontroller and umediaserver (HDMI ARC
+//                  silent, black video). Found by cleanyourtv-WebOS (issues 21, 122, pull request 73). A file after-sam-services in the
+//                  service folder replaces the list on one TV.
 // To support a new kind of TV, change the rules here and add a case to tools/test/tvprofile.test.js.
 //
 // In the service: tvprofile.create({luna}) -> { get(), refresh() }, saved in tv.json.
@@ -52,6 +61,14 @@ function decide(facts, compat) {
     tested: !!testedNote,
     testedNote,
     legacyNode: nodeMajor > 0 && nodeMajor < 10,
+    rescanHome: homeKind === 'com.webos.app.home flutter',
+    afterSam: !/\s(?:flutter|web)$/.test(homeKind)
+      ? ''
+      : major === 11
+        ? 'arccontroller umediaserver'
+        : major === 10
+          ? 'videooutputd umediaserver'
+          : '',
   };
 }
 const readJson = (file, d) => {

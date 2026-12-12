@@ -26,6 +26,7 @@
 | `inputkey.js`, `inputhook.js`, `picker.js` | The Input key: the hook in LG's input processes, the key binds, the Inputs picker. |
 | `quick.js` | Quick settings: LG's picture mode, sound mode and sleep timer through LG's settings service, screen off, and the sleep timer's warning a minute before. The panel is the picker app's (`picker/app`, launch parameter `panel`). |
 | `system.js`, `oled.js` | The hidden System panel's readings from `/proc`, LG's own `/proc/lg/pm/temperature`, the flash chip's wear and, read only, the OLED panel's counters (`/mnt/lg/cmn_data/pnwash`, `panelcontroller/getPanelUsageTime` in 10-minute units). Each reading is left out where a TV does not have its source. |
+| `preload.js`, `zram.js`, `fstrim.js` | From cleanyourtv-WebOS: LG's preload policy per app (set again after each start, wake and every 5 minutes), compressed memory in RAM (zram, set at each start), the weekly `fstrim` of the writable partitions. The manager's Memory and ads screen (`manager/src/js/memory.js`). |
 | `vpn.js` | The VPN: WireGuard files (checked, kept root-only in `vpn/`), the keys given to `wireguard-go` over its control socket, a check every 30 seconds, the pause while a chosen app is in front (`apps.watchForeground`), the setup page on port 8770. `scripts/vpn.sh` sets the routes, the DNS redirect, the kill switch and blocks IPv6, all in RAM. |
 | `manager.js`, `updates.js`, `debloat.js` | The manager's API, updates from GitHub releases with rollback, switching the debloat. |
 | `live.js`, `notify.js`, `notifyapi.js` | One feature each. |
@@ -45,8 +46,9 @@ card are small and stay single files.
 1. `10-cleanyourtv-home` runs at boot and starts the service.
 2. `stage-home.sh` builds a directory holding the launcher plus an `appinfo.json` derived from this TV's own stock Home (saved in
    `backup/home-appinfo.orig.json` the first time), switched to the web type.
-3. The script **bind-mounts** that directory over `/usr/palm/applications/com.webos.app.home`, restarts the system app manager
-   (`sam`) so it reads the new Home, and launches Home again.
+3. The script **bind-mounts** that directory over `/usr/palm/applications/com.webos.app.home` and has the system app manager (`sam`)
+   read it: through a moment of another UI language (`rescan-home.sh`) where LG's Home is the Flutter app, otherwise by restarting `sam`
+   (then `after-sam.sh`). It opens the launcher only while Home or nothing is in front ([At boot](../tv-changes.md#at-boot)).
 4. A **watchdog** (`scripts/watchdog.sh`, one per boot, also while LG's Home shows) checks every 10 seconds that the service answers. It
    starts a stopped service again, less often when it keeps stopping, and keeps the log of the run that ended. If our Home stays
    unreachable for about a minute, it restores LG's Home until the next restart.

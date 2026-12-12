@@ -293,14 +293,70 @@ run(async () => {
   b = boot(['install', '--no-start', '--force']);
   ok(b.status === 0 && /continuing because of --force/.test(b.stderr), 'with --force it continues');
 
+  // the language helpers of rescan-home.sh
+  {
+    const jt = args => cp.spawnSync(process.execPath, [path.join(root, 'scripts', 'jtool.js')].concat(args), { encoding: 'utf8' });
+    const tmpOf = l => jt(['localetemp', l]).stdout.trim();
+    ok(
+      tmpOf('de-AT') === 'de' && tmpOf('sr-Latn-RS') === 'sr-Latn' && tmpOf('de') === 'de-DE' && tmpOf('') === '' && tmpOf('x"; rm') === '',
+      'the language for a moment: the last part dropped, a region added to a bare language, nothing for anything else'
+    );
+    const li = path.join(tmp, 'locale.json');
+    fs.writeFileSync(
+      li,
+      JSON.stringify({ settings: { localeInfo: { locales: { UI: 'de-AT', TV: 'de-AT', STT: 'de-DE' }, clock: 'locale' } } })
+    );
+    const set = jt(['localeset', li, 'de']);
+    ok(
+      jt(['localeui', li]).stdout.trim() === 'de-AT' &&
+        set.status === 0 &&
+        JSON.stringify(JSON.parse(set.stdout)) ===
+          JSON.stringify({ settings: { localeInfo: { locales: { UI: 'de', TV: 'de-AT', STT: 'de-DE' }, clock: 'locale' } } }),
+      'the language change touches only locales.UI'
+    );
+    fs.writeFileSync(li, JSON.stringify({ settings: {} }));
+    ok(jt(['localeset', li, 'de']).status !== 0 && jt(['localeui', li]).stdout.trim() === '', 'no localeInfo: nothing is changed');
+  }
   // bootstrap.sh asks tvprofile.js for the per-TV decisions instead of deciding itself
   const bootText = fs.readFileSync(path.join(root, 'scripts', 'bootstrap.sh'), 'utf8');
   const stop = fs.readFileSync(path.join(root, 'scripts', 'debloat-stop.sh'), 'utf8'),
     undo = fs.readFileSync(path.join(root, 'scripts', 'debloat-undo.sh'), 'utf8');
   ok(
-    /mount --bind \/tmp\/cleanyourtv-hosts \/etc\/hosts/.test(stop) && /umount \/etc\/hosts/.test(undo),
+    /mount --bind \/tmp\/cleanyourtv-hosts \$HOSTS/.test(stop) &&
+      /HOSTS=\$\{CYTV_HOSTS:-\/etc\/hosts\}/.test(stop) &&
+      /umount \/etc\/hosts/.test(undo),
     'where /etc/hosts is read-only (issue 11) the ad servers go into a copy in RAM, and the undo removes it'
   );
+  // the ad servers of the TV's own LG services country, also on a TV whose hosts file already has the lines of an earlier version
+  {
+    const fb = path.join(tmp, 'cc-bin');
+    cp.spawnSync('mkdir', ['-p', fb]);
+    fs.writeFileSync(path.join(fb, 'luna-send'), '#!/bin/sh\necho \'{"smartServiceCountryCode2": "DE"}\'\n', { mode: 0o755 });
+    const part = /HOSTS=\$\{CYTV_HOSTS[\s\S]*?# end of the ad servers\n/.exec(stop)[0];
+    const hosts = path.join(tmp, 'hosts');
+    const run = () =>
+      cp.spawnSync('sh', ['-c', part], {
+        env: Object.assign({}, process.env, { PATH: fb + ':' + process.env.PATH, CYTV_HOSTS: hosts }),
+        encoding: 'utf8',
+      });
+    // a hosts file with the lines of an earlier version (no country servers) and a line of the user's own
+    fs.writeFileSync(
+      hosts,
+      '127.0.0.1 localhost\n10.0.0.2 nas # mine\n127.0.0.1 eic.ads.lgtvcommon.com nl.ad.lgsmartad.com nl.info.lgsmartad.com # cleanyourtv-debloat\n' +
+        '::1 eic.ads.lgtvcommon.com nl.ad.lgsmartad.com nl.info.lgsmartad.com # cleanyourtv-debloat\n'
+    );
+    run();
+    const h1 = fs.readFileSync(hosts, 'utf8');
+    ok(
+      /^127\.0\.0\.1 eic\.ads\.lgtvcommon\.com nl\.ad\.lgsmartad\.com nl\.info\.lgsmartad\.com de\.ad\.lgsmartad\.com de\.info\.lgsmartad\.com # cleanyourtv-debloat$/m.test(
+        h1
+      ) && (h1.match(/# cleanyourtv-debloat/g) || []).length === 2,
+      "the debloat blocks the ad servers of the TV's country and replaces the older lines without them"
+    );
+    ok(/^10\.0\.0\.2 nas # mine$/m.test(h1) && /^127\.0\.0\.1 localhost$/m.test(h1), 'the other lines of the hosts file stay');
+    run();
+    ok(fs.readFileSync(hosts, 'utf8') === h1, 'a second run changes nothing');
+  }
   ok(
     /TV="node \$S\/helper\/tvprofile\.js"/.test(bootText) &&
       /\$TV get notifyWindow/.test(bootText) &&

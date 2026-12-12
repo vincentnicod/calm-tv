@@ -110,8 +110,8 @@ run(async () => {
   ok(
     r.j.returnValue === true &&
       started.length === 2 &&
-      /10-cleanyourtv-home;.*15-cleanyourtv-debloat.*DISABLE-DEBLOAT.*debloat-stop\.sh$/.test(started[1]),
-    'going back mounts our Home again, then the debloat by its boot rules'
+      /10-cleanyourtv-home open;.*15-cleanyourtv-debloat.*DISABLE-DEBLOAT.*debloat-stop\.sh$/.test(started[1]),
+    'going back mounts our Home again and opens it over the manager, then the debloat by its boot rules'
   );
   r = await ask('status', 'GET');
   ok(r.j.home.enabled === true && r.j.home.ours === false, "the status says CleanYourTV is chosen but LG's Home is showing");

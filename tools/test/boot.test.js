@@ -1,0 +1,322 @@
+// The Home takeover at boot (scripts/10-cleanyourtv-home, rescan-home.sh, after-sam.sh, stage-home.sh) with stand-ins for the TV's
+// programs: luna-send answers from files, mount copies the folder, systemctl and pkill are recorded, sleep returns at once.
+const fs = require('fs'),
+  path = require('path'),
+  cp = require('child_process'),
+  zlib = require('zlib');
+const { root, tmp, ok, run } = require('./lib');
+
+run(async () => {
+  const w = path.join(tmp, 'boot'),
+    fb = path.join(w, 'bin'),
+    L = path.join(w, 'cytv'),
+    H = path.join(w, 'home'),
+    initd = path.join(w, 'init.d'),
+    rdx = path.join(w, 'librdx'),
+    calls = path.join(w, 'calls'),
+    mounts = path.join(w, 'mounts'),
+    log = path.join(w, 'boot.log'),
+    state = path.join(w, 'state');
+  cp.spawnSync('mkdir', ['-p', fb]);
+  const tool = (n, s) => fs.writeFileSync(path.join(fb, n), '#!/bin/sh\n' + s + '\n', { mode: 0o755 });
+  const st = n => 'cat ' + path.join(state, n) + ' 2>/dev/null';
+  // luna-send: the foreground app (no answer while the file noanswer is there), the locale (de-AT), and Home's type as the app manager
+  // sees it: LG's kind until the UI language changes, the launcher's after it where the rescan works (the file rescans)
+  tool(
+    'luna-send',
+    'echo "luna $*" >> ' +
+      calls +
+      '\ncase "$*" in\n' +
+      '  *getForegroundAppInfo*) [ -f ' +
+      path.join(state, 'noanswer') +
+      ' ] || echo "{\\"returnValue\\": true, \\"appId\\": \\"$(' +
+      st('front') +
+      ')\\"}" ;;\n' +
+      '  *getSystemSettings*) echo \'{"settings":{"localeInfo":{"locales":{"UI":"\'"$(' +
+      st('ui') +
+      ')"\'","TV":"de-AT"}}}}\' ;;\n' +
+      '  *setSystemSettings*) u=$(echo "$*" | sed -n \'s/.*"UI":"\\([^"]*\\)".*/\\1/p\'); echo "$u" > ' +
+      path.join(state, 'ui') +
+      '; [ -f ' +
+      path.join(state, 'rescans') +
+      ' ] && echo web > ' +
+      path.join(state, 'hometype') +
+      '; [ -f ' +
+      path.join(state, 'nosettings') +
+      ' ] || echo \'{"returnValue": true}\' ;;\n' +
+      '  *getAppInfo*) echo "{\\"type\\": \\"$(' +
+      st('hometype') +
+      ')\\"}" ;;\n' +
+      '  *getSystemInfo*) echo \'{"sdkVersion": "10.2.2"}\' ;;\n' +
+      '  *launch*) echo launch-home >> ' +
+      calls +
+      ' ;;\n' +
+      'esac'
+  );
+  tool('mount', 'echo "mount $*" >> ' + calls + '; cp "$2"/appinfo.json "$3"/; echo "x $3 ext4 rw 0 0" >> ' + mounts);
+  tool('systemctl', 'echo "systemctl $*" >> ' + calls + '; case "$1" in cat|is-active) exit 0;; esac');
+  tool(
+    'pgrep',
+    'case "$*" in *helper.js*|*watchdog*) exit 0;; *flutter-client*) [ -f ' + path.join(state, 'lghome') + ' ];; *) exit 1;; esac'
+  );
+  tool('pkill', 'echo "pkill $*" >> ' + calls + '; case "$*" in *flutter-client*) rm -f ' + path.join(state, 'lghome') + ';; esac; exit 0');
+  tool('sleep', 'exit 0');
+  tool('nohup', 'echo "nohup $*" >> ' + calls);
+
+  const setup = opts => {
+    cp.spawnSync('rm', ['-rf', L, H, state, calls, mounts, log, rdx, initd, path.join(w, 'stamp')]);
+    cp.spawnSync('mkdir', ['-p', fb, L + '/app', L + '/backup', H, state, rdx, initd]);
+    for (const f of ['10-cleanyourtv-home', 'rescan-home.sh', 'after-sam.sh', 'stage-home.sh', 'jtool.js', 'reload-home.sh'])
+      fs.copyFileSync(path.join(root, 'scripts', f), path.join(L, f));
+    fs.copyFileSync(path.join(root, 'helper', 'tvprofile.js'), path.join(L, 'tvprofile.js'));
+    fs.writeFileSync(path.join(L, 'watchdog.sh'), '');
+    fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm</p>');
+    fs.writeFileSync(path.join(L, 'backup', 'home-appinfo.orig.json'), '{"id":"com.webos.app.home","type":"flutter","main":"x"}');
+    fs.writeFileSync(path.join(H, 'appinfo.json'), '{"id":"com.webos.app.home","type":"flutter"}');
+    fs.writeFileSync(mounts, '');
+    fs.writeFileSync(path.join(state, 'ui'), 'de-AT');
+    fs.writeFileSync(path.join(state, 'front'), opts.front || '');
+    const kind = opts.kind || 'flutter';
+    fs.writeFileSync(path.join(L, 'backup', 'home-appinfo.orig.json'), '{"id":"com.webos.app.home","type":"' + kind + '","main":"x"}');
+    fs.writeFileSync(path.join(state, 'hometype'), kind);
+    if (opts.rescanWorks !== false) fs.writeFileSync(path.join(state, 'rescans'), '');
+    if (opts.noanswer) fs.writeFileSync(path.join(state, 'noanswer'), '');
+    if (opts.lgHome) fs.writeFileSync(path.join(state, 'lghome'), '');
+    fs.symlinkSync(path.join(L, '10-cleanyourtv-home'), path.join(initd, '10-cleanyourtv-home'));
+    if (opts.before) opts.before();
+  };
+  const env = extra =>
+    Object.assign(
+      {},
+      process.env,
+      {
+        CYTV_BIN: fb,
+        CYTV_DIR: L,
+        CYTV_HOME: H,
+        CYTV_BOOT_LOG: log,
+        CYTV_MOUNTS: mounts,
+        CYTV_INITD: initd,
+        CYTV_RDX: rdx,
+        CYTV_STAMP: path.join(w, 'stamp'),
+        CYTV_TMP: w,
+        CYTV_BOOT_BG: '1',
+      },
+      extra || {}
+    );
+  const read = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
+  // the script runs as init.d does (its path under init.d); its background part is waited for
+  const boot = (opts, wait, args) => {
+    setup(opts || {});
+    const script = opts && opts.direct ? path.join(L, '10-cleanyourtv-home') : path.join(initd, '10-cleanyourtv-home');
+    const r = cp.spawnSync('sh', [script].concat(args || []), { env: env(opts && opts.env), encoding: 'utf8' });
+    for (let i = 0; i < 60 && wait && !wait(); i++) cp.spawnSync('/bin/sleep', ['0.05']);
+    cp.spawnSync('/bin/sleep', ['0.2']);
+    return { r, calls: read(calls), log: read(log) };
+  };
+
+  // the last line each branch of the takeover writes: the background part has ended its decision
+  const decided = () => /launcher opened|left as it is|nothing opened|launcher is in front|opened again/.test(read(log));
+
+  // 1. the rescan works: no sam restart, the language goes back, LG's Home is stopped and the launcher opened (nothing was in front)
+  let b = boot({ lgHome: true }, decided);
+  ok(/mount --bind .*home-overlay/.test(b.calls), 'boot: the launcher folder is mounted over Home');
+  ok(!/systemctl restart sam/.test(b.calls), 'boot: the app manager is not restarted when the rescan works');
+  ok(
+    read(path.join(state, 'ui')).trim() === 'de-AT' && !fs.existsSync(path.join(L, 'locale-ui.restore')),
+    'boot: the UI language is put back'
+  );
+  ok(/setSystemSettings .*"UI":"de"[^-]/.test(b.calls), 'boot: the rescan sets the bare language for a moment');
+  ok(/pkill -f \[f\]lutter-client/.test(b.calls) && /launch-home/.test(b.calls), "boot: LG's Home is stopped and the launcher opened");
+  ok(!fs.existsSync(path.join(L, 'boot-unfinished')), 'boot: the boot guard is removed when the takeover ends');
+
+  // 2. the TV started on an input: nothing is opened over it
+  b = boot({ front: 'com.webos.app.hdmi3' }, decided);
+  ok(!/launch-home/.test(b.calls) && /hdmi3 in front: left as it is/.test(b.log), 'boot: an input in front is not covered by Home');
+
+  // 2b. the app manager does not answer (busy right after the rescan): that is not "nothing in front", nothing is opened
+  b = boot({ noanswer: true }, decided);
+  ok(!/launch-home/.test(b.calls) && /did not answer: nothing opened/.test(b.log), 'boot: no answer from the app manager opens nothing');
+
+  // 2c. Back to CleanYourTV in the manager (argument open): Home opens over the manager, not over another app
+  b = boot({ direct: true, front: 'com.cleanyourtv.manager' }, decided, ['open']);
+  ok(/launch-home/.test(b.calls), 'boot: with "open" the launcher opens over the manager');
+  b = boot({ direct: true, front: 'com.cleanyourtv.manager' }, decided);
+  ok(!/launch-home/.test(b.calls), 'boot: at boot the manager in front is left as it is');
+
+  // 3. the rescan does not work: sam is restarted, after-sam restarts what this TV needs, and an app the user opened is left alone
+  b = boot({ rescanWorks: false, front: 'youtube.leanback.v4' }, decided);
+  ok(/systemctl restart sam/.test(b.calls), 'boot: sam is restarted when the rescan did not work');
+  ok(/systemctl restart videooutputd/.test(b.calls) && /systemctl restart umediaserver/.test(b.calls), 'boot: after-sam on webOS 25');
+  ok(
+    !/launch-home/.test(b.calls) && !/app-id/.test(b.calls) && /youtube\.leanback\.v4 in front: left as it is/.test(b.log),
+    'boot: after the sam restart an app in front is never covered or reloaded'
+  );
+  ok(
+    /Home is still flutter after the rescan/.test(b.log) && read(path.join(state, 'ui')).trim() === 'de-AT',
+    'boot: a rescan that did not work puts the language back'
+  );
+  b = boot({ rescanWorks: false, front: '', noanswer: true }, () => /did not answer after the sam restart/.test(read(log)));
+  ok(!/launch-home/.test(b.calls), 'boot: after the sam restart, no answer from the app manager opens nothing');
+  b = boot({ rescanWorks: false, front: '' }, decided);
+  ok(/launch-home/.test(b.calls), 'boot: after the sam restart with nothing in front, the launcher is opened');
+
+  // 3b. LG's Home is the web kind (webOS 5 and 6): no rescan (it would prove nothing); sam is restarted, LG's web page is closed
+  b = boot({ kind: 'web', front: 'com.webos.app.home', env: { CYTV_TV_SDK: '' } }, decided);
+  ok(
+    !/setSystemSettings/.test(b.calls) && /systemctl restart sam/.test(b.calls),
+    "boot: where LG's Home is the web kind, sam is restarted without a language change"
+  );
+  // 3c. home-rescan-off: sam is restarted even on a Flutter Home
+  b = boot({ before: () => fs.writeFileSync(path.join(L, 'home-rescan-off'), '') }, decided);
+  ok(/systemctl restart sam/.test(b.calls) && !/setSystemSettings/.test(b.calls), 'boot: home-rescan-off restarts sam instead');
+  // 3d. after-sam-services: the services of this file are restarted instead of the profile's
+  b = boot({ rescanWorks: false, before: () => fs.writeFileSync(path.join(L, 'after-sam-services'), 'foo; rm -rf x\n') }, decided);
+  ok(/systemctl restart foorm-rfx|systemctl restart foo/.test(b.calls) && !/rm -rf/.test(b.calls), 'boot: after-sam-services, filtered');
+
+  // 3e. run from init.d without CYTV_BOOT_BG: the first process returns at once, the takeover runs in the background
+  {
+    setup({});
+    const t0 = Date.now();
+    const e = env();
+    delete e.CYTV_BOOT_BG;
+    const r = cp.spawnSync('sh', [path.join(initd, '10-cleanyourtv-home')], { env: e, encoding: 'utf8' });
+    for (let i = 0; i < 80 && !decided(); i++) cp.spawnSync('/bin/sleep', ['0.05']);
+    ok(
+      r.status === 0 && Date.now() - t0 < 8000 && /boot script started/.test(read(log)) && decided(),
+      'boot: from init.d the takeover runs in the background'
+    );
+    for (let i = 0; i < 40 && fs.existsSync(path.join(L, 'boot-unfinished')); i++) cp.spawnSync('/bin/sleep', ['0.05']);
+    ok(!fs.existsSync(path.join(L, 'boot-unfinished')), 'boot: and the guard is removed when it ends');
+  }
+
+  // 4. the boot guard: a boot that went down during the takeover gives LG's Home once
+  b = boot({ before: () => fs.writeFileSync(path.join(L, 'boot-unfinished'), '') });
+  ok(!/mount --bind/.test(b.calls) && !fs.existsSync(path.join(L, 'boot-unfinished')), "boot: after an unfinished boot, LG's Home once");
+
+  // 5. the fast start: staged already, no launcher file newer: stage-home.sh is skipped; a newer file is staged
+  b = boot({
+    before: () => {
+      cp.spawnSync('sh', [path.join(L, 'stage-home.sh')], { env: env() });
+      const old = new Date(Date.now() - 60000);
+      fs.utimesSync(path.join(L, 'app', 'index.html'), old, old);
+    },
+  });
+  ok(/staged as it is/.test(b.log), 'boot: the staging is skipped when nothing changed');
+  const restage = (what, change) =>
+    boot({
+      before: () => {
+        cp.spawnSync('sh', [path.join(L, 'stage-home.sh')], { env: env() });
+        const old = new Date(Date.now() - 60000);
+        fs.utimesSync(path.join(L, 'home-overlay.staged'), old, old);
+        for (const f of ['app/index.html', 'stage-home.sh', 'jtool.js', 'backup/home-appinfo.orig.json'])
+          fs.utimesSync(path.join(L, f), new Date(Date.now() - 120000), new Date(Date.now() - 120000));
+        change();
+      },
+    });
+  b = restage('launcher', () => fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm 2</p>'));
+  ok(
+    /was staged/.test(b.log) && read(path.join(L, 'home-overlay', 'index.html')) === '<p>calm 2</p>',
+    'boot: a newer launcher file is staged'
+  );
+  b = restage('script', () => fs.utimesSync(path.join(L, 'jtool.js'), new Date(), new Date()));
+  ok(/was staged/.test(b.log), 'boot: a newer staging script stages again (a service update)');
+  b = restage('removed', () => {
+    fs.writeFileSync(path.join(L, 'app', 'old.js'), '1');
+    cp.spawnSync('sh', [path.join(L, 'stage-home.sh')], { env: env() });
+    fs.unlinkSync(path.join(L, 'app', 'old.js'));
+    fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm 3</p>');
+  });
+  ok(!fs.existsSync(path.join(L, 'home-overlay', 'old.js')), 'boot: a file gone from the launcher is removed from the staged copy');
+  b = restage('older content', () => {
+    // a tar extraction keeps the archive's older time: the content still counts
+    fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm 4</p>');
+    const old = new Date(Date.now() - 600000);
+    fs.utimesSync(path.join(L, 'app', 'index.html'), old, old);
+    cp.spawnSync('sh', [path.join(L, 'stage-home.sh')], { env: env() });
+  });
+  ok(read(path.join(L, 'home-overlay', 'index.html')) === '<p>calm 4</p>', 'boot: a changed file with an older time is still copied');
+
+  // 6. the AirPlay crash report the language change caused is removed; any other crash report stays
+  {
+    setup({});
+    fs.writeFileSync(path.join(w, 'stamp'), '');
+    const later = new Date(Date.now() + 5000);
+    const rep = (n, prog) => {
+      fs.writeFileSync(path.join(rdx, n), zlib.gzipSync('Signal: 6\nCmdline: ' + prog + '\n'));
+      fs.utimesSync(path.join(rdx, n), later, later);
+    };
+    rep('RDXDErr2_LunaExecutable_1.gz', '/usr/palm/applications/airplay/LunaExecutable');
+    rep('RDXDErr2_LunaExecutable_2.gz', '/usr/palm/applications/other/LunaExecutable');
+    const fn = /\ndrop_airplay_crash\(\) \{[\s\S]*?\n\}\n/.exec(read(path.join(root, 'scripts', '10-cleanyourtv-home')))[0];
+    const sh =
+      'up() { echo 1; }\nsay() { echo "$*" >> ' +
+      log +
+      '; }\nRDX=' +
+      rdx +
+      '\nSTAMP=' +
+      path.join(w, 'stamp') +
+      fn +
+      'drop_airplay_crash\n';
+    cp.spawnSync('sh', ['-c', sh], { env: env() });
+    ok(
+      !fs.existsSync(path.join(rdx, 'RDXDErr2_LunaExecutable_1.gz')) && fs.existsSync(path.join(rdx, 'RDXDErr2_LunaExecutable_2.gz')),
+      'boot: only the AirPlay crash report is removed, so a power-off stays a power-off'
+    );
+  }
+
+  // 7. a language change that did not finish (power lost) is put back at the next boot
+  b = boot({
+    before: () => {
+      fs.writeFileSync(path.join(state, 'ui'), 'fr');
+      fs.writeFileSync(path.join(L, 'locale-ui.restore'), 'de-AT\n');
+    },
+  });
+  ok(
+    read(path.join(state, 'ui')).trim() === 'de-AT' && !fs.existsSync(path.join(L, 'locale-ui.restore')),
+    'boot: a half-done change is undone'
+  );
+
+  // 7b. settingsservice does not answer at the boot restore: no rescan this time (sam is restarted), and the restore is tried again
+  b = boot(
+    {
+      before: () => {
+        fs.writeFileSync(path.join(state, 'ui'), 'de');
+        fs.writeFileSync(path.join(L, 'locale-ui.restore'), 'de-AT\n');
+        fs.writeFileSync(path.join(state, 'nosettings'), '');
+      },
+    },
+    decided
+  );
+  ok(
+    /trying again for two minutes/.test(b.log) && /no rescan this time/.test(b.log) && /systemctl restart sam/.test(b.calls),
+    'boot: a language that could not be put back is tried again, and the app manager is restarted instead'
+  );
+  ok(!/the UI language is de-AT again/.test(b.log), 'boot: and the log does not claim it was put back');
+
+  // 8. LG's Home selected (DISABLE): only the service runs
+  b = boot({ before: () => fs.writeFileSync(path.join(L, 'DISABLE'), '') });
+  ok(!/mount/.test(b.calls), "boot: with LG's Home selected nothing is mounted");
+
+  // 9. power-report.sh (Share log, diagnose.sh): the start's timeline from LG's boot log, the first two minutes only
+  {
+    const bl = path.join(w, 'bootd.log');
+    fs.writeFileSync(
+      bl,
+      'PERFORMANCE( 10.406513600) : Boot) BOOTD_START\n' +
+        "DEBUG( 15.739674700) : BootSequencer) 'com.webos.app.home' is foreground\n" +
+        'DEBUG( 27.327161600) : BootSequencer) foreground is empty\n' +
+        'DEBUG( 50.488941540) : Service) Handle-getBootStatus:Sender(x)\n' +
+        'PERFORMANCE(5298.878031400) : Boot) OLD_POWERSTATUS_active\n'
+    );
+    const r = cp.spawnSync('sh', [path.join(root, 'scripts', 'power-report.sh')], {
+      env: env({ CYTV_BOOTD_LOG: bl }),
+      encoding: 'utf8',
+    });
+    ok(
+      r.status === 0 &&
+        /\n10\.4 BOOTD_START\n15\.7 'com\.webos\.app\.home' is foreground\n27\.3 foreground is empty\n/.test(r.stdout) &&
+        !/5298|getBootStatus/.test(r.stdout),
+      'power report: the start, second by second'
+    );
+  }
+});

@@ -9,7 +9,7 @@ var INFO = {
     'Stable releases are what most people want. A test build is a change someone asks you to try, built from a branch of the repository; it can be less finished. Choose a test build here, then use the Launcher and Service rows to install it. Going back to Stable offers the latest release again.',
   'Go back to launcher': 'Swaps the previous launcher version back in. The newer one stays available as an update.',
   'Back to CleanYourTV':
-    'LG’s Home is showing for now (the launcher’s LG Home button). This puts CleanYourTV back as Home without restarting the TV; the screen goes black for a moment. A restart does the same.',
+    'LG’s Home is showing for now (the launcher’s LG Home button). This puts CleanYourTV back as Home without restarting the TV and opens it (on webOS 5 and 6 the screen goes black for a moment). A restart does the same.',
   'CleanYourTV as Home':
     'On: the Home button opens this launcher. Off: LG\u2019s own Home. Switching restarts the TV (about a minute); the service keeps running either way.',
   'Debloat LG\u2019s ads and telemetry':
@@ -85,7 +85,7 @@ var INFO = {
   'Update to': 'A newer package is available. Install it before the setup: it may contain fixes for your firmware.',
   'Take over the Input key': 'The remote\u2019s Input button opens our Inputs list instead of LG\u2019s picker. You can change this later.',
   'Set up now':
-    'Installs the launcher, replaces LG\u2019s Home at boot and starts the service. About a minute; the screen blinks once. If the new Home does not come up, the setup removes itself and restarts the TV.',
+    'Installs the launcher, replaces LG\u2019s Home at boot and starts the service. About a minute; on webOS 5 and 6 the screen blinks once. If the new Home does not come up, the setup removes itself and restarts the TV.',
   'Set up anyway':
     'Your firmware is not in the compatibility list and LG\u2019s Home looks different. This tries it anyway; a failed start restarts the TV with LG\u2019s Home.',
 };

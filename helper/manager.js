@@ -42,7 +42,7 @@ function backToOurs() {
   exec.detached(
     'sleep 1; sh ' +
       P.D +
-      '/10-cleanyourtv-home; [ -e ' +
+      '/10-cleanyourtv-home open; [ -e ' +
       P.INITD +
       '/15-cleanyourtv-debloat ] && [ ! -e ' +
       P.D +

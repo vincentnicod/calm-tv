@@ -106,7 +106,9 @@ function differs(offered, installed, offeredBuild, installedBuild) {
   if (!offered) return false;
   if (cmp(offered, installed) > 0) return true;
   if (offeredBuild) return offeredBuild !== installedBuild;
-  return !!installedBuild && offered !== installed;
+  // a test build installed with the channel back on stable: the release is offered, also one of the same version (a test build carries
+  // the version of the release it leads to, but not its files; cleanyourtv-WebOS 91fd032)
+  return !!installedBuild;
 }
 
 function create(ctx) {

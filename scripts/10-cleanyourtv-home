@@ -1,29 +1,180 @@
 #!/bin/sh
-# Replace LG's Home with the CleanYourTV launcher (RAM-only; reboot without this script restores stock).
+# Replace LG's Home with the Calm TV launcher (RAM-only; reboot without this script restores stock).
 # Use LG's Home instead: the switch in the manager app (creates /media/developer/cleanyourtv/DISABLE and restarts the TV).
-export PATH=/usr/bin:/usr/sbin:/bin:/sbin:$PATH
-L=/media/developer/cleanyourtv
-H=/usr/palm/applications/com.webos.app.home
+#   10-cleanyourtv-home          at boot (from init.d) and for the setup
+#   10-cleanyourtv-home keep     after an update: an already mounted Home is not reloaded
+#   10-cleanyourtv-home open     the manager's Back to CleanYourTV and the setup: Home is opened also over our own apps (the manager)
+# The launcher's folder is mounted over LG's Home app, then the app manager (sam) reads it again: where LG's Home is the Flutter app
+# (webOS 24 and newer) through a moment of another UI language (rescan-home.sh: no black screen), elsewhere and where that does not work
+# by restarting sam (the screen goes black for a few seconds). The fast start, the background start, the boot guard and the AirPlay crash
+# report below follow cleanyourtv-WebOS (pull requests 274, 313, 325 and its issue 302), written again for this project. Each step is
+# written to /tmp/cleanyourtv-boot.log. The CYTV_ variables are for the tests; on the TV none is set.
+export PATH=${CYTV_BIN:+$CYTV_BIN:}/usr/bin:/usr/sbin:/bin:/sbin:$PATH
+L=${CYTV_DIR:-/media/developer/cleanyourtv}
+H=${CYTV_HOME:-/usr/palm/applications/com.webos.app.home}
+LOG=${CYTV_BOOT_LOG:-/tmp/cleanyourtv-boot.log}
+MOUNTS=${CYTV_MOUNTS:-/proc/mounts}
+INITD=${CYTV_INITD:-/var/lib/webosbrew/init.d}
+RDX=${CYTV_RDX:-/tmp/var/log/reports/librdx}
+STAMP=${CYTV_STAMP:-/tmp/cleanyourtv-rescan.stamp}
+GUARD=$L/boot-unfinished
+ORIG=$L/backup/home-appinfo.orig.json
+up() { cut -d' ' -f1 /proc/uptime 2>/dev/null; }
+say() { echo "$(up) home: $*" >> $LOG; }
+# the app in front: its id, empty when nothing is, "?" when the app manager did not answer (busy right after a rescan or a restart:
+# never taken for "nothing in front", so Home is not opened over an input or an app). Asked up to three times.
+front() {
+  for t in 1 2 3; do
+    r=$(luna-send -n 1 -w 5000 -f luna://com.webos.applicationManager/getForegroundAppInfo '{}' </dev/null 2>/dev/null)
+    if echo "$r" | grep -q '"returnValue": *true'; then
+      echo "$r" | sed -n 's/.*"appId": *"\([^"]*\)".*/\1/p' | head -n 1
+      return 0
+    fi
+    [ $t = 3 ] || sleep 1
+  done
+  echo "?"
+}
+open_home() { luna-send -n 1 -w 10000 -f luna://com.webos.applicationManager/launch '{"id":"com.webos.app.home"}' </dev/null >/dev/null 2>&1; }
+# what may be covered by Home: nothing, Home itself and, with "open", our own apps
+may_open() {
+  case "$1" in
+    "" | com.webos.app.home) return 0 ;;
+    com.cleanyourtv.*) [ "$OPEN" = 1 ] ;;
+    *) return 1 ;;
+  esac
+}
+# LG's own Home where it is the Flutter app (webOS 24 and newer). Once the launcher is mounted, a Home program that still runs is LG's.
+lg_home() { pgrep -f "[f]lutter-client -i com\.webos\.app\.home( |$)" >/dev/null; }
+stop_lg_home() { pkill -f "[f]lutter-client -i com\.webos\.app\.home( |$)"; }
+# a Home page in the web engine (LG's own where LG's Home is the web kind, webOS 5 and 6): closed by the engine itself, its process only
+# when the engine refused (as undo-home.sh does: a killed page can be reopened by the engine from the old folder)
+web_home_pid() { pgrep -f "[a]pp-id=com\.webos\.app\.home( |$)" | head -n 1; }
+close_web_home() {
+  p=$(web_home_pid)
+  [ -n "$p" ] || return 0
+  luna-send -n 1 -w 5000 luna://com.palm.webappmanager/killApp '{"appId":"com.webos.app.home"}' </dev/null >/dev/null 2>&1
+  for i in 1 2 3 4 5; do [ "$(web_home_pid)" = "$p" ] || return 0; sleep 1; done
+  kill "$p" 2>/dev/null
+}
+# Issue 302 of cleanyourtv-WebOS: the language change makes LG's AirPlay service abort on some TVs (seen on webOS 25). LG's fault manager
+# keeps that as a crash report, and at the next power-off the TV runs the report's recovery: it restarts instead of switching off
+# properly. Only a report of the AirPlay program that is newer than the stamp (written before any language change of this run) is
+# removed; any other crash stays for LG's recovery.
+drop_airplay_crash() {
+  [ -f $STAMP ] && [ -d $RDX ] || return 0
+  for f in $(find $RDX -type f -newer $STAMP -name 'RDXDErr2_LunaExecutable*' 2>/dev/null); do
+    gzip -dc "$f" 2>/dev/null | grep -q "^Cmdline: /usr/palm/applications/airplay/LunaExecutable" || continue
+    rm -f "$f" && say "the AirPlay crash report the language change caused was removed, so the next power-off is a normal one"
+  done
+}
+OPEN=""
+[ "$1" = open ] && OPEN=1
+
+# At boot the Homebrew Channel runs init.d one script after another and clears its failsafe flag only when all have ended; a TV switched
+# off while the flag is set starts in failsafe mode next time. So, run from init.d, this script starts itself again in the background and
+# ends at once. boot-unfinished then stands in for the failsafe: it is there while the takeover runs, so a boot that hung or lost power in
+# the middle of it gives LG's Home once (the service still runs) and the next boot takes over again. A normal power-off stops the script
+# (TERM), which removes the file: the next boot takes over as usual.
+SKIP=""
+case "$0" in
+  "$INITD"/*)
+    if [ -z "$CYTV_BOOT_BG" ]; then
+      (CYTV_BOOT_BG=1 sh "$0" "$@" </dev/null >/dev/null 2>&1 &)
+      exit 0
+    fi
+    if [ -e $GUARD ]; then
+      rm -f $GUARD
+      SKIP=1
+      say "the last boot ended before the takeover did; LG's Home this time, the next boot takes over again"
+    else
+      : > $GUARD
+      trap 'rm -f $GUARD' EXIT
+      trap 'rm -f $GUARD; exit 1' TERM INT HUP
+    fi ;;
+esac
+say "boot script started${1:+ ($1)}"
+
 pgrep -f cleanyourtv/helper.js >/dev/null || (nohup node $L/helper.js >/tmp/cleanyourtv-helper.log 2>&1 </dev/null &)
 pgrep -f "[c]leanyourtv/watchdog.sh" >/dev/null || (sh $L/watchdog.sh </dev/null >/dev/null 2>&1 &)
+# written before any language change of this run: an AirPlay crash report newer than this is one of ours
+: > $STAMP
+# a UI language that rescan-home.sh changed for a moment and could not put back (the TV lost power in between); rescan-home.sh keeps
+# trying in the background when settingsservice is not ready yet
+[ -s $L/locale-ui.restore ] && sh $L/rescan-home.sh restore </dev/null
 [ -e $L/DISABLE ] && exit 0   # LG's Home is selected: only the service runs (manager, Input key picker)
-sh $L/stage-home.sh
-if grep -q " $H " /proc/mounts; then
+[ -n "$SKIP" ] && exit 0
+
+# Staged already and nothing it is made from is newer (no update since): skip stage-home.sh, which starts Node while the TV is still booting
+if [ -f $L/home-overlay/appinfo.json ] && [ -f $L/home-overlay.staged ] &&
+  [ -z "$(find $L/app $L/stage-home.sh $L/jtool.js $ORIG -type f -newer $L/home-overlay.staged 2>/dev/null | head -n 1)" ]; then
+  say "the launcher is staged as it is"
+else
+  sh $L/stage-home.sh
+  say "the launcher was staged"
+fi
+if grep -q " $H " $MOUNTS; then
   # already replaced (an update): the served files were refreshed in place; reload Home unless asked not to ($1 = keep)
   [ "$1" = keep ] && exit 0
   sh $L/reload-home.sh
   exit 0
 fi
-mount --bind $L/home-overlay $H && { (sleep 3; pkill -9 -f /usr/palm/applications/airplay/LunaExecutable) </dev/null >/dev/null 2>&1 & systemctl restart sam; }
-# After the sam restart nothing is in the foreground (black screen). Once sam is back, start Home again
-# unless the user already went somewhere else (e.g. an HDMI input).
+# Whether to rescan (tvprofile.js, rescanHome) and the kind of LG's Home as it came with the TV, kept in home-way ("1 flutter") until
+# that or tvprofile.js changes, so a boot starts Node for it only once
+WAY=$L/home-way
+if [ ! -s $WAY ] || [ $ORIG -nt $WAY ] || [ $L/tvprofile.js -nt $WAY ]; then
+  kind=$(node $L/jtool.js kind $ORIG 2>/dev/null)
+  echo "$(node $L/tvprofile.js get rescanHome --home "$kind" 2>/dev/null) ${kind##* }" > $WAY
+fi
+read -r RESCAN KIND < $WAY
+mount --bind $L/home-overlay $H || { say "the mount over $H failed"; exit 1; }
+
+if [ "$RESCAN" = 1 ] && [ ! -e $L/home-rescan-off ] && sh $L/rescan-home.sh </dev/null; then
+  say "the launcher is mounted over LG's Home and the app manager read it without a restart"
+  # LG's Home that runs now is its own program: stop it, so the next launch of Home opens the launcher; open it now only if Home or
+  # nothing is in front (the TV may have started on an input, or the user already opened an app)
+  (
+    stop_lg_home
+    sleep 1
+    f=$(front)
+    if [ "$f" = "?" ]; then say "the app manager did not answer: nothing opened, the next Home press opens the launcher"
+    elif may_open "$f"; then open_home; say "the launcher opened"
+    else say "$f in front: left as it is"; fi
+    for i in 1 2 3; do sleep 5; stop_lg_home; drop_airplay_crash; done
+  ) </dev/null >/dev/null 2>&1 &
+  exit 0
+fi
+
+say "restarting sam so it reads the launcher mounted over LG's Home"
+# an AirPlay child of sam makes the stop wait ~90 s; kill it once the stop has begun
+(sleep 3; pkill -9 -f /usr/palm/applications/airplay/LunaExecutable) </dev/null >/dev/null 2>&1 &
+systemctl restart sam
+say "sam restarted"
+# After the sam restart nothing is in the foreground (black screen) until the TV opens Home itself. Wait for that; open Home only while
+# nothing, LG's own Home (or with "open" our own app) is in front, so an input or an app the user opened meanwhile is never covered (the
+# launcher was closed and opened again here after a fixed wait: that once took the user out of YouTube).
 (
   for i in $(seq 1 60); do systemctl is-active sam >/dev/null && break; sleep 2; done
-  sleep 8
-  fg=$(luna-send -n 1 -w 5000 -f luna://com.webos.applicationManager/getForegroundAppInfo '{}' </dev/null | grep '"appId"')
-  case "$fg" in
-    *'"appId": ""'*|*com.webos.app.home*|"")
-      pkill -f "[a]pp-id=com.webos.app.home"; sleep 2
-      luna-send -n 1 -w 10000 -f luna://com.webos.applicationManager/launch '{"id":"com.webos.app.home"}' </dev/null ;;
-  esac
+  sh $L/after-sam.sh </dev/null
+  empty=0
+  acted=""
+  for i in 1 2 3 4 5 6 7 8; do
+    sleep 2
+    f=$(front)
+    [ "$f" = "?" ] && continue                              # no answer yet: ask again
+    if [ "$f" = com.webos.app.home ]; then
+      # LG's Flutter Home, or a page of LG's web Home the engine kept: replaced by the launcher
+      if lg_home; then stop_lg_home; sleep 1; open_home; say "LG's Home was in front after the sam restart; the launcher opened"
+      elif [ "$KIND" = web ] && [ -n "$(web_home_pid)" ]; then close_web_home; sleep 2; open_home; say "the web Home was opened again from the launcher's folder"
+      else say "the launcher is in front"; fi
+      acted=1; break
+    fi
+    if [ -n "$f" ]; then
+      if may_open "$f"; then open_home; say "the launcher opened over $f"; else say "$f in front: left as it is"; fi
+      acted=1; break
+    fi
+    empty=$((empty + 1))
+    [ $empty -ge 3 ] && { open_home; say "nothing in front after the sam restart; the launcher opened"; acted=1; break; }
+  done
+  [ -n "$acted" ] || say "the app manager did not answer after the sam restart: nothing opened, the next Home press opens the launcher"
+  for i in 1 2 3; do sleep 5; drop_airplay_crash; done
 ) </dev/null >/dev/null 2>&1 &

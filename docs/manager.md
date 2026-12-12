@@ -17,7 +17,7 @@
 | Input key | The takeover switch, **Learn the Input key**, **Input key shows** (the Inputs list over the running app, ready in the background or started when pressed, or the launcher's own list) and the optional **Learn the Home key**. See [The Input key](input-key.md). |
 | Voice | Optional. Installs the speech recogniser (about 80 MB), learns the voice button, tries it, sets where the text goes. See [Voice](voice.md). |
 | Network notifications | Switch, address, token (also as a QR code for a phone) and an example for sending [picture notifications](notifications.md) from other devices. |
-| Debloat | Turns the [debloat](debloat.md) on or off. |
+| Memory and ads | The [debloat](debloat.md) switch, **Apps kept ready** (which apps LG starts in the background), **Compressed memory** and the **Weekly storage trim** with **Trim now**. See [Debloat](debloat.md#memory-apps-kept-ready-compressed-memory-storage-trim). |
 | Share log | A QR code that opens a masked diagnostic report on a phone, with a **Copy** button. |
 | Uninstall | Removes everything and restarts the TV. |
 

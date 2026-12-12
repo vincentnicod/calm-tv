@@ -62,7 +62,7 @@ On your computer, with your TV's address:
 ssh root@192.168.1.50 'curl -fsSL https://raw.githubusercontent.com/vincentnicod/calm-tv/main/install.sh | CYTV_BRANCH=main sh'
 ```
 
-Then on the TV, open **CleanYourTV** in the app list and choose **Set up now**. It takes about a minute and the screen blinks once. The
+Then on the TV, open **CleanYourTV** in the app list and choose **Set up now**. It takes about a minute; on webOS 5 and 6 the screen blinks once. The
 details are in [docs/install.md](docs/install.md).
 
 ## Updating

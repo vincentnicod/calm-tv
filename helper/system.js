@@ -31,13 +31,35 @@ function meminfo(text) {
   }
   return m;
 }
-// the processor's time so far, all cores together: [busy, total] in clock ticks, and the number of cores
+// the processor's time so far: all cores together, and each core on its own ([busy, total] in clock ticks), and the number of cores.
+// These TVs switch cores off and on to save power, and an offline core drops out of the "cpu" line, so its totals go backwards between
+// two readings: shares are worked out from the cores that were on in both (per), the "cpu" line only where no core line is there.
 function cpuTimes(text) {
+  const times = line => {
+    const f = line.trim().split(/\s+/).slice(1).map(Number),
+      total = f.slice(0, 8).reduce((a, b) => a + (b || 0), 0);
+    return { busy: total - (f[3] || 0) - (f[4] || 0), total };
+  };
   const lines = text.split('\n'),
-    f = (lines[0] || '').trim().split(/\s+/).slice(1).map(Number),
-    idle = (f[3] || 0) + (f[4] || 0),
-    total = f.slice(0, 8).reduce((a, b) => a + (b || 0), 0);
-  return { busy: total - idle, total, cores: lines.filter(l => /^cpu\d/.test(l)).length || 1 };
+    all = times(lines[0] || ''),
+    per = {};
+  for (const l of lines) {
+    const m = /^(cpu\d+)\s/.exec(l);
+    if (m) per[m[1]] = times(l);
+  }
+  return { busy: all.busy, total: all.total, cores: Object.keys(per).length || 1, per };
+}
+// busy and total ticks between two readings, over the cores that were on in both
+function cpuDelta(before, now) {
+  const common = Object.keys(now.per || {}).filter(c => before.per && before.per[c]);
+  if (!common.length) return { busy: Math.max(0, now.busy - before.busy), total: Math.max(0, now.total - before.total) };
+  let busy = 0,
+    total = 0;
+  for (const c of common) {
+    busy += Math.max(0, now.per[c].busy - before.per[c].busy);
+    total += Math.max(0, now.per[c].total - before.per[c].total);
+  }
+  return { busy, total };
 }
 // what the TV calls a process: the app it runs where it is an app (web pages run in WebAppMgr, Flutter apps in flutter-client, native apps
 // from their folder), else its program. The kernel cuts process names at 15 characters (com.webos.app.i), so the program's own path wins
@@ -90,7 +112,8 @@ async function reading(proc, names) {
 // the shares between two readings
 function summary(proc, before, now) {
   const m = meminfo(read(proc + '/meminfo')),
-    dt = now.cpu.total - before.cpu.total || 1,
+    d = cpuDelta(before.cpu, now.cpu),
+    dt = d.total || 1,
     was = {};
   for (const p of before.procs) was[p.pid] = p.ticks;
   const available = m.MemAvailable !== undefined ? m.MemAvailable : (m.MemFree || 0) + (m.Cached || 0),
@@ -101,14 +124,14 @@ function summary(proc, before, now) {
   return {
     mem: { total: m.MemTotal || 0, used: (m.MemTotal || 0) - available, available },
     swap: { total: m.SwapTotal || 0, used: (m.SwapTotal || 0) - (m.SwapFree || 0) },
-    cpu: { use: Math.max(0, Math.min(100, Math.round(((now.cpu.busy - before.cpu.busy) / dt) * 100))), cores: now.cpu.cores },
+    cpu: { use: Math.min(100, Math.round((d.busy / dt) * 100)), cores: Math.max(now.cpu.cores, before.cpu.cores) },
     load: load.length === 3 && load.every(x => x === x) ? load : [],
     uptime: Math.round(+read(proc + '/uptime').split(' ')[0] || 0),
     procs: now.procs.map(p => ({
       app: p.app,
       name: p.name,
       kb: p.kb,
-      cpu: was[p.pid] === undefined ? 0 : ((p.ticks - was[p.pid]) / dt) * 100,
+      cpu: was[p.pid] === undefined ? 0 : Math.min(100, (Math.max(0, p.ticks - was[p.pid]) / dt) * 100),
     })),
   };
 }
@@ -175,6 +198,7 @@ function group(procs, titles) {
 
 function create(ctx) {
   let last = null,
+    maxCores = 1,
     lastNet = null,
     /** @type {any} */
     slow = null, // storage and flash wear: they change slowly, read once a minute
@@ -224,6 +248,7 @@ function create(ctx) {
     const now = await reading(proc, names);
     last = now;
     const s = summary(proc, before, now);
+    s.cpu.cores = maxCores = Math.max(maxCores, s.cpu.cores); // the cores the TV has, also while some are switched off
     // an app's own name where the launcher knows it
     const apps = ctx.feature && ctx.feature('apps'),
       titles = {};
@@ -244,4 +269,18 @@ function create(ctx) {
   };
 }
 
-module.exports = { create, meminfo, cpuTimes, procName, summary, group, temperature, wireless, netBytes, mainIface, flashWear, dfLine };
+module.exports = {
+  create,
+  meminfo,
+  cpuTimes,
+  cpuDelta,
+  procName,
+  summary,
+  group,
+  temperature,
+  wireless,
+  netBytes,
+  mainIface,
+  flashWear,
+  dfLine,
+};

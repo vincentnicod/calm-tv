@@ -15,6 +15,16 @@ done
 LASTAPP=/var/luna/preferences/bootd_last_foreground_app_id.json
 grep -q cleanyourtv $LASTAPP 2>/dev/null && echo '{"lastAppId":"com.webos.app.home"}' > $LASTAPP
 [ -f $D/debloat-undo.sh ] && sh $D/debloat-undo.sh </dev/null
+# a UI language the takeover left changed (settingsservice may be slow to answer: tried for up to 20 seconds)
+if [ -s $D/locale-ui.restore ]; then
+  ui=$(cat $D/locale-ui.restore)
+  for i in 1 2 3 4; do
+    CYTV_RESCAN_ONCE=1 sh $D/rescan-home.sh restore </dev/null
+    [ -s $D/locale-ui.restore ] || break
+    sleep 5
+  done
+  [ -s $D/locale-ui.restore ] && echo "the UI language could not be set back to $ui: choose it again in LG's settings (General > System > Language)"
+fi
 [ -f $D/vpn.sh ] && sh $D/vpn.sh down </dev/null   # the VPN's tunnel, routes and firewall rules
 pkill -f "[c]leanyourtv/watchdog.sh"   # it would restart the service
 pkill -f "[1]0-cleanyourtv-home"       # the watchdog of a version before watchdog.sh

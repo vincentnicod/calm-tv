@@ -12,19 +12,28 @@ for b in acr2 sportsalarm adoverlay-service; do
   grep -q " /usr/sbin/$b " /proc/mounts || mount --bind $L/stub-noop /usr/sbin/$b
   pkill -9 -f "^/usr/sbin/$b"
 done
-# ad servers (resolved + verified as LG ad endpoints); the marker lets debloat-undo.sh remove them
+HOSTS=${CYTV_HOSTS:-/etc/hosts}   # for the tests
+# ad servers (resolved + verified as LG ad endpoints); the marker lets debloat-undo.sh remove them. lgsmartad.com has a server per
+# country (nl.ad..., de.ad...) and the TV asks the one of its LG services country: that one is blocked too (cleanyourtv-WebOS, #286)
+cc=$(luna-send -n 1 -w 5000 luna://com.webos.settingsservice/getSystemSettings '{"category":"option","keys":["smartServiceCountryCode2"]}' </dev/null 2>/dev/null |
+  sed -n 's/.*"smartServiceCountryCode2": *"\([A-Za-z][A-Za-z]\)".*/\1/p' | tr 'A-Z' 'a-z')
+ad_hosts="eic.ads.lgtvcommon.com nl.ad.lgsmartad.com nl.info.lgsmartad.com"
+[ -n "$cc" ] && [ "$cc" != nl ] && ad_hosts="$ad_hosts $cc.ad.lgsmartad.com $cc.info.lgsmartad.com"
 add_hosts() {
-  cat <<'H'
-127.0.0.1 eic.ads.lgtvcommon.com nl.ad.lgsmartad.com nl.info.lgsmartad.com # cleanyourtv-debloat
-::1 eic.ads.lgtvcommon.com nl.ad.lgsmartad.com nl.info.lgsmartad.com # cleanyourtv-debloat
-H
+  echo "127.0.0.1 $ad_hosts # cleanyourtv-debloat"
+  echo "::1 $ad_hosts # cleanyourtv-debloat"
 }
-if ! grep -q "# cleanyourtv-debloat" /etc/hosts; then
-  if [ -w /etc/hosts ] && add_hosts >> /etc/hosts 2>/dev/null; then
+# lines of an earlier version without this country's servers: replaced (written in place, as debloat-undo.sh does: $HOSTS may be a
+# file mounted over it)
+if grep -q "# cleanyourtv-debloat" $HOSTS && ! grep "# cleanyourtv-debloat" $HOSTS | grep -q " ${ad_hosts##* } "; then
+  grep -v "# cleanyourtv-debloat" $HOSTS > /tmp/hosts.new && cat /tmp/hosts.new > $HOSTS; rm -f /tmp/hosts.new
+fi
+if ! grep -q "# cleanyourtv-debloat" $HOSTS; then
+  if [ -w $HOSTS ] && add_hosts >> $HOSTS 2>/dev/null; then
     :
   else
-    # on some TVs /etc/hosts is on the read-only system partition (issue 11): a copy in RAM is mounted over it until the next restart
-    cp /etc/hosts /tmp/cleanyourtv-hosts && add_hosts >> /tmp/cleanyourtv-hosts && mount --bind /tmp/cleanyourtv-hosts /etc/hosts && touch /tmp/cleanyourtv-hosts.mounted \
-      || echo "hosts: /etc/hosts cannot be changed on this TV; the ad servers are not blocked"
+    # on some TVs $HOSTS is on the read-only system partition (issue 11): a copy in RAM is mounted over it until the next restart
+    cp $HOSTS /tmp/cleanyourtv-hosts && add_hosts >> /tmp/cleanyourtv-hosts && mount --bind /tmp/cleanyourtv-hosts $HOSTS && touch /tmp/cleanyourtv-hosts.mounted \
+      || echo "hosts: $HOSTS cannot be changed on this TV; the ad servers are not blocked"
   fi
-fi
+fi   # end of the ad servers
