@@ -113,7 +113,15 @@ copy_files() {
   cp $S/helper/*.js $D/
   if [ -f $S/BUILD ]; then cp $S/BUILD $D/BUILD; else rm -f $D/BUILD; fi   # the commit of a test build
   cp $S/scripts/* $D/
-  mkdir -p $D/inputhook && cp $S/inputhook/* $D/inputhook/ && chmod 755 $D/inputhook/ezinject
+  # the input hook library is loaded in LG's input service: a copy over it rewrites the code that process runs, which then crashes on the
+  # next key (and LG keeps a crash report for the next power-off). A changed file is put next to it and renamed: the running process keeps
+  # the old one. The same for ezinject.
+  mkdir -p $D/inputhook
+  for f in $S/inputhook/*; do
+    n=$D/inputhook/${f##*/}
+    cmp -s "$f" "$n" || { cp "$f" "$n.new" && mv -f "$n.new" "$n"; }
+  done
+  chmod 755 $D/inputhook/ezinject
   # the VPN's tunnel program may be running: put the new file next to it and rename (a copy over a running program fails)
   if [ -f $S/vpn/wireguard-go ] && ! cmp -s $S/vpn/wireguard-go $D/wireguard-go; then
     cp $S/vpn/wireguard-go $D/wireguard-go.new && chmod 755 $D/wireguard-go.new && mv -f $D/wireguard-go.new $D/wireguard-go
@@ -187,7 +195,8 @@ restart_for_update() {
     warn "the new service (${hv:-not answering}) did not come up; going back to the previous files"
     pkill -f "[c]leanyourtv/watchdog.sh"
     pkill -f "[c]leanyourtv/helper.js"; sleep 1
-    [ -f $D/backup/service-prev.tgz ] && (cd $D && tar xzf backup/service-prev.tgz)
+    # the hook library is unlinked first, so the extraction writes a new file instead of rewriting the one LG's input service has loaded
+    [ -f $D/backup/service-prev.tgz ] && (cd $D && rm -f inputhook/libinputhookpp.so inputhook/ezinject && tar xzf backup/service-prev.tgz)
     echo "update to $WANT failed at $(date)" > $D/last-error.txt
     sh $D/10-cleanyourtv-home keep </dev/null
     exit 1

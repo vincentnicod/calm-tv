@@ -93,6 +93,8 @@ sh tools/perf-tv.sh <tv-ip>        # read-only timings from a TV: launcher, Inpu
 
 ## Things that have gone wrong before (check these first)
 
+- Never copy over a file a running process has loaded (`cp` rewrites it in place): the input hook library is loaded in LG's input
+  service, and an update that copied over it crashed `lginput2` (a C4, December 2026). Copy next to it and rename (`bootstrap.sh`).
 - These TVs switch processor cores off and on: an offline core drops out of the `cpu` line of `/proc/stat`, so its totals go backwards
   between two readings. Work shares out core by core (`system.js`, `cpuDelta`).
 - `/var/log/bootd.log` has the last start second by second (`scripts/power-report.sh` reads it): look there before guessing why the
