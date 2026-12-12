@@ -272,7 +272,23 @@ run(async () => {
       fs.lstatSync(path.join(initd, '15-cleanyourtv-debloat')).isSymbolicLink(),
     'the boot scripts are linked'
   );
+  // the hook library is loaded in LG's input service: an update must never rewrite it in place (that crashed lginput2 on a C4)
+  const so = path.join(D, 'inputhook', 'libinputhookpp.so'),
+    ino0 = fs.statSync(so).ino;
   b = boot(['update', '1.6.0', '--no-start']);
+  const ino1 = fs.statSync(so).ino;
+  fs.writeFileSync(path.join(S, 'inputhook', 'libinputhookpp.so'), 'new build');
+  const held = fs.openSync(so, 'r'); // stands in for the process that has the library loaded
+  b = boot(['update', '1.6.0', '--no-start']);
+  const kept = Buffer.alloc(16),
+    nkept = fs.readSync(held, kept, 0, 16, 0);
+  fs.closeSync(held);
+  ok(ino1 === ino0, 'an update leaves an unchanged hook library as it is');
+  ok(
+    fs.statSync(so).ino !== ino1 && fs.readFileSync(so, 'utf8') === 'new build' && nkept === 0,
+    "a changed hook library is put in as a new file: the copy LG's input service has loaded is not rewritten"
+  );
+  ok(!fs.existsSync(so + '.new'), 'and no temporary file is left');
   const out2 = b.stdout + b.stderr;
   conf = JSON.parse(fs.readFileSync(path.join(D, 'config.json'), 'utf8'));
   ok(
