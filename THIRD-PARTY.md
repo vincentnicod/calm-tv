@@ -25,6 +25,15 @@ license is in the frida-gum project). Anyone who received this package can ask f
 issue tracker, and we will provide it. The GPL-3.0 text is in `LICENSE-inputhookpp-GPL-3.0.txt`. This applies to
 that library only, not to the rest of this project.
 
+## Code from cleanyourtv-WebOS
+
+Calm TV started from [cleanyourtv-WebOS](https://github.com/lasharor/cleanyourtv-WebOS) (MIT, copyright cleanyourtv-WebOS
+contributors, the same licence and notice as `LICENSE`). In December 2026 these parts were brought over from its `dev` branch
+(commit `9e103b6`): `helper/preload.js`, `helper/zram.js` and `helper/fstrim.js` with their tests (copied, a header names the source),
+and, written again for this project, the Home takeover without an app manager restart (`scripts/rescan-home.sh`, the language helpers in
+`scripts/jtool.js`), the background boot with its guard, the fast start, the AirPlay crash report removal, `scripts/after-sam.sh`, the
+per-country ad servers of the debloat, a fix to the update channel and the stale Live TV guide check.
+
 ## VPN (wireguard-go)
 
 `third-party/wireguard-go/wireguard-go` (installed to `/media/developer/cleanyourtv/wireguard-go` on the TV) is

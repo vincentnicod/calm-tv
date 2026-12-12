@@ -347,4 +347,17 @@ run(async () => {
   );
   await ask('/api/live/reset', 'POST');
   drop.server.close();
+  // the guide saved before a long time off has only programmes that are over: it is read again at the start (cleanyourtv-WebOS 1622a1e)
+  {
+    const lm = require(path.join(root, 'helper', 'live')),
+      g = { byId: { a: [[1000, 2000, 'News']], b: [[1000, 2500, 'Film']] }, map: {} };
+    ok(
+      !lm.epgOver(g, 1500 * 1000) && !lm.epgOver(g, 2200 * 1000) && lm.epgOver(g, 3000 * 1000),
+      'Live TV: a guide is over only when its last programme has ended'
+    );
+    ok(
+      !lm.epgOver({ byId: {} }, 3000 * 1000) && !lm.epgOver(null, 3000 * 1000),
+      'Live TV: an empty guide (ids that match no channel) is not downloaded again at every start'
+    );
+  }
 });

@@ -41,11 +41,13 @@ and the TV's own services.
 
 | File | What it checks |
 |---|---|
-| `api.test.js` | Starts the real service (`helper/helper.js`) with a stand-in for `luna-send` and calls every route of the [service API](../api.md). The replies must equal `tools/test/golden/api.json`, recorded from version 1.5.16: a change inside the service cannot change what the launcher, the manager and the scripts see. Record again (`--record`) only when a change of the API is intended. |
+| `api.test.js` | Starts the real service (`helper/helper.js`) with a stand-in for `luna-send` and calls the routes of the [service API](../api.md) (Memory and ads has its own tests). The replies must equal `tools/test/golden/api.json`, recorded from version 1.5.16: a change inside the service cannot change what the launcher, the manager and the scripts see. Record again (`--record`) only when a change of the API is intended. |
 | `service.test.js` | Every service file parses and loads; nothing needs a Node newer than 8.12 (optional chaining, `fs.rmSync`, the `timeout` option of an asynchronous child process, ...); TV paths only in `paths.js`. |
 | `pages.test.js` | The page scripts are ES5 (parsed with a vendored copy of acorn), nothing in the pages is newer than Chromium 68, and the built pages match their sources. |
-| `tvprofile.test.js` | The per-TV decisions for webOS 5, 6.5, 25 and 26 and an unknown TV, from the service and from the shell. |
-| `scripts.test.js` | The shell scripts parse; an update keeps the options the user chose; the setup asks `tvprofile.js`; the debloat's `/etc/hosts` fallback. |
+| `tvprofile.test.js` | The per-TV decisions for webOS 5, 6.5, 25 and 26 and an unknown TV, from the service and from the shell; the boot takeover's `rescanHome` and `afterSam`. |
+| `boot.test.js` | The Home takeover at boot with stand-ins for `luna-send`, `mount`, `systemctl` and the rest: the rescan and the `sam` fallback, an input or app in front left alone, no answer from the app manager, the web Home, the background start and its guard, the fast start, the AirPlay crash report, a language left changed; `power-report.sh`. |
+| `preload.test.js`, `zram.test.js`, `fstrim.test.js` | Memory and ads (from cleanyourtv-WebOS): the preload policy, compressed memory, the weekly storage trim, with stand-ins for LG's preload manager, `/proc` and `/sys/block`. |
+| `scripts.test.js` | The shell scripts parse; an update keeps the options the user chose; the setup asks `tvprofile.js`; the debloat's `/etc/hosts` lines (the country servers, on a file) and fallback; the language helpers of `jtool.js`. |
 | `manager.test.js` | Options, keys and the Input-key modes in the manager API; the settings store and its change log. |
 | `updates.test.js` | Update checks against a stand-in for the GitHub API: stable and test channels, builds of one version, a dropped connection. |
 | `fetch.test.js`, `netcompat.test.js`, `diag.test.js` | The HTTP client (redirects, gzip, limits, dropped connections, time limits), the Node 8 compatibility layer, starting programs. |

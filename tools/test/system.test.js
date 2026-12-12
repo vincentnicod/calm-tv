@@ -25,7 +25,9 @@ run(async () => {
   );
   write('loadavg', '1.21 0.98 0.80 2/411 9999\n');
   write('uptime', '7319.48 100.00\n');
-  const stat = (busy, idle) => 'cpu  ' + busy + ' 0 0 ' + idle + ' 0 0 0 0 0 0\ncpu0 1 0 0 1 0 0 0 0 0 0\ncpu1 1 0 0 1 0 0 0 0 0 0\n';
+  // two cores, the time split evenly between them
+  const core = (n, busy, idle) => 'cpu' + n + ' ' + busy / 2 + ' 0 0 ' + idle / 2 + ' 0 0 0 0 0 0\n';
+  const stat = (busy, idle) => 'cpu  ' + busy + ' 0 0 ' + idle + ' 0 0 0 0 0 0\n' + core(0, busy, idle) + core(1, busy, idle);
   const pstat = (pid, comm, u, s) => pid + ' (' + comm + ') S 1 1 1 0 -1 0 0 0 0 0 ' + u + ' ' + s + ' 0 0 20 0 11 0 2613 0 0\n';
   write('stat', stat(1000, 9000));
   write('100/stat', pstat(100, 'node', 50, 50));
@@ -158,6 +160,19 @@ run(async () => {
   ok(sm.procName('flutter-client', 'flutter-client -i com.webos.app.home').app === 'com.webos.app.home', 'a Flutter app by its id');
   ok(sm.procName('LunaExecutable', '/usr/palm/applications/airplay/LunaExecutable {}').app === 'airplay', 'a native app by its folder');
   ok(sm.cpuTimes('').total === 0 && sm.cpuTimes('').cores === 1, 'an unreadable /proc/stat gives no share rather than an error');
+  // the TV switches a core off between two readings (seen on an LG C4: cpu3 gone, the "cpu" line's idle time went down): the share comes
+  // from the cores that were on both times, never 0 % or a negative share
+  {
+    const a = sm.cpuTimes(
+        'cpu  400 0 0 1600 0 0 0 0 0 0\ncpu0 100 0 0 400 0 0 0 0\ncpu1 100 0 0 400 0 0 0 0\ncpu2 100 0 0 400 0 0 0 0\ncpu3 100 0 0 400 0 0 0 0\n'
+      ),
+      b = sm.cpuTimes('cpu  450 0 0 1350 0 0 0 0 0 0\ncpu0 150 0 0 450 0 0 0 0\ncpu1 150 0 0 450 0 0 0 0\ncpu2 150 0 0 450 0 0 0 0\n'),
+      d = sm.cpuDelta(a, b);
+    ok(
+      a.cores === 4 && b.cores === 3 && d.busy === 150 && d.total === 300,
+      'a core switched off: the share is 50 %, from the three that stayed on'
+    );
+  }
   ok(
     sm.procName('node', '/usr/bin/node /media/developer/apps/x/init/nospy-dns-filter.js --port 53').name === 'nospy-dns-filter (node)' &&
       sm.procName('node', 'node /media/developer/cleanyourtv/helper.js').name === 'Calm TV service',

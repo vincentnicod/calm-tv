@@ -23,7 +23,9 @@ disk, and a reboot without the boot scripts brings LG's Home back.
 | The manager app and its API (updates, options, keys) | `manager/src/` (built into `manager/app/index.html`), `helper/manager.js`, `helper/updates.js`, `helper/selfupdate.js` |
 | The Input key, the Inputs list over the running app | `helper/inputkey.js`, `helper/inputhook.js`, `helper/picker.js`, `picker/app/`, `scripts/inputkey.sh` |
 | Quick settings (picture, sound, sleep timer, screen off) and remote buttons given to apps | `helper/quick.js`, `picker/app/` (panels `quick` and `sleep`), `helper/inputkey.js` (`/api/remap`), `scripts/appkey.sh` |
-| Home takeover at boot, rollback, undo | `scripts/10-cleanyourtv-home`, `scripts/stage-home.sh`, `scripts/undo-home.sh`, `scripts/bootstrap.sh` |
+| Home takeover at boot, rollback, undo | `scripts/10-cleanyourtv-home` (log `/tmp/cleanyourtv-boot.log`), `scripts/rescan-home.sh` (no sam restart), `scripts/after-sam.sh`, `scripts/stage-home.sh`, `scripts/undo-home.sh`, `scripts/bootstrap.sh`; tests in `tools/test/boot.test.js` |
+| Slow power-on, power-off that restarts the TV | `scripts/power-report.sh` (in Share log: power-on reason, Quick Start+, crash reports, the last start second by second from `/var/log/bootd.log`) |
+| Memory and ads: apps kept ready (preload), compressed memory (zram), storage trim | `helper/preload.js`, `helper/zram.js`, `helper/fstrim.js`, `manager/src/js/memory.js`, `scripts/debloat-stop.sh` |
 | The VPN (WireGuard tunnel, routes, DNS, kill switch, pause for apps) | `helper/vpn.js`, `scripts/vpn.sh`, `app/src/js/vpn.js`, `third-party/wireguard-go/` (`build.sh` rebuilds the binary) |
 | The hidden System panel (memory, processor, top processes, temperature, network, storage, OLED panel hours) | `helper/system.js`, `helper/oled.js`, `app/src/js/calm.js` (systemPanel) |
 | The watchdog: restarts a stopped service, falls back to LG's Home | `scripts/watchdog.sh` (log `/tmp/cleanyourtv-boot.log`, `/tmp/cleanyourtv-helper.crash.log`) |
@@ -91,6 +93,11 @@ sh tools/perf-tv.sh <tv-ip>        # read-only timings from a TV: launcher, Inpu
 
 ## Things that have gone wrong before (check these first)
 
+- These TVs switch processor cores off and on: an offline core drops out of the `cpu` line of `/proc/stat`, so its totals go backwards
+  between two readings. Work shares out core by core (`system.js`, `cpuDelta`).
+- `/var/log/bootd.log` has the last start second by second (`scripts/power-report.sh` reads it): look there before guessing why the
+  launcher came up late. A delayed "reopen Home" step once took the user out of the app they had just opened: open Home only while Home or
+  nothing is in front, checked right before.
 - A hidden overlay app can keep the remote (webOS 6.5); the Input key then starts the picker on demand and closes it. The `running` list of
   the app manager lags by seconds after a start or close: do not make decisions from one reading.
 - Closing from the page (`window.close`, `PalmSystem.hide`) does nothing on some builds: the service closes apps with

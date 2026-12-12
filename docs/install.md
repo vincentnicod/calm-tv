@@ -4,7 +4,7 @@
 
 1. Root the TV and install the Homebrew Channel ([rootmy.tv](https://rootmy.tv)).
 2. From your computer, run the install command with the TV's IP address (below). It installs the **CleanYourTV** manager app.
-3. On the TV, open **CleanYourTV** and choose **Set up now**. It takes about a minute and the screen blinks once.
+3. On the TV, open **CleanYourTV** and choose **Set up now**. It takes about a minute; on webOS 5 and 6 the screen blinks once.
 
 That is all. The launcher is LG's Home from then on.
 

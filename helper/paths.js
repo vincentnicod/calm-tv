@@ -12,6 +12,7 @@ module.exports = {
   CONF: D + '/config.json',
   USAGE: D + '/usage.json',
   TV: D + '/tv.json', // what tvprofile.js found out about this TV
+  PRELOAD_BASE: D + '/preload-base.json', // what LG's preload policy had before we changed it (preload.js); kept over reboots
   DISABLE: D + '/DISABLE', // present while LG's Home is chosen
   PICKER_MODE: D + '/picker-mode', // read by scripts/inputkey.sh
   CHANNEL: D + '/channel', // the update channel (a test build tag)
@@ -31,6 +32,8 @@ module.exports = {
   HOOK_LOG: '/tmp/lginput-hook-lginput2.log',
   LASTAPP: '/var/luna/preferences/bootd_last_foreground_app_id.json',
   PROC: env.CYTV_PROC || '/proc',
+  ZRAM: env.CYTV_ZRAM || '/sys/block/zram0', // the zram device's settings and counters (zram.js)
+  SYSBLOCK: env.CYTV_SYSBLOCK || '/sys/block', // the block devices, for the eMMC's discard support (fstrim.js)
   SYS: env.CYTV_SYS || '/sys',
   PNWASH: env.CYTV_PNWASH || '/mnt/lg/cmn_data/pnwash', // the OLED panel's own counters (read only)
   HOME_APP: '/usr/palm/applications/com.webos.app.home',

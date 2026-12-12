@@ -44,6 +44,24 @@ run(async () => {
     const wrong = Object.keys(c[2]).filter(k => p[k] !== c[2][k]);
     ok(!wrong.length, c[0] + (wrong.length ? ': ' + wrong.map(k => k + ' is ' + JSON.stringify(p[k])).join(', ') : ''));
   }
+  // the boot takeover: rescan only where LG's Home is the Flutter app; the services restarted after a sam restart, by SDK and Home kind
+  {
+    const d = (sdk, home) => tv.decide({ sdk, firmware: '', home, node: 'v16.20.2' }, compat);
+    ok(
+      d('10.2.2', 'com.webos.app.home flutter').rescanHome === true &&
+        d('6.3.0', 'com.webos.app.home web').rescanHome === false &&
+        d('11.2.0', 'com.webos.app.home web').rescanHome === false &&
+        d('', '').rescanHome === false,
+      "the rescan only where LG's Home is the Flutter app"
+    );
+    ok(
+      d('10.2.2', 'com.webos.app.home flutter').afterSam === 'videooutputd umediaserver' &&
+        d('11.2.0', 'com.webos.app.home web').afterSam === 'arccontroller umediaserver' &&
+        d('9.0.1', 'com.webos.app.home web').afterSam === '' &&
+        d('10.2.2', 'com.webos.app.home native').afterSam === '',
+      'after a sam restart: the services of webOS 25 and 26, none elsewhere'
+    );
+  }
   // the setup script asks the same rules from the shell
   const cli = args => cp.spawnSync(process.execPath, [path.join(helper, 'tvprofile.js')].concat(args), { encoding: 'utf8' }).stdout.trim();
   ok(

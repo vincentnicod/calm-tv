@@ -1,5 +1,6 @@
 function build() {
   rows = [];
+  if (memoryRows()) return;
   if (view === 'share') {
     rows.push({ label: 'Close', fn: closeShare });
     return;
@@ -662,7 +663,7 @@ function build() {
       fn: function () {
         api('/api/manager/back-home', {}).then(
           function (x) {
-            if (x && x.returnValue === true) banner('Going back to CleanYourTV… the screen goes black for a moment.', 'work');
+            if (x && x.returnValue === true) banner('Going back to CleanYourTV… Home opens in a few seconds.', 'work');
             else banner((x && x.error) || 'Could not go back', 'err');
           },
           function () {
@@ -776,11 +777,9 @@ function build() {
     },
   });
   rows.push({
-    label: 'Debloat LG’s ads and telemetry',
-    sub: onoff(st.options.debloat),
-    fn: function () {
-      opt({ debloat: !st.options.debloat });
-    },
+    label: 'Memory and ads',
+    sub: 'debloat ' + onoff(st.options.debloat).toLowerCase() + ' \u00B7 apps kept ready \u00B7 compressed memory \u00B7 trim',
+    fn: openMemory,
   });
   rows.push({ sep: true });
   rows.push({ label: 'Share log', sub: 'QR code for your phone', fn: openShare });

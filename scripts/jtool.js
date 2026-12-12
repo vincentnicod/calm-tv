@@ -89,7 +89,25 @@ if (cmd === 'kind') {
     });
     fs.writeFileSync(p, JSON.stringify(b));
   }
+} else if (cmd === 'localeui') {
+  // localeui <settingsservice getSystemSettings reply with localeInfo>  ->  the UI language (de-AT)
+  var lr = rj(a[1], {}),
+    li = (lr.settings && lr.settings.localeInfo) || {};
+  console.log((li.locales && li.locales.UI) || '');
+} else if (cmd === 'localetemp') {
+  // localetemp <UI language>  ->  a nearby one for the moment rescan-home.sh needs, so the screen keeps its words: the last part dropped
+  // (de-AT -> de, sr-Latn-RS -> sr-Latn); a language without a region gets one (de -> de-DE). Nothing for what is not a language tag.
+  var lu = String(a[1] || '');
+  if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(lu)) console.log('');
+  else console.log(lu.indexOf('-') > 0 ? lu.slice(0, lu.lastIndexOf('-')) : lu + '-' + lu.toUpperCase());
+} else if (cmd === 'localeset') {
+  // localeset <getSystemSettings reply with localeInfo> <UI language>  ->  the setSystemSettings request that changes only locales.UI
+  var sr = rj(a[1], {}),
+    si = sr.settings && sr.settings.localeInfo;
+  if (!si || !si.locales || !si.locales.UI || !/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(a[2] || '')) process.exit(1);
+  si.locales.UI = a[2];
+  console.log(JSON.stringify({ settings: { localeInfo: si } }));
 } else {
-  console.error('usage: jtool.js kind|newer|options|opt|stage|wintype|rmbind');
+  console.error('usage: jtool.js kind|newer|options|opt|stage|wintype|rmbind|localeui|localetemp|localeset');
   process.exit(2);
 }

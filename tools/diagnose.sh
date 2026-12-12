@@ -26,8 +26,10 @@ echo; echo "===== Running apps (ids) ====="
 luna-send -n 1 -w 3000 -f luna://com.webos.applicationManager/running '{}' </dev/null 2>&1 | grep -E '"id"' | head -40
 echo; echo "===== Media pipelines (a managed one that is not foreground can mean black video; a reboot clears it) ====="
 luna-send -n 1 -w 4000 -f luna://com.webos.media/getActivePipelines '{}' </dev/null 2>&1 | grep -E '"type"|"sub_type"|"is_foreground"|"is_managed"|"app_id"|"resource"' | head -80
-echo; echo "===== Processes ====="
-ps 2>/dev/null | grep -E 'helper\.js|picker|hyperhdr|voiceconductor|node ' | grep -v grep
+echo; echo "===== Processes (ours, then the ten that use the most memory) ====="
+# webOS has procps: a bare ps lists only this shell's own processes
+{ ps -eo pid,etime,rss,pcpu,args 2>/dev/null || ps; } | grep -E 'helper\.js|watchdog|picker|wireguard|voiceconductor|node ' | grep -v grep | cut -c1-160
+ps -eo pid,rss,pcpu,args --sort=-rss 2>/dev/null | head -n 11 | cut -c1-160   # procps only; BusyBox ps has no sorting
 echo; echo "===== The service: version, Node.js, which parts run (/api/service) and the TV profile (/api/tv) ====="
 curl -s -m 3 http://127.0.0.1:8765/api/service 2>&1; echo
 curl -s -m 3 http://127.0.0.1:8765/api/tv 2>&1; echo

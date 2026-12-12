@@ -2,6 +2,13 @@
 
 - **Black screen after switching or rebooting.** Wait a minute; if it stays black, restart the TV. If the new Home does not come
   up, the setup removes the boot scripts and restarts the TV with LG's Home by itself.
+- **It takes about 30 seconds from power-on to Calm TV.** With LG's **Quick Start+** off, every power-on is a full start: LG's own
+  start takes about 15 seconds and shows LG's Home, and the Homebrew Channel runs the boot scripts only at about 26 seconds. From this
+  version the takeover no longer restarts LG's app manager on webOS 24 and newer (no black screen) and opens Home only while Home or nothing is in front, so an app or input you chose stays. Quick Start+
+  on wakes the TV in a few seconds with Calm TV already there, at the cost of more power in standby. **Share log** shows the last start
+  second by second under *Power and boot timing*.
+- **The TV restarts when you switch it off.** LG runs the recovery of a crash report at power-off. The boot script removes the one report
+  the takeover can cause (LG's AirPlay service); *Power and boot timing* in **Share log** lists the reports that are still kept.
 - **The Home button opens LG's full-screen Home, not CleanYourTV.** Some TVs have a Home Style setting. Set TV Settings > General >
   Home Settings > Home Style to Basic.
 - **An app is missing from the grid.** Check **Hidden apps** in Customise. Apps without a launch icon are not listed.

@@ -129,7 +129,8 @@ copy_files() {
 
 # ---- the launcher that ships with the package, unless a newer one is already installed ----
 install_launcher() {
-  if [ ! -f $D/app/index.html ] || $J newer $S/payload/app/version.json $D/app/version.json || { [ -f $S/payload/app/BUILD ] && ! cmp -s $S/payload/app/BUILD $D/app/BUILD; }; then
+  if [ ! -f $D/app/index.html ] || $J newer $S/payload/app/version.json $D/app/version.json || { [ -f $S/payload/app/BUILD ] && ! cmp -s $S/payload/app/BUILD $D/app/BUILD; } ||
+    { [ -f $D/app/BUILD ] && [ ! -f $S/payload/app/BUILD ]; }; then   # a test build's launcher, the release of the same version
     rm -rf $D/app.prev; [ -d $D/app ] && mv $D/app $D/app.prev
     mkdir -p $D/app && cp $S/payload/app/* $D/app/
     say "launcher $(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' $D/app/version.json) in place"
@@ -202,9 +203,9 @@ restart_for_update() {
 
 # ---- a new install: start everything ----
 start_install() {
-  say "starting (the screen blinks once while the system app manager restarts)"
+  say "starting (on older TVs the screen blinks once while the system app manager restarts)"
   pkill -f "[c]leanyourtv/helper.js"; pkill -f "[l]una-send -i -f"; sleep 1
-  sh $D/10-cleanyourtv-home </dev/null
+  sh $D/10-cleanyourtv-home open </dev/null
   [ "$(opt debloat)" = 1 ] && sh $D/debloat-stop.sh </dev/null
 }
 

@@ -134,6 +134,10 @@ function draw() {
     $('sub').textContent = 'Input key';
     return;
   }
+  if (view === 'memory' || view === 'preload' || view === 'zram') {
+    $('sub').textContent = view === 'preload' ? 'Apps kept ready' : view === 'zram' ? 'Compressed memory' : 'Memory and ads';
+    return;
+  }
   if (view === 'confirm-home' || view === 'confirm-uninstall') {
     $('sub').textContent = view === 'confirm-uninstall' ? 'Remove CleanYourTV?' : 'Switch Home?';
     return;
