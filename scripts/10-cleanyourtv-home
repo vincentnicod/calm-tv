@@ -58,14 +58,17 @@ close_web_home() {
 }
 # Issue 302 of cleanyourtv-WebOS: the language change makes LG's AirPlay service abort on some TVs (seen on webOS 25). LG's fault manager
 # keeps that as a crash report, and at the next power-off the TV runs the report's recovery: it restarts instead of switching off
-# properly. Only a report of the AirPlay program that is newer than the stamp (written before any language change of this run) is
+# properly. Only a report of the AirPlay program that is newer than the stamp (written right before a language change) is
 # removed; any other crash stays for LG's recovery.
+# The report's name and form differ by firmware: RDXDErr2_LunaExecutable... gzipped (the port's TVs), or "LunaExecutable__Linux Crash: ..."
+# as plain text with control characters in the name (a C4 on 33.22.75). find hands the names over as they are, one per line.
 drop_airplay_crash() {
   [ -f $STAMP ] && [ -d $RDX ] || return 0
-  for f in $(find $RDX -type f -newer $STAMP -name 'RDXDErr2_LunaExecutable*' 2>/dev/null); do
-    gzip -dc "$f" 2>/dev/null | grep -q "^Cmdline: /usr/palm/applications/airplay/LunaExecutable" || continue
-    rm -f "$f" && say "the AirPlay crash report the language change caused was removed, so the next power-off is a normal one"
-  done
+  find $RDX -type f -newer $STAMP \( -name 'RDXDErr2_LunaExecutable*' -o -name 'LunaExecutable*' \) 2>/dev/null |
+    while IFS= read -r f; do
+      { gzip -dc "$f" 2>/dev/null || cat "$f"; } | grep -aq "^Cmdline: /usr/palm/applications/airplay/LunaExecutable" || continue
+      rm -f "$f" && say "the AirPlay crash report the language change caused was removed, so the next power-off is a normal one"
+    done
 }
 OPEN=""
 [ "$1" = open ] && OPEN=1
@@ -96,11 +99,12 @@ say "boot script started${1:+ ($1)}"
 
 pgrep -f cleanyourtv/helper.js >/dev/null || (nohup node $L/helper.js >/tmp/cleanyourtv-helper.log 2>&1 </dev/null &)
 pgrep -f "[c]leanyourtv/watchdog.sh" >/dev/null || (sh $L/watchdog.sh </dev/null >/dev/null 2>&1 &)
-# written before any language change of this run: an AirPlay crash report newer than this is one of ours
-: > $STAMP
+# written right before a language change of this run (and only then, so a later run without one, an update, does not hide a report):
+# an AirPlay crash report newer than this is one of ours
+stamp() { : > $STAMP; }
 # a UI language that rescan-home.sh changed for a moment and could not put back (the TV lost power in between); rescan-home.sh keeps
 # trying in the background when settingsservice is not ready yet
-[ -s $L/locale-ui.restore ] && sh $L/rescan-home.sh restore </dev/null
+[ -s $L/locale-ui.restore ] && { stamp; sh $L/rescan-home.sh restore </dev/null; }
 [ -e $L/DISABLE ] && exit 0   # LG's Home is selected: only the service runs (manager, Input key picker)
 [ -n "$SKIP" ] && exit 0
 
@@ -129,6 +133,7 @@ fi
 read -r RESCAN KIND < $WAY
 mount --bind $L/home-overlay $H || { say "the mount over $H failed"; exit 1; }
 
+[ "$RESCAN" = 1 ] && [ ! -e $L/home-rescan-off ] && stamp
 if [ "$RESCAN" = 1 ] && [ ! -e $L/home-rescan-off ] && sh $L/rescan-home.sh </dev/null; then
   say "the launcher is mounted over LG's Home and the app manager read it without a restart"
   # LG's Home that runs now is its own program: stop it, so the next launch of Home opens the launcher; open it now only if Home or

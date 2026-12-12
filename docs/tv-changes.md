@@ -38,7 +38,7 @@ uninstall. Optional features contact other services only when you switch them on
    left as it is. When the app manager does not answer, nothing is opened (the next Home press opens the launcher). The manager's
    **Back to CleanYourTV** also opens the launcher over the manager.
 5. On some TVs the language change makes LG's AirPlay service abort, and LG keeps the crash report for the next power-off, which then
-   restarts the TV instead of switching it off. That one report (and no other), newer than the start of the takeover, is removed.
+   restarts the TV instead of switching it off. That one report (and no other), newer than the language change, is removed; its name and form differ by firmware.
 6. About a minute later the debloat runs, if it is on.
 
 The bind mount lives in RAM. A reboot without the boot scripts, or the Homebrew Channel's failsafe mode, leaves LG's Home as it was. A

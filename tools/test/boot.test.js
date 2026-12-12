@@ -246,6 +246,17 @@ run(async () => {
     };
     rep('RDXDErr2_LunaExecutable_1.gz', '/usr/palm/applications/airplay/LunaExecutable');
     rep('RDXDErr2_LunaExecutable_2.gz', '/usr/palm/applications/other/LunaExecutable');
+    // the form seen on a C4 (33.22.75): plain text, a name with spaces, a colon and control characters
+    const c4 =
+        'LunaExecutable__Linux Crash: LunaExecutable crashes at location \u0002lib\u0002libc.so.6 (x) [0xf3]____LunaExecutable.6850.1o',
+      c4other = c4.replace('6850', '6851');
+    fs.writeFileSync(
+      path.join(rdx, c4),
+      '\n\n\nCreated Time = x\n***Aborted\nComm: LunaExecutable\nCmdline: /usr/palm/applications/airplay/LunaExecutable\n'
+    );
+    fs.writeFileSync(path.join(rdx, c4other), '***Aborted\nCmdline: /usr/palm/applications/youtube/LunaExecutable\n');
+    fs.utimesSync(path.join(rdx, c4), later, later);
+    fs.utimesSync(path.join(rdx, c4other), later, later);
     const fn = /\ndrop_airplay_crash\(\) \{[\s\S]*?\n\}\n/.exec(read(path.join(root, 'scripts', '10-cleanyourtv-home')))[0];
     const sh =
       'up() { echo 1; }\nsay() { echo "$*" >> ' +
@@ -258,8 +269,11 @@ run(async () => {
       'drop_airplay_crash\n';
     cp.spawnSync('sh', ['-c', sh], { env: env() });
     ok(
-      !fs.existsSync(path.join(rdx, 'RDXDErr2_LunaExecutable_1.gz')) && fs.existsSync(path.join(rdx, 'RDXDErr2_LunaExecutable_2.gz')),
-      'boot: only the AirPlay crash report is removed, so a power-off stays a power-off'
+      !fs.existsSync(path.join(rdx, 'RDXDErr2_LunaExecutable_1.gz')) &&
+        fs.existsSync(path.join(rdx, 'RDXDErr2_LunaExecutable_2.gz')) &&
+        !fs.existsSync(path.join(rdx, c4)) &&
+        fs.existsSync(path.join(rdx, c4other)),
+      'boot: only the AirPlay crash report is removed (gzipped or plain, either name), so a power-off stays a power-off'
     );
   }
 
@@ -295,6 +309,9 @@ run(async () => {
   // 8. LG's Home selected (DISABLE): only the service runs
   b = boot({ before: () => fs.writeFileSync(path.join(L, 'DISABLE'), '') });
   ok(!/mount/.test(b.calls), "boot: with LG's Home selected nothing is mounted");
+  ok(!fs.existsSync(path.join(w, 'stamp')), 'boot: a run without a language change leaves the crash report stamp alone');
+  b = boot({ kind: 'web', front: 'com.webos.app.home' }, decided);
+  ok(!fs.existsSync(path.join(w, 'stamp')), 'boot: the web Home (no rescan) writes no stamp either');
 
   // 9. power-report.sh (Share log, diagnose.sh): the start's timeline from LG's boot log, the first two minutes only
   {
