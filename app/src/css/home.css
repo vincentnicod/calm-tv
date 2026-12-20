@@ -1235,6 +1235,7 @@ body {
 .wide-bar[data-bar="pill"] .pill {
   padding: 0 18px;
 }
+.wide-bar[data-bar="pill"] .pill[data-icon="quick"],
 .wide-bar[data-bar="pill"] .pill[data-icon="search"],
 .wide-bar[data-bar="pill"] .pill[data-icon="edit"] {
   padding-left: 17px;
