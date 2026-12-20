@@ -1220,6 +1220,26 @@ body {
   letter-spacing: 0.2em;
   text-transform: uppercase;
 }
+/* The longer row needs room for translated labels and a 12-hour clock. Keep the large serif time below the row. */
+.wide-bar[data-bar="caps"][data-dockstyle="word"] #clock {
+  margin-top: 70px;
+}
+.wide-bar[data-bar="pill"][data-clock="inline"] #date {
+  position: absolute;
+  top: 78px;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
+}
+.wide-bar[data-bar="pill"] .pill {
+  padding: 0 18px;
+}
+.wide-bar[data-bar="pill"] .pill[data-icon="search"],
+.wide-bar[data-bar="pill"] .pill[data-icon="edit"] {
+  padding-left: 17px;
+  padding-right: 19px;
+}
 [data-bar="caps"] #more {
   font-size: calc(15px * var(--fs));
   letter-spacing: 0.2em;

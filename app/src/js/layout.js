@@ -53,6 +53,7 @@ function rebuild() {
       bar.appendChild(p);
       return p;
     });
+  document.body.classList.toggle('wide-bar', tb.length > 4);
   rows = [tb, d.length ? d : tb];
   for (var i = 0; i < g.length; i += TH.cols) rows.push(g.slice(i, i + TH.cols));
   var nr = Math.min(r, rows.length - 1),

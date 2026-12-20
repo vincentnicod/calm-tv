@@ -23,7 +23,7 @@ Choose **Manager → Phone remote → Pair a phone** on a trusted private networ
 
 The service creates a temporary certificate at pairing time using OpenSSL. Safari may warn that the certificate is untrusted. **Verify its SHA-256 fingerprint against the TV before pairing. Cancel if you cannot verify it.** A TV without the utility or a usable certificate cannot start pairing. An administrator may provision a unique certificate for the TV address and its matching private key under the service data directory in `phone-tls/cert.pem` and `phone-tls/key.pem`. The key must be private to the owner. There is no plain HTTP fallback.
 
-Tap **Pair this phone**, then **Home**. One phone can navigate Calm Home, Switch and Find, open eligible dock apps and send search text. Typing displays text on the TV. Confirm a match with OK or **Open first result**. The remote cannot type within streaming apps or operate the manager. It has no general interface to the webOS service bus.
+Tap **Pair this phone**. Match the code on both screens and press **OK on the TV remote**. Press Back if the codes differ. The phone cannot see favourites or send commands before approval. After approval, tap **Home** on the phone. One phone can navigate Calm Home, Switch and Find, open eligible dock apps and send search text. Typing displays text on the TV. Confirm a match with OK or **Open first result**. The remote cannot type within streaming apps or operate the manager. It has no general interface to the webOS service bus.
 
 The session uses a Secure, HttpOnly cookie and lasts up to eight hours. Choose **Turn off and revoke access** to disconnect immediately. Restarting the service also clears access. Do not forward the port.
 

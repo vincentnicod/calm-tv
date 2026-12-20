@@ -1,6 +1,8 @@
-/* A QR code grants one temporary remote session. Close an unused invitation on Back or hide. */
+/* A QR code and TV approval grant one temporary remote session. Close an unused invitation on Back or hide. */
 var phoneState = null,
   phoneRound = 0,
+  phoneCode = '',
+  phoneApproving = false,
   phoneTimer = 0;
 function openPhone() {
   api('/api/phone').then(
@@ -60,6 +62,9 @@ function phoneRows() {
 function leavePhone() {
   clearTimeout(phoneTimer);
   phoneRound++;
+  phoneCode = '';
+  phoneApproving = false;
+  $('shareclose').textContent = 'Close';
   $('qr').width = 1;
   $('qrbox').style.visibility = 'hidden';
   $('shareurl').textContent = '';
@@ -79,6 +84,29 @@ function leavePhone() {
     }
   );
 }
+function approvePhone() {
+  if (view !== 'share' || shareMode !== 'phone' || !phoneCode || phoneApproving || document.hidden) return;
+  var n = phoneRound;
+  phoneApproving = true;
+  api('/api/phone', { op: 'approve', confirmation: phoneCode }).then(
+    function (x) {
+      if (n !== phoneRound) return;
+      if (x.paired) {
+        phoneState = x;
+        closeShare();
+        banner('Paired for up to eight hours. Press Home on the phone.', 'ok');
+      } else {
+        phoneApproving = false;
+        $('sharemsg').textContent = x.error || 'Could not approve. Press Back and try again.';
+      }
+    },
+    function () {
+      if (n !== phoneRound) return;
+      phoneApproving = false;
+      $('sharemsg').textContent = 'Could not approve. Press Back and try again.';
+    }
+  );
+}
 function pairPhone() {
   var n = ++phoneRound;
   shareMode = 'phone';
@@ -86,7 +114,7 @@ function pairPhone() {
   $('share').style.display = 'block';
   $('share').querySelector('h2').textContent = 'Pair a phone';
   $('share').querySelector('ol').innerHTML =
-    '<li>Use your private Wi-Fi. Keep this one-use code private.</li><li>Scan with the camera. Check the certificate fingerprint before pairing. If you cannot verify it, cancel.</li><li>Tap <b>Pair this phone</b>. The code expires in two minutes.</li>';
+    '<li>Use your private Wi-Fi. Keep this one-use code private.</li><li>Scan with the camera. Check the certificate fingerprint before pairing. If you cannot verify it, cancel.</li><li>Tap <b>Pair this phone</b>. Then match the code and approve on this TV within two minutes.</li>';
   $('shareurl').textContent = '';
   $('qrbox').style.visibility = 'hidden';
   $('sharemsg').textContent = 'Preparing a secure connection…';
@@ -105,7 +133,20 @@ function pairPhone() {
             x.paired ? 'Paired for up to eight hours. Press Home on the phone.' : 'Pairing expired. Try again.',
             x.paired ? 'ok' : 'err'
           );
-        } else phoneTimer = setTimeout(check, 1200);
+        } else {
+          if (x.confirmation && !phoneCode) {
+            phoneCode = x.confirmation;
+            $('qr').width = 1;
+            $('qrbox').style.visibility = 'hidden';
+            $('share').querySelector('h2').textContent = 'Allow this phone?';
+            $('share').querySelector('ol').innerHTML =
+              '<li>Check that the same code appears on your phone.</li><li>Only if the codes match, press <b>OK</b> on the remote.</li><li>Press <b>Back</b> to cancel. Access lasts up to eight hours.</li>';
+            $('sharemsg').textContent = 'Phone confirmation code';
+            $('shareurl').textContent = phoneCode;
+            $('shareclose').textContent = 'OK · Allow this phone';
+          }
+          phoneTimer = setTimeout(check, 1200);
+        }
       },
       function () {
         if (current()) {

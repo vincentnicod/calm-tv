@@ -123,21 +123,35 @@ run(async () => {
         cfg.theme = theme;
         applyTheme(theme);
         const failures = [];
-        for (const language of ['en', 'de', 'fr']) {
+        for (const language of ['en', 'de', 'fr', 'nl', 'es']) {
           LANG = language;
           rebuild();
           tick();
+          // Use a wide 12-hour time so the check is independent of the test runner's time zone.
+          document.getElementById('time').textContent = '12:58 PM';
           await document.fonts.ready;
           const a = document.querySelector('#bar').getBoundingClientRect();
-          const b = document.querySelector('#time').getBoundingClientRect();
-          if (a.left < 0 || a.right > innerWidth || (a.left < b.right && a.right > b.left && a.bottom > b.top && a.top < b.bottom))
-            failures.push(
-              language + ' ' + Math.round(a.left) + '..' + Math.round(a.right) + ' time ' + Math.round(b.left) + '..' + Math.round(b.right)
-            );
+          for (const el of document.querySelectorAll('#time, #date')) {
+            const b = el.getBoundingClientRect();
+            if (a.left < 0 || a.right > innerWidth || (a.left < b.right && a.right > b.left && a.bottom > b.top && a.top < b.bottom))
+              failures.push(
+                language +
+                  ' ' +
+                  Math.round(a.left) +
+                  '..' +
+                  Math.round(a.right) +
+                  ' ' +
+                  el.id +
+                  ' ' +
+                  Math.round(b.left) +
+                  '..' +
+                  Math.round(b.right)
+              );
+          }
         }
         return failures;
       }, f.theme.resolved());
-      ok(!overlaps.length, id + ' toolbar fits in English, German and French ' + overlaps.join(', '));
+      ok(!overlaps.length, id + ' toolbar fits in all five languages ' + overlaps.join(', '));
     }
     config.update('test', c => {
       delete c.theme;
@@ -156,6 +170,13 @@ run(async () => {
     // Test-only loopback certificate. phone.test.js independently verifies the peer fingerprint.
     const phone = await page(pairing.url, {}, true);
     await phone.locator('#pair').click();
+    await manager.getByText('OK · Allow this phone').waitFor();
+    const code = await manager.locator('#shareurl').textContent();
+    ok(
+      code.length === 6 && (await phone.locator('#status').textContent()).includes(code) && !f.phone.active(),
+      'matching codes await approval on the TV'
+    );
+    await manager.keyboard.press('Enter');
     await phone.locator('#remote').waitFor();
     ok(
       !(await phone.evaluate(() => location.hash)) && (await phone.locator('#favs button').count()) === apps.length,

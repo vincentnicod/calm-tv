@@ -47,7 +47,7 @@ run(async () => {
     let p = (await manage('pair')).j;
     ok(!!p.url && !!p.fingerprint, 'secure QR invitation created on loopback');
     if (!p.url) return;
-    const u = url.parse(p.url),
+    let u = url.parse(p.url),
       invite = u.hash.slice(1),
       origin = 'https://' + u.host;
     let cookie = '';
@@ -76,8 +76,23 @@ run(async () => {
     const event = b => request('/event', b);
     ok((await event({ action: 'home' })).code === 401 && !actions.length, 'commands require pairing');
     const response = await request('/pair', { invite });
-    ok(response.code === 200 && phone.active() && !!cookie, 'one phone pairs with an authenticated session');
-    ok(response.data.favourites.map(f => f.label).join() === 'Music,B', 'only visible approved favourites appear');
+    const confirmation = response.data.confirmation;
+    const approve = value => call(phone, '/api/phone', 'POST', { op: 'approve', confirmation: value });
+    ok(
+      response.code === 202 && !phone.active() && !!cookie && !!confirmation && !response.data.favourites,
+      'a QR scan alone grants no access'
+    );
+    ok((await event({ action: 'home' })).code === 403 && !actions.length, 'pending phone cannot send commands');
+    ok(
+      (await request('/state')).data.confirmation === confirmation && (await call(phone, '/api/phone')).j.confirmation === confirmation,
+      'the TV and requesting phone show the same code'
+    );
+    ok((await approve('wrong')).code === 409 && !phone.active(), 'wrong approval code is rejected');
+    front = 'stream';
+    ok((await approve(confirmation)).code === 403 && !phone.active(), 'approval requires the TV manager in front');
+    front = 'com.cleanyourtv.manager';
+    ok((await approve(confirmation)).code === 200 && phone.active(), 'one phone pairs after on-screen approval');
+    ok((await request('/state')).data.favourites.map(f => f.label).join() === 'Music,B', 'only visible approved favourites appear');
     ok((await request('/pair', { invite })).code === 401, 'invitation expires after use');
     await manage('cancel');
     ok(phone.active(), 'leaving the QR view after pairing preserves the session');
@@ -105,6 +120,27 @@ run(async () => {
     ok(!!p.url && p.url.indexOf(invite) < 0, 'a fresh invitation replaces the previous code');
     await manage('cancel');
     ok(!(await call(phone, '/api/phone')).j.pairing, 'Back cancels an unused code');
+    const now = Date.now;
+    try {
+      p = (await manage('pair')).j;
+      Date.now = () => now() + 121000;
+      ok(p.url && !(await call(phone, '/api/phone')).j.pairing, 'a two-minute invitation is expired after standby even when timers pause');
+      Date.now = now;
+      p = (await manage('pair')).j;
+      u = url.parse(p.url);
+      origin = 'https://' + u.host;
+      const fresh = await request('/pair', { invite: u.hash.slice(1) });
+      const saved = cookie;
+      cookie = '__Host-calm=' + '0'.repeat(64);
+      ok((await request('/state')).code === 401, 'another browser cannot read even a pending approval code');
+      cookie = saved;
+      await approve(fresh.data.confirmation);
+      ok(phone.active(), 'a newly approved phone can reconnect');
+      Date.now = () => now() + 8 * 3600000 + 1;
+      ok(!phone.active() && (await listen('home')).off, 'return from a long standby invalidates an expired session');
+    } finally {
+      Date.now = now;
+    }
   } finally {
     await manage('off');
   }

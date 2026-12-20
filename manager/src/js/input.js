@@ -1,5 +1,11 @@
 document.addEventListener('keydown', function (e) {
   var k = e.keyCode;
+  if (view === 'share' && shareMode === 'phone' && k === 13) {
+    if (!e.repeat && phoneCode) approvePhone();
+    else if (!phoneCode && !e.repeat) closeShare();
+    e.preventDefault();
+    return;
+  }
   if (k === 38) next(-1);
   else if (k === 40) next(1);
   else if (k === 13) act();
@@ -17,7 +23,8 @@ document.addEventListener('keydown', function (e) {
 });
 document.addEventListener('click', function (e) {
   if (e.target.closest && e.target.closest('#shareclose')) {
-    closeShare();
+    if (view === 'share' && shareMode === 'phone' && phoneCode) approvePhone();
+    else closeShare();
     return;
   }
   var r = e.target.closest && e.target.closest('.row');

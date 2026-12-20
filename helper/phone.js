@@ -114,6 +114,7 @@ function create(ctx) {
     opening = false,
     invite = '',
     token = '',
+    confirmation = '',
     expires = 0,
     expiry = null,
     epoch = 0;
@@ -123,7 +124,7 @@ function create(ctx) {
   // A sleeping TV may resume with a pending timer whose wall-clock deadline already passed.
   function active() {
     if (expires && Date.now() >= expires) stop();
-    return !!token;
+    return !!token && !confirmation;
   }
   function finish(surface, event) {
     const fn = listeners[surface];
@@ -134,7 +135,7 @@ function create(ctx) {
   function stop() {
     epoch++;
     clearTimeout(expiry);
-    token = invite = '';
+    token = invite = confirmation = '';
     expires = 0;
     if (pending) pending.done(false);
     finish('home', { off: true });
@@ -252,7 +253,8 @@ function create(ctx) {
       if (!/^\d+$/.test(req.headers['content-length'] || '') || +req.headers['content-length'] > 1024 || req.headers['transfer-encoding'])
         return send(413);
       const cookie = /(?:^|;\s*)__Host-calm=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie || '');
-      if (req.url !== '/pair' && !(cookie && active() && matches(cookie[1], token))) return send(401);
+      if (req.url !== '/pair' && !(cookie && matches(cookie[1], token))) return send(401);
+      if (confirmation && req.url === '/event') return send(403);
       try {
         req.setEncoding('utf8');
         const b = await web.body(req, 1024);
@@ -261,9 +263,13 @@ function create(ctx) {
           if (!b || !matches(b.invite, invite)) return send(401);
           invite = '';
           token = secret();
-          expire(SESSION_MS);
+          // A scan claims the one-use invitation. No access until the viewer matches this code and confirms on the TV.
+          confirmation = crypto.randomBytes(3).toString('hex').toUpperCase();
           res.setHeader('Set-Cookie', '__Host-calm=' + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=' + SESSION_MS / 1000);
-          return send(200, { ok: true, favourites: await favourites() });
+          return send(202, { confirmation });
+        }
+        if (confirmation) {
+          return req.url === '/state' ? send(202, { confirmation }) : send(403);
         }
         if (req.url === '/state') return send(200, { ok: true, favourites: await favourites() });
         const event = parseAction(b);
@@ -341,18 +347,24 @@ function create(ctx) {
     if (u !== '/api/phone') return web.notFound(res);
     if (req.method === 'POST') {
       const b = await body(req, 256);
-      if (b && b.op === 'pair') {
+      if (b && (b.op === 'pair' || b.op === 'approve')) {
         const before = epoch;
         const f = await ctx.luna(APP + 'getForegroundAppInfo', {});
-        if (epoch !== before || !f || f.appId !== MANAGER) return web.json(res, { error: 'Open the TV manager to pair.' }, 403);
-        return web.json(res, await start());
+        if (epoch !== before || !f || f.returnValue === false || f.appId !== MANAGER)
+          return web.json(res, { error: 'Open the TV manager to pair.' }, 403);
+        if (b.op === 'pair') return web.json(res, await start());
+        if (!confirmation || b.confirmation !== confirmation || Date.now() >= expires)
+          return web.json(res, { error: 'Pairing expired or code did not match.' }, 409);
+        confirmation = '';
+        expire(SESSION_MS);
+        return web.json(res, { paired: true, pairing: false, expires });
       }
       if (b && b.op === 'off') stop();
       else if (b && b.op === 'cancel') {
         if (!active()) stop();
       } else return web.json(res, { error: 'Unknown action.' }, 400);
     } else if (req.method !== 'GET') return web.notFound(res);
-    web.json(res, { paired: active(), pairing: !!invite, expires });
+    web.json(res, { paired: active(), pairing: !!invite || !!confirmation, confirmation, expires });
   }
   return { name: 'phone', paths: ['/api/phone', '/api/phone/wait'], active, handle };
 }
@@ -413,6 +425,12 @@ autocomplete="off" spellcheck="false" enterkeyhint="search">
     status.textContent='Pair again in the TV manager under Phone remote.'
   }
   function connected(code,r){
+    if(code===202&&r.confirmation){
+      invitation='';join.hidden=true;remote.hidden=true;
+      status.textContent='Match '+r.confirmation+' on the TV. Press OK there to approve, or Back to cancel.';
+      setTimeout(function(){post('/state',{},connected)},1000);
+      return
+    }
     el('pair').disabled=false;
     if(code===401||code===403)return expired();
     if(code!==200||!r.ok){status.textContent='TV unavailable. Check Wi-Fi and try again.';return}
