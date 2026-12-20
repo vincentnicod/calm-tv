@@ -46,11 +46,9 @@ function liveOn() {
   return !(cfg.options && cfg.options.liveTv === false);
 }
 function shownBar() {
-  return liveOn()
-    ? topbar()
-    : topbar().filter(function (o) {
-        return o.action !== 'live';
-      });
+  return topbar().filter(function (o) {
+    return (liveOn() || o.action !== 'live') && (switchAvailable || o.action !== 'switch');
+  });
 }
 function byOrder(a, b) {
   if (cfg.sort !== 'alpha') {
@@ -81,6 +79,8 @@ function act(e) {
   if (o.action === 'customize') return customizeMenu();
   if (o.action === 'live') return LIVE.enter();
   if (o.action === 'inputs') return inputsMenu();
+  if (o.action === 'switch') return openSwitch();
+  if (o.action === 'find') return showFind();
   if (o.action === 'quick') return openQuick();
   if (o.action === 'lghome') return lgHomeMenu();
   if (o.action === 'poweroff') return powerOffMenu();

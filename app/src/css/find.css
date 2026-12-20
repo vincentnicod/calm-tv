@@ -1,0 +1,138 @@
+/* On-demand, opaque so the app grid and weather cannot distract from results. */
+#calm-find {
+  position: absolute;
+  z-index: 35;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  padding: 94px 109px;
+  color: #fafbfe;
+  background: linear-gradient(103deg, #101925, #0d1b2c);
+  font-family: "Calm Manrope", "LG Smart UI", sans-serif;
+  font-size: 32px;
+  font-weight: 600;
+  user-select: none;
+}
+.cf-head,
+.cf-search,
+.cf-row,
+.cf-result,
+.cf-key,
+.cf-heading {
+  display: flex;
+  align-items: center;
+}
+.cf-head {
+  justify-content: space-between;
+  font-size: 69px;
+  line-height: 90px;
+  letter-spacing: -2px;
+}
+.cf-sub,
+.cf-count,
+.cf-port,
+.cf-empty {
+  color: #becdde;
+  font-size: 28px;
+  letter-spacing: normal;
+}
+.cf-search {
+  width: 1085px;
+  height: 90px;
+  margin: 18px 0 35px;
+  font-size: 54px;
+}
+.cf-icon {
+  margin-right: 22px;
+  line-height: 0;
+}
+.cf-icon svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+.cf-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.cf-text {
+  overflow: hidden;
+  white-space: pre;
+  display: flex;
+  justify-content: flex-end;
+}
+.cf-field::after {
+  content: "";
+  flex: none;
+  width: 3px;
+  height: 60px;
+  margin-left: 7px;
+  background: #ffd1a5;
+}
+.cf-board {
+  width: 1085px;
+}
+.cf-row {
+  margin: 12px auto;
+  justify-content: center;
+}
+.cf-row:nth-child(4) {
+  width: 70%;
+}
+.cf-key {
+  flex: 1;
+  height: 88px;
+  justify-content: center;
+  border-radius: 15px;
+  font-size: 36px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.cf-key + .cf-key {
+  margin-left: 11px;
+}
+.cf-row:last-child .cf-key {
+  font-size: 27px;
+}
+.cf-list {
+  position: absolute;
+  right: 109px;
+  top: 280px;
+  width: 525px;
+}
+.cf-heading {
+  height: 57px;
+  justify-content: space-between;
+  text-transform: uppercase;
+  font-size: 23px;
+  letter-spacing: 3px;
+  color: #ffd1a5;
+}
+.cf-count {
+  font-size: 22px;
+}
+.cf-result {
+  padding: 8px 24px;
+  border-radius: 17px;
+  height: 108px;
+  background: rgba(255, 255, 255, 0.07);
+  margin-bottom: 13px;
+}
+.cf-label {
+  min-width: 0;
+}
+.cf-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cf-port {
+  font-size: 25px;
+}
+.cf-focus {
+  color: #101925;
+  background: #fcfaf7;
+}
+.cf-focus .cf-port {
+  color: #35485b;
+}

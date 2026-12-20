@@ -30,6 +30,9 @@ does not separate cleanly shows the app's name instead.
 
 **What it does**
 
+- **Switch** opens the last three destinations on request. **Find** searches local apps and named inputs with QWERTZ or QWERTY.
+- **Phone remote** lets a paired phone type in Find, open favourites and control Calm. Off by default. See the [C4 preview and test plan](docs/c4.md).
+
 - **The HDMI card.** OK goes straight to the device that is on; with several, it asks once and remembers. Hold OK for *Always HDMI n*, all
   inputs, or a name (Décodeur, Box TV, ...).
 - **Your apps first.** YouTube AdFree is shown as YouTube, an IPTV player (STZ Player, Smart IPTV, ...) as IPTV, and the dock starts with

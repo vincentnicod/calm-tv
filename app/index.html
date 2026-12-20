@@ -397,10 +397,15 @@ body {
   background: var(--pill-bg);
   box-shadow: inset 0 0 0 1px var(--pill-ring);
   transition: transform calc(0.12s * var(--spd)) cubic-bezier(0.3, 1.35, 0.5, 1);
-  will-change: transform;
 }
 .pill > * + * {
   margin-left: 14px;
+}
+/* The outlines of the magnifier and pencil sit slightly inside the icon box. */
+[data-bar="pill"] .pill[data-icon="search"],
+[data-bar="pill"] .pill[data-icon="edit"] {
+  padding-left: 26px;
+  padding-right: 28px;
 }
 .pill svg {
   width: 30px;
@@ -563,11 +568,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  will-change: transform;
   background: rgb(var(--b));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, var(--tile-border));
   transition: transform calc(0.12s * var(--spd)) cubic-bezier(0.3, 1.35, 0.5, 1);
 }
+.tile.f,
+.pill.f {
+  will-change: transform;
+}
+.snap #scroll,
 .snap .tile,
 .snap .pill {
   transition: none;
@@ -1505,6 +1514,144 @@ body.idle .glow {
   font-size: 20px;
   color: var(--ink2);
 }
+/* On-demand, opaque so the app grid and weather cannot distract from results. */
+#calm-find {
+  position: absolute;
+  z-index: 35;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  padding: 94px 109px;
+  color: #fafbfe;
+  background: linear-gradient(103deg, #101925, #0d1b2c);
+  font-family: "Calm Manrope", "LG Smart UI", sans-serif;
+  font-size: 32px;
+  font-weight: 600;
+  user-select: none;
+}
+.cf-head,
+.cf-search,
+.cf-row,
+.cf-result,
+.cf-key,
+.cf-heading {
+  display: flex;
+  align-items: center;
+}
+.cf-head {
+  justify-content: space-between;
+  font-size: 69px;
+  line-height: 90px;
+  letter-spacing: -2px;
+}
+.cf-sub,
+.cf-count,
+.cf-port,
+.cf-empty {
+  color: #becdde;
+  font-size: 28px;
+  letter-spacing: normal;
+}
+.cf-search {
+  width: 1085px;
+  height: 90px;
+  margin: 18px 0 35px;
+  font-size: 54px;
+}
+.cf-icon {
+  margin-right: 22px;
+  line-height: 0;
+}
+.cf-icon svg {
+  width: 1.1em;
+  height: 1.1em;
+}
+.cf-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.cf-text {
+  overflow: hidden;
+  white-space: pre;
+  display: flex;
+  justify-content: flex-end;
+}
+.cf-field::after {
+  content: "";
+  flex: none;
+  width: 3px;
+  height: 60px;
+  margin-left: 7px;
+  background: #ffd1a5;
+}
+.cf-board {
+  width: 1085px;
+}
+.cf-row {
+  margin: 12px auto;
+  justify-content: center;
+}
+.cf-row:nth-child(4) {
+  width: 70%;
+}
+.cf-key {
+  flex: 1;
+  height: 88px;
+  justify-content: center;
+  border-radius: 15px;
+  font-size: 36px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.cf-key + .cf-key {
+  margin-left: 11px;
+}
+.cf-row:last-child .cf-key {
+  font-size: 27px;
+}
+.cf-list {
+  position: absolute;
+  right: 109px;
+  top: 280px;
+  width: 525px;
+}
+.cf-heading {
+  height: 57px;
+  justify-content: space-between;
+  text-transform: uppercase;
+  font-size: 23px;
+  letter-spacing: 3px;
+  color: #ffd1a5;
+}
+.cf-count {
+  font-size: 22px;
+}
+.cf-result {
+  padding: 8px 24px;
+  border-radius: 17px;
+  height: 108px;
+  background: rgba(255, 255, 255, 0.07);
+  margin-bottom: 13px;
+}
+.cf-label {
+  min-width: 0;
+}
+.cf-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cf-port {
+  font-size: 25px;
+}
+.cf-focus {
+  color: #101925;
+  background: #fcfaf7;
+}
+.cf-focus .cf-port {
+  color: #35485b;
+}
 /* Live TV (inside the launcher) */
 #lv {
   --ink2: rgba(245, 246, 248, 0.76);
@@ -2080,15 +2227,22 @@ svg.st {
 var API = 'http://127.0.0.1:8765',
   CACHE_KEY = 'cytv.cache.v4',
   VERSION = '1.8.1';
+var switchButton = { label: 'Switch', icon: 'switch', action: 'switch' },
+  findButton = { label: 'Find', icon: 'search', action: 'find' },
+  switchAvailable = false;
 var DEFAULTS = {
   dock: ['netflix', 'youtube.leanback.v4', 'amazon', 'com.disney.disneyplus-prod'],
   topbar: [
+    switchButton,
+    findButton,
     { label: 'Inputs', icon: 'inputs', action: 'inputs' },
     { label: 'Quick settings', icon: 'quick', action: 'quick' },
     { label: 'Settings', icon: 'settings', app: 'com.palm.app.settings' },
   ],
 };
 var PRESETS = [
+  switchButton,
+  findButton,
   { label: 'Inputs', icon: 'inputs', action: 'inputs' },
   { label: 'Settings', icon: 'settings', app: 'com.palm.app.settings' },
   { label: 'Live TV', icon: 'tv', action: 'live' },
@@ -2098,6 +2252,8 @@ var PRESETS = [
   { label: 'VPN', icon: 'shield', action: 'vpn' },
 ];
 var ICONS = {
+  switch: '<path d="M3 7h18l-4-4M21 17H3l4 4"/>',
+  search: '<circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/>',
   inputs: '<path d="M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/>',
   settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   quick: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>',
@@ -2544,6 +2700,7 @@ function t(k) {
 }
 /* a button's label: built-in buttons are translated, buttons you added keep the app's own name */
 function barLabel(o) {
+  if (o.action === 'find' || o.action === 'switch') return t(o.action === 'find' ? 'Find' : 'Switch');
   return o.action === 'inputs'
     ? t('Inputs')
     : o.app === 'com.palm.app.settings'
@@ -2622,16 +2779,19 @@ function perfMark(m) {
   } catch (e) {}
 }
 var perfReady = false;
-function launch(id, params) {
+function launch(id, params, fromFind) {
   if (id === '__live') return LIVE.enter();
   if (id === '__hdmi') return hdmiGo();
-  api('/api/launch', { id: id, params: params }).then(function (x) {
+  api('/api/launch', fromFind ? { id: id, fromFind: true } : { id: id, params: params }).then(function (x) {
     if (x && x.returnValue === false) toast(t('Could not open') + ' ' + id);
   });
 }
 function store() {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ apps: apps, cfg: cfg, usage: usage, colors: colors }));
+    localStorage.setItem(
+      CACHE_KEY,
+      JSON.stringify({ apps: apps, cfg: cfg, usage: usage, colors: colors, switchAvailable: switchAvailable })
+    );
   } catch (e) {}
 }
 function storeSoon() {
@@ -2900,7 +3060,7 @@ function paint(d, col) {
    drawn icon changes (calm.js, look); the HDMI card's name follows the inputs and is updated in place (hdmiPaint). */
 function tile(a) {
   var lk = look(a),
-    sig = lk.glyph + '|' + (a.id === '__hdmi' ? '' : lk.label);
+    sig = (a.icon || '') + '|' + lk.glyph + '|' + (a.id === '__hdmi' ? '' : lk.label);
   /* a kept tile takes the app's latest details: the first paint comes from the saved list, which can be older (no removable) */
   if (tiles[a.id] && tiles[a.id]._sig === sig) {
     tiles[a.id]._a = a;
@@ -3180,11 +3340,9 @@ function liveOn() {
   return !(cfg.options && cfg.options.liveTv === false);
 }
 function shownBar() {
-  return liveOn()
-    ? topbar()
-    : topbar().filter(function (o) {
-        return o.action !== 'live';
-      });
+  return topbar().filter(function (o) {
+    return (liveOn() || o.action !== 'live') && (switchAvailable || o.action !== 'switch');
+  });
 }
 function byOrder(a, b) {
   if (cfg.sort !== 'alpha') {
@@ -3215,6 +3373,8 @@ function act(e) {
   if (o.action === 'customize') return customizeMenu();
   if (o.action === 'live') return LIVE.enter();
   if (o.action === 'inputs') return inputsMenu();
+  if (o.action === 'switch') return openSwitch();
+  if (o.action === 'find') return showFind();
   if (o.action === 'quick') return openQuick();
   if (o.action === 'lghome') return lgHomeMenu();
   if (o.action === 'poweroff') return powerOffMenu();
@@ -3848,6 +4008,14 @@ function topButtonsMenu() {
 }
 function addButtonMenu() {
   var items = PRESETS.filter(function (p) {
+    if (p.action === 'switch' && !switchAvailable) return false;
+    if (
+      (p.action === 'switch' || p.action === 'find') &&
+      topbar().some(function (o) {
+        return o.action === p.action;
+      })
+    )
+      return false;
     return liveOn() || p.action !== 'live';
   }).map(function (p) {
     return {
@@ -3908,6 +4076,9 @@ function hiddenMenu() {
 (function () {
   var add = {
     fr: {
+      'Switch': 'Basculer',
+      'Recent apps': 'Apps récentes',
+      'Switch is unavailable': 'Changement d’application indisponible',
       'All apps': 'Toutes les apps',
       'No HDMI inputs found': 'Aucune entrée HDMI trouvée',
       'Could not read the inputs': 'Impossible de lire les entrées',
@@ -3978,6 +4149,9 @@ function hiddenMenu() {
       'Twelve buttons are already taught': 'Douze boutons sont déjà appris',
     },
     de: {
+      'Switch': 'Wechseln',
+      'Recent apps': 'Letzte Apps',
+      'Switch is unavailable': 'App-Wechsel nicht verfügbar',
       'All apps': 'Alle Apps',
       'No HDMI inputs found': 'Keine HDMI-Eingänge gefunden',
       'Could not read the inputs': 'Die Eingänge können nicht gelesen werden',
@@ -4047,6 +4221,9 @@ function hiddenMenu() {
       'Twelve buttons are already taught': 'Zwölf Tasten sind schon angelernt',
     },
     nl: {
+      'Switch': 'Wisselen',
+      'Recent apps': 'Recente apps',
+      'Switch is unavailable': 'Wisselen is niet beschikbaar',
       'All apps': 'Alle apps',
       'No HDMI inputs found': 'Geen HDMI-ingangen gevonden',
       'Could not read the inputs': 'Kan de ingangen niet lezen',
@@ -4117,6 +4294,9 @@ function hiddenMenu() {
       'Twelve buttons are already taught': 'Er zijn al twaalf knoppen aangeleerd',
     },
     es: {
+      'Switch': 'Cambiar',
+      'Recent apps': 'Apps recientes',
+      'Switch is unavailable': 'Cambio de aplicación no disponible',
       'All apps': 'Todas las apps',
       'No HDMI inputs found': 'No se encontraron entradas HDMI',
       'Could not read the inputs': 'No se pueden leer las entradas',
@@ -4285,8 +4465,15 @@ function findApp(re, not) {
     });
   return m.length ? m[0].id : '';
 }
+/* Sorting tiles asks for the same automatic label many times. A refresh or removal replaces the apps array. */
+var matchedApps = null,
+  matchedId = '';
 function iptvId() {
-  return findApp(IPTV_RE, '');
+  if (matchedApps !== apps) {
+    matchedId = findApp(IPTV_RE, '');
+    matchedApps = apps;
+  }
+  return matchedId;
 }
 function tvAppId() {
   return findApp(TVAPP_RE, iptvId());
@@ -4480,6 +4667,7 @@ function gotInputs(x) {
     if (localStorage.getItem(HDMI_DEVS) !== s) localStorage.setItem(HDMI_DEVS, s);
   } catch (e) {}
   hdmiPaint();
+  CalmFind.refresh();
   return devs;
 }
 /* read when Home is shown, at most every two seconds: the card shows what is on before it is pressed */
@@ -5113,6 +5301,7 @@ function openQuick() {
 function appName(id) {
   var m = /^com\.webos\.app\.hdmi(\d)$/.exec(id),
     d;
+  if (id === '__switch') return t('Switch');
   if (id === '__quick') return t('Quick settings');
   if (!m) return title(id);
   d = (inputs || []).filter(function (x) {
@@ -5169,6 +5358,7 @@ function targetMenu(heading, cb) {
       },
     });
   }
+  if (switchAvailable) add('__switch', t('Switch'), t('Recent apps'));
   add('__quick', t('Quick settings'), t('Picture, sound, sleep timer'));
   dockIds().forEach(function (id) {
     if (id.charAt(0) !== '_') add(id, title(id));
@@ -5214,6 +5404,7 @@ function idleCheck() {
   }
   if (!m || document.hidden || stack.length || LIVE.on || (window.RB && RB.on)) return;
   if (Date.now() - idleAt > m * 60000) {
+    CalmFind.close();
     idleOn = true;
     idleTicks = 0;
     document.body.classList.add('idle');
@@ -5305,7 +5496,8 @@ function hhmm(ms) {
 
 /* ---------- weather beside the date (Customise > Weather): the service asks Open-Meteo for the chosen city ---------- */
 var weatherNow = null,
-  weatherAt = 0;
+  weatherAt = 0,
+  weatherRequestCity = '';
 function cityName(id) {
   var c = city(id);
   return c ? c[1] : '';
@@ -5313,6 +5505,7 @@ function cityName(id) {
 function refreshWeather(force) {
   var c = cfg.weather;
   if (!c || c === 'off' || !cityName(c)) {
+    weatherRequestCity = '';
     if (weatherNow) {
       weatherNow = null;
       tick();
@@ -5320,10 +5513,13 @@ function refreshWeather(force) {
     weatherScene();
     return;
   }
-  if (!force && Date.now() - weatherAt < 10 * 60000 && weatherNow && weatherNow.city === c) return;
+  // An offline TV should not retry on every clock tick.
+  if (!force && weatherRequestCity === c && Date.now() - weatherAt < 10 * 60000) return;
+  weatherRequestCity = c;
   weatherAt = Date.now();
   api('/api/weather?city=' + c).then(
     function (x) {
+      if (c !== weatherRequestCity || cfg.weather !== c) return;
       weatherNow = x && typeof x.temp === 'number' ? x : null;
       tick();
       weatherScene();
@@ -5654,7 +5850,9 @@ function rbApp(id) {
 function rbBadge(id, big) {
   var b = rbEl('div', 'rb-badge' + (big ? ' big' : '')),
     g = !id ? 'plus' : /^com\.webos\.app\.hdmi\d$/.test(id) ? 'hdmi' : look(rbApp(id)).glyph;
-  if (g === 'plus') {
+  if (id === '__switch' || id === '__quick') {
+    b.innerHTML = svg(id === '__switch' ? 'switch' : 'quick');
+  } else if (g === 'plus') {
     b.className += ' plus';
     b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
   } else if (g) {
@@ -6307,6 +6505,7 @@ function rebuild() {
       var p = document.createElement('div');
       p.className = 'pill';
       p._o = o;
+      p.setAttribute('data-icon', o.icon || '');
       p.innerHTML = svg(o.icon) + '<span></span>';
       p.lastChild.textContent = barLabel(o);
       p.setAttribute('data-label', barLabel(o)); /* shown under a round button when it has the focus */
@@ -6326,11 +6525,28 @@ function rebuild() {
     }
   }
   setFocus(nr, nc, true);
+  CalmFind.refresh();
 }
 
-function load() {
+/* One return to Home can send both visibility and relaunch. Only share a recent, still pending read.
+   Explicit settings changes always start a new read. A late response must never undo a newer one. */
+var loadId = 0,
+  loadStarted = 0,
+  loadPending = false,
+  loadRetry = 0;
+function load(resume) {
+  var now = performance.now();
+  if (resume === true && loadPending && now - loadStarted < 200) return;
+  var request = ++loadId;
+  loadPending = true;
+  loadStarted = now;
+  clearTimeout(loadRetry);
   api('/api/apps')
     .then(function (x) {
+      if (request !== loadId) return;
+      loadPending = false;
+      switchAvailable = x.switchAvailable === true;
+      phoneListen(x.phoneRemote === true);
       refreshInputs();
       setTimeout(refreshWeather, 0); /* after cfg is read below */
       if (x.version && oldSvc(x.version) && !warned) {
@@ -6343,9 +6559,10 @@ function load() {
       });
       var sig = JSON.stringify([
         x.apps.map(function (a) {
-          return a.input ? [a.id, a.title, a.off] : a.id;
+          return [a.id, a.title, a.input, a.off, a.icon, a.removable, a.systemApp];
         }),
         x.config,
+        switchAvailable,
         rank,
       ]);
       retryTileIcons();
@@ -6354,7 +6571,7 @@ function load() {
       apps = x.apps.map(function (a) {
         return a.input
           ? { id: a.id, title: a.title, input: a.input, off: !!a.off }
-          : { id: a.id, title: a.title, removable: a.removable === true };
+          : { id: a.id, title: a.title, icon: a.icon, systemApp: a.systemApp === true, removable: a.removable === true };
       });
       cfg = x.config || {};
       applyTheme(cfg.theme);
@@ -6370,9 +6587,511 @@ function load() {
       }
     })
     .catch(function () {
+      if (request !== loadId) return;
+      loadPending = false;
       toast(t('Helper not reachable, retrying...'));
-      setTimeout(load, 3000);
+      loadRetry = setTimeout(load, 3000);
     });
+}
+/* Local Find. Build the keyboard only on demand. Search text and results never go to storage. */
+var CalmFind = (function () {
+  var box = null,
+    field,
+    board,
+    list,
+    focused,
+    storageKey = 'cytv.find.layout',
+    layout = 'QWERTZ',
+    pageSize = 5,
+    query = '',
+    keys,
+    row,
+    col,
+    selected,
+    start,
+    catalogue,
+    matches;
+
+  /* "Clear" on its own already means clear skies in the weather translations. */
+  var words = [
+      'Find',
+      'Apps and inputs',
+      'Suggestions',
+      'Matches',
+      'Space',
+      'Clear search',
+      'Delete letter',
+      'No matches. Try a shorter name.',
+    ],
+    labels = {
+      fr: [
+        'Rechercher',
+        'Applications et entrées',
+        'Suggestions',
+        'Résultats',
+        'Espace',
+        'Effacer',
+        'Supprimer une lettre',
+        'Aucun résultat. Essayez un nom plus court.',
+      ],
+      de: [
+        'Suchen',
+        'Apps und Eingänge',
+        'Vorschläge',
+        'Treffer',
+        'Leertaste',
+        'Suche löschen',
+        'Zeichen löschen',
+        'Keine Treffer. Versuche einen kürzeren Namen.',
+      ],
+      nl: [
+        'Zoeken',
+        'Apps en ingangen',
+        'Suggesties',
+        'Resultaten',
+        'Spatie',
+        'Zoekopdracht wissen',
+        'Letter wissen',
+        'Geen resultaten. Probeer een kortere naam.',
+      ],
+      es: [
+        'Buscar',
+        'Aplicaciones y entradas',
+        'Sugerencias',
+        'Resultados',
+        'Espacio',
+        'Borrar búsqueda',
+        'Borrar letra',
+        'Sin resultados. Prueba con un nombre más corto.',
+      ],
+    };
+  Object.keys(labels).forEach(function (l) {
+    TXL[l] = TXL[l] || {};
+    words.forEach(function (k, i) {
+      TXL[l][k] = labels[l][i];
+    });
+  });
+
+  function fold(s) {
+    return s
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/ß/g, 'ss')
+      .replace(/œ/g, 'oe')
+      .replace(/æ/g, 'ae')
+      .replace(/[\s\u2000-\u206f!"#$%&'()*+,./:;<=>?@[\\\]^_`{|}~\-]/g, '');
+  }
+  /* Keep management tools, the launcher itself and OS surfaces out of both remote and phone results. */
+  var system = /^(com\.(webos|palm|lge)\.|org\.webosports\.)/i,
+    internal =
+      /^(__|com\.cleanyourtv\.|org\.webosbrew\.)|(^|\.)(settings|devmode|developer|shell|terminal|hbchannel|safeupdate|appupdateblocker)(\.|$)/i;
+  /* Use the displayed name, the installed name and the port number. Pinned HDMI inputs occur in both lists. */
+  function entries() {
+    var seen = Object.create(null),
+      out = [];
+    function add(a) {
+      var id = a.id;
+      if (
+        a.sys ||
+        a.systemApp === true ||
+        a.visible === false ||
+        a.off ||
+        typeof id !== 'string' ||
+        !/^[\w.-]{1,120}$/.test(id) ||
+        isHidden(id) ||
+        seen[id] ||
+        internal.test(id) ||
+        (system.test(id) && !(a.input && id === 'com.webos.app.hdmi' + a.input))
+      )
+        return;
+      var label = look(a).label,
+        port = a.input ? 'HDMI ' + a.input : '';
+      if (!label || (port && fold(label) === fold(port))) return;
+      seen[id] = true;
+      out.push({ id: id, label: label, input: a.input, name: fold(label), alias: fold(a.title || ''), port: fold(port) });
+    }
+    (inputs || []).forEach(function (d) {
+      if (!d || !(d.port > 0)) return;
+      if (d.hdmiPlugIn === false || d.hdmiSignalExist === false) seen[d.appId] = true;
+      else add({ id: d.appId, title: devName(d), input: +d.port });
+    });
+    apps.forEach(add);
+    return out;
+  }
+  function filter() {
+    var q = fold(query);
+    matches = catalogue.filter(function (a) {
+      var pos = a.name.indexOf(q);
+      a.rank = !q ? 0 : a.name === q ? 0 : pos === 0 ? 1 : pos > 0 ? 2 : 3;
+      return pos >= 0 || a.alias.indexOf(q) >= 0 || a.port.indexOf(q) >= 0;
+    });
+    matches.sort(function (a, b) {
+      return a.rank - b.rank || (usage[b.id] || 0) - (usage[a.id] || 0) || a.label.localeCompare(b.label);
+    });
+  }
+  function node(parent, cls, text) {
+    var n = document.createElement('div');
+    n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    parent.appendChild(n);
+    return n;
+  }
+  function control(parent, cls, text, point) {
+    var n = node(parent, cls, text);
+    n.setAttribute('role', 'button');
+    n.onmousemove = function () {
+      if (Date.now() - lastKey < 500 || focused === n) return;
+      point();
+      focus();
+    };
+    n.onclick = function () {
+      point();
+      activate();
+    };
+    return n;
+  }
+  function keyboard() {
+    var z = layout === 'QWERTZ';
+    keys = ['1234567890', z ? 'QWERTZUIOPÜ' : 'QWERTYUIOP', z ? 'ASDFGHJKLÖÄ' : 'ASDFGHJKL', z ? 'YXCVBNM' : 'ZXCVBNM'].map(function (s) {
+      return s.split('');
+    });
+    keys.push([layout + ' ⇄', t('Space'), '⌫', t('Clear search')]);
+    board.textContent = '';
+    keys.forEach(function (line, y) {
+      var strip = node(board, 'cf-row');
+      line.forEach(function (v, x) {
+        var key = control(strip, 'cf-key', v, function () {
+          row = y;
+          col = x;
+          selected = -1;
+        });
+        if (v === '⌫') key.setAttribute('aria-label', t('Delete letter'));
+      });
+    });
+  }
+  function focus() {
+    var next = selected < 0 ? board.children[row].children[col] : list.children[selected - start + 1];
+    if (next === focused) return;
+    if (focused) focused.classList.remove('cf-focus');
+    focused = next;
+    focused.classList.add('cf-focus');
+  }
+  function drawResults() {
+    /* Replace text nodes instead of repainting old text on Chromium 68. */
+    list.textContent = '';
+    var heading = node(list, 'cf-heading', query ? t('Matches') : t('Suggestions'));
+    if (matches.length > pageSize)
+      node(heading, 'cf-count', start + 1 + '–' + Math.min(start + pageSize, matches.length) + ' / ' + matches.length);
+    if (!matches.length) node(list, 'cf-empty', t('No matches. Try a shorter name.'));
+    matches.slice(start, start + pageSize).forEach(function (a, i) {
+      var result = control(list, 'cf-result', undefined, function () {
+        selected = start + i;
+      });
+      node(result, 'cf-icon').innerHTML = svg(a.input ? 'hdmi' : 'grid');
+      var title = node(result, 'cf-label');
+      node(title, 'cf-name', a.label);
+      if (a.input) node(title, 'cf-port', 'HDMI ' + a.input);
+    });
+    focus();
+  }
+  /* When a device or app disappears, never send a pending OK to the next item in its place. */
+  function refresh() {
+    if (!box) return;
+    var old = matches[selected];
+    catalogue = entries();
+    filter();
+    selected = old
+      ? matches
+          .map(function (a) {
+            return a.id;
+          })
+          .indexOf(old.id)
+      : -1;
+    start = selected < 0 ? 0 : Math.max(0, Math.min(selected - 2, matches.length - pageSize));
+    drawResults();
+  }
+  function edit(value, first) {
+    query = value.slice(0, 64).replace(/[\x00-\x1f\x7f]/g, '');
+    field.textContent = '';
+    node(field, 'cf-text', query);
+    filter();
+    selected = first && matches.length && fold(query) ? 0 : -1;
+    start = 0;
+    drawResults();
+  }
+  function open(value, openFirst) {
+    if (!box) {
+      try {
+        layout = localStorage.getItem(storageKey) === 'QWERTY' ? 'QWERTY' : 'QWERTZ';
+      } catch (e) {}
+      box = node(document.body, 'cf');
+      box.id = 'calm-find';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-label', t('Find'));
+      var head = node(box, 'cf-head', t('Find'));
+      node(head, 'cf-sub', t('Apps and inputs'));
+      var search = node(box, 'cf-search');
+      node(search, 'cf-icon').innerHTML = svg('search');
+      field = node(search, 'cf-field');
+      board = node(box, 'cf-board');
+      list = node(box, 'cf-list');
+      keyboard();
+      row = 1;
+      col = 0;
+    }
+    catalogue = entries();
+    edit(typeof value === 'string' ? value : '', true);
+    /* A paired phone can send a separate explicit "Open first" action. Typing alone only focuses a result. */
+    if (openFirst === true && selected === 0) activate();
+  }
+  function close() {
+    if (!box) return;
+    box.remove();
+    box = field = board = list = focused = catalogue = matches = null;
+    query = '';
+  }
+  function activate() {
+    if (selected >= 0) {
+      var target = matches[selected];
+      if (
+        !entries().some(function (a) {
+          return a.id === target.id && a.input === target.input;
+        })
+      )
+        return refresh();
+      close();
+      if (target.input) rememberInput(target.input);
+      launch(target.id, null, true);
+    } else if (row !== 4) edit(query + keys[row][col]);
+    else if (col === 0) {
+      layout = layout === 'QWERTZ' ? 'QWERTY' : 'QWERTZ';
+      try {
+        localStorage.setItem(storageKey, layout);
+      } catch (e) {}
+      keyboard();
+    } else if (col === 1) edit(query + ' ');
+    else if (col === 2) edit(query.slice(0, -1));
+    else edit('');
+    if (box) focus();
+  }
+  function scroll(direction) {
+    if (!matches.length) return;
+    selected = Math.max(0, Math.min(matches.length - 1, selected + direction));
+    if (selected < start || selected >= start + pageSize) {
+      start = selected < start ? selected : selected - pageSize + 1;
+      drawResults();
+    } else focus();
+  }
+  function key(k, e) {
+    if (!box) return false;
+    var ch = e && e.key;
+    if ((ch === 'Backspace' && k === 8) || k === 46) edit(query.slice(0, -1), true);
+    else if (k === 461 || k === 27 || k === 8) close();
+    else if (k === 13) {
+      if (!(e && e.repeat)) activate();
+    } else if (k >= 37 && k <= 40) {
+      var d = k < 39 ? -1 : 1;
+      if (selected >= 0) {
+        if (k === 37) selected = -1;
+        else if (k !== 39) scroll(d);
+      } else if (k === 37) col = Math.max(0, col - 1);
+      else if (k === 39) {
+        if (col < keys[row].length - 1) col++;
+        else if (matches.length) selected = start;
+      } else if (keys[row + d]) {
+        col = mapCol(keys[row].length, keys[row + d].length, col);
+        row += d;
+      }
+      focus();
+    } else if (e && (e.ctrlKey || e.altKey || e.metaKey)) return false;
+    else if (ch && /^[ a-z0-9\u00c0-\u017f]$/i.test(ch)) edit(query + ch, true);
+    else if (k >= 96 && k <= 105) edit(query + (k - 96), true);
+    else if (k === 32 || (k >= 48 && k <= 57) || (k >= 65 && k <= 90)) edit(query + String.fromCharCode(k), true);
+    else return false;
+    return true;
+  }
+  return {
+    open: open,
+    close: close,
+    active: function () {
+      return !!box;
+    },
+    refresh: refresh,
+    key: key,
+    wheel: function (dy) {
+      if (!box || !dy) return false;
+      scroll(dy > 0 ? 1 : -1);
+      return true;
+    },
+  };
+})();
+/* Switch is always explicit. Home can also be launched by the picker with a request to show Find. */
+var switchOpening = false,
+  findFromSwitch = false;
+function openSwitch(fromFind) {
+  if (switchOpening) return;
+  if (!switchAvailable) return toast(t('Switch is unavailable'));
+  switchOpening = true;
+  function done(x) {
+    switchOpening = false;
+    if (!x || x.returnValue !== true) toast(t('Switch is unavailable'));
+  }
+  api('/api/switch/open', { fromFind: fromFind === true }).then(done, function () {
+    done();
+  });
+}
+function showFind(fromSwitch) {
+  findFromSwitch = fromSwitch === true;
+  CalmFind.open();
+}
+function findKey(k, e) {
+  var handled = CalmFind.key(k, e);
+  if (!CalmFind.active() && findFromSwitch && handled && (k === 461 || k === 27 || k === 8)) {
+    findFromSwitch = false;
+    openSwitch(true);
+  }
+  return handled;
+}
+
+/* Wheel and D-pad use the same focus and a single target. Avoid replaying a detent as an arrow. */
+var wheelTime = -1000,
+  arrowTime = -1000,
+  arrowCode = 0,
+  wheelCode = 0,
+  wheelSample = 0,
+  wheelSum = 0;
+function duplicateWheelKey(k) {
+  var now = performance.now();
+  if (now - wheelTime < 36 && (k === wheelCode || (wheelCode === 37 && k === 38) || (wheelCode === 39 && k === 40))) return true;
+  arrowTime = now;
+  arrowCode = k;
+  return false;
+}
+function snapMove(repeat) {
+  var now = performance.now();
+  if (repeat || now - lastMove < 90) {
+    document.body.classList.add('snap');
+    clearTimeout(snapT);
+    snapT = setTimeout(function () {
+      document.body.classList.remove('snap');
+    }, 180);
+  }
+  lastMove = now;
+}
+function moveHome(k, repeat) {
+  if (!rows[r] || !rows[r].length) return;
+  var len = rows[r].length;
+  snapMove(repeat);
+  if (k === 37 && c > 0) setFocus(r, c - 1);
+  else if (k === 39 && c < len - 1) setFocus(r, c + 1);
+  else if (k === 38 && r > 0) setFocus(r - 1, mapCol(len, rows[r - 1].length, c));
+  else if (k === 40 && r < rows.length - 1) setFocus(r + 1, mapCol(len, rows[r + 1].length, c));
+}
+document.addEventListener(
+  'wheel',
+  function (e) {
+    if (document.hidden || LIVE.on || e.ctrlKey) return;
+    var delta = e.deltaY || e.deltaX;
+    if (!delta) return;
+    e.preventDefault();
+    if (wake() || downEnter || menuHold) return;
+    var now = performance.now(),
+      step = delta > 0 ? 1 : -1,
+      code = step > 0 ? 39 : 37;
+    if (now - wheelSample > 180 || wheelSum * step < 0) wheelSum = 0;
+    wheelSample = now;
+    wheelSum += delta * (e.deltaMode ? 40 : 1);
+    if (Math.abs(wheelSum) < 30) return;
+    wheelSum = 0;
+    if (now - arrowTime < 36 && (arrowCode === code || arrowCode === code + 1)) return;
+    wheelTime = now;
+    wheelCode = code;
+    lastKey = Date.now();
+    if (CalmFind.active()) return CalmFind.wheel(delta);
+    if (stack.length) return menuKey(code + 1);
+    if (RB.on) return RB.key(code + 1, false);
+    if (!rows[r]) return;
+    if (r >= 2 && ((step > 0 && c === rows[r].length - 1 && r + 1 < rows.length) || (step < 0 && c === 0 && r > 2))) {
+      snapMove(true);
+      setFocus(r + step, step > 0 ? 0 : rows[r - 1].length - 1);
+    } else moveHome(code, true);
+  },
+  { passive: false }
+);
+
+/* Paired phone input is scoped to Calm. Never synthesise system keys or activate privileged menus. */
+var phoneRequest = null,
+  phoneRetry = 0,
+  phoneEnabled = false;
+function phoneDispatch(event) {
+  if (document.hidden || LIVE.on || RB.on || stack.length || downEnter) return;
+  var keys = { left: 37, right: 39, up: 38, down: 40, ok: 13, back: 461 },
+    k = keys[event.action];
+  wake();
+  lastKey = Date.now();
+  if (event.action === 'find' && typeof event.query === 'string') {
+    if (!CalmFind.active()) findFromSwitch = false;
+    CalmFind.open(event.query, event.first === true);
+    return;
+  }
+  if (event.action === 'favourite') {
+    var id = event.id;
+    if (typeof id === 'string' && dockIds().indexOf(id) >= 0 && (cfg.dock || [])[event.index - 1] === id) {
+      CalmFind.close();
+      launch(id, null, true);
+    }
+    return;
+  }
+  if (typeof k !== 'number') return;
+  if (CalmFind.active()) return findKey(k);
+  if (!rows[r] || !rows[r][c]) return;
+  if (k === 461) {
+    if (r >= 2) setFocus(1, Math.min(c, rows[1].length - 1));
+  } else if (k === 13) {
+    var entry = rows[r][c];
+    if (entry._o && (entry._o.action === 'find' || entry._o.action === 'switch')) act(entry);
+    else if (entry._a && !entry._a.sys && entry._a.id.charAt(0) !== '_') launch(entry._a.id, null, true);
+  } else moveHome(k, false);
+}
+function phoneListen(enabled) {
+  phoneEnabled = enabled;
+  if (!enabled || document.hidden) {
+    clearTimeout(phoneRetry);
+    phoneRetry = 0;
+    var pending = phoneRequest;
+    phoneRequest = null;
+    if (pending) pending.abort();
+    return;
+  }
+  if (phoneRequest || phoneRetry) return;
+  var x = (phoneRequest = new XMLHttpRequest());
+  x.open('GET', API + '/api/phone/wait');
+  x.timeout = 30000;
+  function retry() {
+    if (phoneRequest !== x) return;
+    phoneRequest = null;
+    phoneRetry = setTimeout(function () {
+      phoneRetry = 0;
+      phoneListen(phoneEnabled);
+    }, 2500);
+  }
+  x.ontimeout = x.onerror = retry;
+  x.onload = function () {
+    if (x !== phoneRequest) return;
+    if (x.status !== 200) return retry();
+    var msg;
+    try {
+      msg = JSON.parse(x.responseText);
+    } catch (e) {
+      return retry();
+    }
+    phoneRequest = null;
+    if (!msg || msg.off || document.hidden) return phoneListen(false);
+    if (msg.action) phoneDispatch(msg);
+    phoneListen(phoneEnabled);
+  };
+  x.send();
 }
 /* ---------- input: tap OK to open, hold OK for options ---------- */
 var lastMove = 0,
@@ -6415,7 +7134,7 @@ function options(e) {
 /* Pointer focus follows real pointer movement only: a tile sliding under a still cursor, a cursor jitter when
    the remote is picked up, or a pointer move right after a button press must not steal the focus. */
 document.addEventListener('mousemove', function (ev) {
-  if (stack.length || LIVE.on || Date.now() - lastKey < 1500) return;
+  if (stack.length || LIVE.on || CalmFind.active() || Date.now() - lastKey < 1500) return;
   if (lastMX < 0) {
     lastMX = ev.clientX;
     lastMY = ev.clientY;
@@ -6434,6 +7153,19 @@ document.addEventListener('keydown', function (e) {
   lastKey = Date.now();
   if (LIVE.on) {
     LIVE.key(e);
+    return;
+  }
+  if (CalmFind.active()) {
+    if (k === 13) {
+      if (downEnter && lastKey - lastEnter < 1500) {
+        lastEnter = lastKey;
+        e.preventDefault();
+        return;
+      }
+      downEnter = swallowUp = true;
+      lastEnter = lastKey;
+    }
+    if (findKey(k, e)) e.preventDefault();
     return;
   }
   if (stack.length) {
@@ -6469,6 +7201,7 @@ document.addEventListener('keydown', function (e) {
     e.preventDefault();
     return;
   }
+  if (!rows[r] || !rows[r].length) return;
   if ((TH.overlay || TH.push) && r >= 2 && (k === 461 || k === 27 || k === 8)) {
     setFocus(1, Math.min(c, rows[1].length - 1));
     e.preventDefault();
@@ -6489,23 +7222,9 @@ document.addEventListener('keydown', function (e) {
     e.preventDefault();
     return;
   }
-  var len = rows[r].length;
   if (k >= 37 && k <= 40) {
-    var tn = performance.now();
-    if (e.repeat || tn - lastMove < 90) {
-      document.body.classList.add('snap');
-      clearTimeout(snapT);
-      snapT = setTimeout(function () {
-        document.body.classList.remove('snap');
-      }, 180);
-    }
-    lastMove = tn;
-  }
-  if (k === 37 && c > 0) setFocus(r, c - 1);
-  else if (k === 39 && c < len - 1) setFocus(r, c + 1);
-  else if (k === 38 && r > 0) setFocus(r - 1, mapCol(len, rows[r - 1].length, c));
-  else if (k === 40 && r < rows.length - 1) setFocus(r + 1, mapCol(len, rows[r + 1].length, c));
-  else if (k === 13) {
+    if (!duplicateWheelKey(k)) moveHome(k, e.repeat);
+  } else if (k === 13) {
     /* webOS repeats keydown while OK is held, sometimes without e.repeat: only the first one starts the hold timer */
     if (!downEnter || Date.now() - lastEnter > 1500) {
       downEnter = true;
@@ -6543,7 +7262,7 @@ document.addEventListener('keyup', function (e) {
     downEnter = false;
     return;
   }
-  if (downEnter && !held) act(rows[r][c]);
+  if (downEnter && !held && rows[r] && rows[r][c] && !CalmFind.active()) act(rows[r][c]);
   downEnter = false;
   held = false;
 });
@@ -6553,6 +7272,13 @@ function wantInputs() {
   try {
     p = JSON.parse(webOSSystem.launchParams || '{}');
   } catch (e) {}
+  if (p && p.calmFind === true) {
+    if (RB.on) RB.close();
+    closeMenus();
+    showFind(p.calmFromSwitch === true);
+    return;
+  }
+  CalmFind.close();
   if (p && p.inputs) {
     closeMenus();
     inputsMenu();
@@ -6571,24 +7297,41 @@ document.addEventListener('webOSRelaunch', function () {
     return;
   } /* the Guide button while Live TV is open */
   if (LIVE.on) LIVE.exit();
-  load();
+  load(true);
   wantInputs();
 });
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) {
     if (LIVE.on) LIVE.exit();
+    phoneListen(false);
+    CalmFind.close();
+    clearTimeout(pressT);
+    clearTimeout(downT);
+    held = downEnter = menuHold = swallowUp = false;
+    var pressed = document.querySelector('.press');
+    if (pressed) pressed.classList.remove('press');
     closeRunningMenu();
-  } else load();
+  } else {
+    tick();
+    load(true);
+  }
 });
 
 function tick() {
-  var d = new Date();
+  if (document.hidden) return;
+  var d = new Date(),
+    time = $('time'),
+    date = $('date'),
+    stamp,
+    day;
   try {
-    $('time').textContent = d.toLocaleTimeString(LOC, clockOpts());
-    $('date').textContent = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }) + weatherText() + vpnText();
+    stamp = d.toLocaleTimeString(LOC, clockOpts());
+    day = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }) + weatherText() + vpnText();
   } catch (e) {
-    $('time').textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    stamp = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
   }
+  if (time.textContent !== stamp) time.textContent = stamp;
+  if (day !== undefined && date.textContent !== day) date.textContent = day;
 }
 setInterval(tick, 15000);
 tick();
@@ -7736,6 +8479,7 @@ try {
   var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
   if (cached && cached.apps && cached.apps.length) {
     apps = cached.apps;
+    switchAvailable = cached.switchAvailable === true;
     cfg = cached.cfg || {};
     applyTheme(cfg.theme);
     usage = cached.usage || {};

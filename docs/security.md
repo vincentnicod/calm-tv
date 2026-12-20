@@ -13,8 +13,19 @@ local network on request, and an optional notification endpoint is off by defaul
 | 8768 and up | Share-log page | Ten minutes, at a random address, with a masked report |
 | 8769 | Voice setup page | Ten minutes, at a random 128-bit address, closed after saving |
 | 8770 | VPN setup page | While you add a VPN server: a 6-digit code shown on the TV, ten minutes, closed after five wrong codes ([VPN](vpn.md)) |
+| 8771 (HTTPS) | Phone remote | Only during an invitation or a paired session, on one private IPv4 interface |
 
 What the setup changes on the TV is listed in [What it changes on the TV](tv-changes.md).
+
+## Phone remote
+
+Choose **Manager → Phone remote → Pair a phone** on a trusted private network. Scan with the iPhone Camera. Anyone who sees the QR can use it once within two minutes. Back cancels an unused code. No pairing codes belong in reports or screenshots.
+
+The service creates a temporary certificate at pairing time using OpenSSL. Safari may warn that the certificate is untrusted. **Verify its SHA-256 fingerprint against the TV before pairing. Cancel if you cannot verify it.** A TV without the utility or a usable certificate cannot start pairing. An administrator may provision a unique certificate for the TV address and its matching private key under the service data directory in `phone-tls/cert.pem` and `phone-tls/key.pem`. The key must be private to the owner. There is no plain HTTP fallback.
+
+Tap **Pair this phone**, then **Home**. One phone can navigate Calm Home, Switch and Find, open eligible dock apps and send search text. Typing displays text on the TV. Confirm a match with OK or **Open first result**. The remote cannot type within streaming apps or operate the manager. It has no general interface to the webOS service bus.
+
+The session uses a Secure, HttpOnly cookie and lasts up to eight hours. Choose **Turn off and revoke access** to disconnect immediately. Restarting the service also clears access. Do not forward the port.
 
 ## Network notifications
 

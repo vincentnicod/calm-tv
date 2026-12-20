@@ -146,6 +146,17 @@ run(async () => {
   r = await post({ code: '436', app: 'com.webos.app.hdmi1' });
   r = await post({ code: '777', app: 'com.webos.app.hdmi1' });
   ok(r.code === 400, 'only a button already taught can be changed');
+  r = await post({ code: '436', app: '__switch' });
+  ok(
+    r.j.buttons[0].app === '__switch' &&
+      hook.binds({}, false, '241', '', '', { 436: '__switch' })[436].command === hook.APP_COMMAND + '__switch',
+    'an explicitly chosen spare key opens Switch'
+  );
+  await post({ learn: '__switch' });
+  press = '102';
+  await sleep(600);
+  r = await call(ik, '/api/remap');
+  ok(r.j.learning.state === 'taken' && !conf.get().remap['102'], 'Switch cannot claim Home');
   r = await post({ code: '436', remove: true });
   ok(
     r.j.buttons.length === 0 && conf.get().dock[0] === 'x' && conf.get().options.inputKey === true,

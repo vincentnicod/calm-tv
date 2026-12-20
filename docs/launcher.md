@@ -17,7 +17,15 @@ With the default style, **Paysage**:
   that is a picture, or nothing but background, shows the app's name instead.
 - **All apps.** One press down: the line of logos moves up, the clock steps aside and every other app appears, sorted by how often
   you use each one (or A to Z). The focused app's name shows under it.
-- **Top buttons.** Inputs, Settings and Customise as words; the focused one sits in a pill.
+- **Top buttons.** The default row includes Switch, Find, Inputs, Quick settings, Settings and Customise. Existing custom rows stay as saved.
+
+## Switch and Find
+
+**Switch** opens only on request. Choose the top button, use the paired phone, or assign a spare app button in **Customise → Remote buttons**. OK goes back to the previous destination. Left and Right choose among up to three earlier apps and connected HDMI devices. Down opens access to Find. Back dismisses the overlay. History lives in service memory and clears when the service restarts. webOS may need to reload an app.
+
+**Find** looks up installed apps and connected, named inputs locally. Choose the layout key to swap QWERTZ and QWERTY. Only the layout is saved. Type with the on-screen keys or a [paired phone](security.md#phone-remote). The selection opens only on confirmation. Back from a search started in Switch returns to the overlay.
+
+For a saved row, add either control under **Customise → Top buttons → Add a button**. Switch requires the matching service and picker.
 
 ## Styles
 
@@ -122,7 +130,7 @@ back, open **CleanYourTV** from LG's app list and choose **Back to CleanYourTV**
 button to Sunrise TV, or another one straight to the set-top box. It works from anywhere, not only on Home. The screen shows the taught
 buttons as cards beside a drawing of the remote.
 
-1. **Teach a button...**, then choose what it should open: [Quick settings](#quick-settings) comes first, then the dock's apps, the HDMI
+1. **Teach a button...**, then choose what it should open: Switch and [Quick settings](#quick-settings) come first, then the dock's apps, the HDMI
    inputs by their device and every app.
 2. Press the button: the remote's app buttons pulse on the drawing while it waits. The first time, the button still does what LG made it
    do (Netflix opens): come back to Home, it is saved and the screen says so. From then on it opens your choice.
@@ -200,7 +208,7 @@ Steefzar for the original CleanYourTV.
 - **LG Home** and **Inputs on Home**,
 - the **VPN**: on or off, the server, the kill switch and the apps that pause it ([VPN](vpn.md)),
 - the **idle screen**, **night mode**, the **city** and the **weather**,
-- the **top buttons** (add Inputs, Quick settings, Settings, Live TV, LG Home, Power off, VPN or any app, or remove one),
+- the **top buttons** (add Switch, Find, Inputs, Quick settings, Settings, Live TV, LG Home, Power off, VPN or any app, or remove one),
 - **hidden apps** (show them again),
 - the **app order** (most used first, or A to Z),
 - the **clock** format (automatic, 12 or 24 hour),

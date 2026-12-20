@@ -39,7 +39,7 @@ function options(e) {
 /* Pointer focus follows real pointer movement only: a tile sliding under a still cursor, a cursor jitter when
    the remote is picked up, or a pointer move right after a button press must not steal the focus. */
 document.addEventListener('mousemove', function (ev) {
-  if (stack.length || LIVE.on || Date.now() - lastKey < 1500) return;
+  if (stack.length || LIVE.on || CalmFind.active() || Date.now() - lastKey < 1500) return;
   if (lastMX < 0) {
     lastMX = ev.clientX;
     lastMY = ev.clientY;
@@ -58,6 +58,19 @@ document.addEventListener('keydown', function (e) {
   lastKey = Date.now();
   if (LIVE.on) {
     LIVE.key(e);
+    return;
+  }
+  if (CalmFind.active()) {
+    if (k === 13) {
+      if (downEnter && lastKey - lastEnter < 1500) {
+        lastEnter = lastKey;
+        e.preventDefault();
+        return;
+      }
+      downEnter = swallowUp = true;
+      lastEnter = lastKey;
+    }
+    if (findKey(k, e)) e.preventDefault();
     return;
   }
   if (stack.length) {
@@ -93,6 +106,7 @@ document.addEventListener('keydown', function (e) {
     e.preventDefault();
     return;
   }
+  if (!rows[r] || !rows[r].length) return;
   if ((TH.overlay || TH.push) && r >= 2 && (k === 461 || k === 27 || k === 8)) {
     setFocus(1, Math.min(c, rows[1].length - 1));
     e.preventDefault();
@@ -113,23 +127,9 @@ document.addEventListener('keydown', function (e) {
     e.preventDefault();
     return;
   }
-  var len = rows[r].length;
   if (k >= 37 && k <= 40) {
-    var tn = performance.now();
-    if (e.repeat || tn - lastMove < 90) {
-      document.body.classList.add('snap');
-      clearTimeout(snapT);
-      snapT = setTimeout(function () {
-        document.body.classList.remove('snap');
-      }, 180);
-    }
-    lastMove = tn;
-  }
-  if (k === 37 && c > 0) setFocus(r, c - 1);
-  else if (k === 39 && c < len - 1) setFocus(r, c + 1);
-  else if (k === 38 && r > 0) setFocus(r - 1, mapCol(len, rows[r - 1].length, c));
-  else if (k === 40 && r < rows.length - 1) setFocus(r + 1, mapCol(len, rows[r + 1].length, c));
-  else if (k === 13) {
+    if (!duplicateWheelKey(k)) moveHome(k, e.repeat);
+  } else if (k === 13) {
     /* webOS repeats keydown while OK is held, sometimes without e.repeat: only the first one starts the hold timer */
     if (!downEnter || Date.now() - lastEnter > 1500) {
       downEnter = true;
@@ -167,7 +167,7 @@ document.addEventListener('keyup', function (e) {
     downEnter = false;
     return;
   }
-  if (downEnter && !held) act(rows[r][c]);
+  if (downEnter && !held && rows[r] && rows[r][c] && !CalmFind.active()) act(rows[r][c]);
   downEnter = false;
   held = false;
 });
@@ -177,6 +177,13 @@ function wantInputs() {
   try {
     p = JSON.parse(webOSSystem.launchParams || '{}');
   } catch (e) {}
+  if (p && p.calmFind === true) {
+    if (RB.on) RB.close();
+    closeMenus();
+    showFind(p.calmFromSwitch === true);
+    return;
+  }
+  CalmFind.close();
   if (p && p.inputs) {
     closeMenus();
     inputsMenu();
@@ -195,24 +202,41 @@ document.addEventListener('webOSRelaunch', function () {
     return;
   } /* the Guide button while Live TV is open */
   if (LIVE.on) LIVE.exit();
-  load();
+  load(true);
   wantInputs();
 });
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) {
     if (LIVE.on) LIVE.exit();
+    phoneListen(false);
+    CalmFind.close();
+    clearTimeout(pressT);
+    clearTimeout(downT);
+    held = downEnter = menuHold = swallowUp = false;
+    var pressed = document.querySelector('.press');
+    if (pressed) pressed.classList.remove('press');
     closeRunningMenu();
-  } else load();
+  } else {
+    tick();
+    load(true);
+  }
 });
 
 function tick() {
-  var d = new Date();
+  if (document.hidden) return;
+  var d = new Date(),
+    time = $('time'),
+    date = $('date'),
+    stamp,
+    day;
   try {
-    $('time').textContent = d.toLocaleTimeString(LOC, clockOpts());
-    $('date').textContent = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }) + weatherText() + vpnText();
+    stamp = d.toLocaleTimeString(LOC, clockOpts());
+    day = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }) + weatherText() + vpnText();
   } catch (e) {
-    $('time').textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    stamp = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
   }
+  if (time.textContent !== stamp) time.textContent = stamp;
+  if (day !== undefined && date.textContent !== day) date.textContent = day;
 }
 setInterval(tick, 15000);
 tick();

@@ -39,6 +39,7 @@ document.addEventListener('wheel', function (e) {
   else if (e.deltaY < 0) next(-1);
 }); /* the Magic Remote wheel */
 document.addEventListener('webOSRelaunch', function () {
+  if (view === 'share' && shareMode === 'phone') closeShare();
   view = 'main';
   idx = 0;
   idxStack = [];

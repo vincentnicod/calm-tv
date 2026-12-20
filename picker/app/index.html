@@ -85,6 +85,26 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;colo
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(255,255,255,.08);transform:scale(.97);transition:transform .15s ease-out}
 .sb+.sb{margin-left:20px}
 .sb.f{background:#f5f6f8;color:#0b0c10;transform:scale(1.03)}
+/* Switch uses only the lower third of the picture. */
+#switch{display:none;position:absolute;left:0;right:0;top:0;bottom:0;background:linear-gradient(0deg,rgba(2,8,20,.98),rgba(13,21,34,.8) 29%,transparent 64%)}
+.v-switch #switch{display:block}
+#deck{position:absolute;left:103px;right:103px;bottom:91px;font-size:29px;color:#c9d3e0}
+#deck .line{display:flex;align-items:center;justify-content:space-between}
+#deck h1{font-size:61px;letter-spacing:-2px;font-weight:600;color:#fff}
+#deck .line:first-child{margin-bottom:28px;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+#deck .line:last-child{margin-top:30px}
+#deck .cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#switchNow{max-width:70%}
+#strip{display:flex}
+#strip>*+*{margin-left:22px}
+[data-dest]{display:flex;align-items:center;background:rgba(22,31,47,.96);color:#fff;font-weight:600}
+#strip>*{height:136px;flex:1;min-width:0;padding:0 36px;font-size:36px;border-radius:29px}
+#strip small{display:block;font-size:27px;font-weight:400;margin-top:4px;opacity:.75}
+#strip .mark{flex:none;width:64px;height:64px;border-radius:15px;margin-right:28px}
+#strip .mark svg{width:100%;height:100%}
+#findBtn{border-radius:42px;font-size:30px;padding:16px 27px}
+#findBtn svg{width:33px;height:33px;margin-right:13px;stroke:currentColor;fill:none;stroke-width:2}
+#deck .selected{color:#101929;background:#fff}
 </style></head><body>
 <div id="dim"></div>
 <div id="wrap">
@@ -94,6 +114,11 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;colo
 <div id="qdim"></div><div id="qs"></div>
 <div id="sw"><div class="swh"><svg viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/></svg><div><div id="swH"></div><div id="swIn"></div></div></div>
   <div class="sbs"><div class="sb" data-s="0"></div><div class="sb" data-s="1"></div></div></div>
+<div id="switch"><div id="deck">
+  <div class="line"><h1 id="switchTitle"></h1><span class="cut" id="switchNow"></span></div>
+  <div id="strip"></div>
+  <div class="line"><div id="findBtn" data-dest="-1"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><span id="findText"></span></div><span id="switchHint"></span></div>
+</div></div>
 <script>
 /* Inputs picker shown over whatever is playing, opened by the Input key (see the inputhook bind): the dock apps above,
    the inputs (HDMI ports, Live TV) below. The app stays running: starting a web app takes ~8 s before it gets the
@@ -129,7 +154,7 @@ function launch(id,params){
 var ondemand=false,idleT=0;
 function closeSoon(){log('close');try{if(window.webOS&&webOS.platformBack)webOS.platformBack()}catch(e){}try{window.close()}catch(e){}}
 function idle(){clearTimeout(idleT);if(ondemand&&shown)idleT=setTimeout(function(){if(shown)hide()},10000)}
-function hide(){log('hide');var wait=view==='quick'&&qBusy();if(wait)qFlush();shown=false;clearTimeout(idleT);clearTimeout(q.hideT);clearInterval(sw.t);
+function hide(){stopSwitch();log('hide');var wait=view==='quick'&&qBusy();if(wait)qFlush();shown=false;clearTimeout(idleT);clearTimeout(q.hideT);clearInterval(sw.t);
   document.body.className='';try{webOSSystem.hide()}catch(e){}
   if(ondemand){if(wait)setTimeout(closeSoon,2500);else closeSoon()}}   // a change still on its way is sent before the app closes
 function cur(){return row===0?apps:inputs}
@@ -197,7 +222,7 @@ function load(){   // the last known layout, ready before the first open
   try{var c=JSON.parse(localStorage.getItem(KEY)||'null');if(c&&c.inputs&&c.inputs.length){cache=c;cache.icons=cache.icons||{};cache.colors=cache.colors||{}}}catch(e){}
   setData(cache.inputs.length?cache:{apps:[],inputs:buildInputs([])},true)}
 function show(){
-  shown=true;moved=false;shownAt=Date.now();view='inputs';log('show');idle();
+  stopSwitch();shown=true;moved=false;shownAt=Date.now();view='inputs';log('show');idle();
   setData({apps:apps,inputs:inputs},true);   // focus back on the active input
   document.body.className='on v-inputs';
   requestAnimationFrame(function(){log('painted')});
@@ -315,14 +340,106 @@ function swShow(){
   clearInterval(sw.t);sw.t=setInterval(function(){if(!shown||view!=='sleep')return clearInterval(sw.t);if(Date.now()>sw.end+2000)hide();else swPaint()},1000)}
 function swChoose(){log('sleep '+(sw.i?'let off':'more'));if(sw.i===0)post('/api/quick',{sleep:'more'},function(){},function(){});setTimeout(hide,sw.i?0:300)}
 function swKey(k){if(k===37||k===39){sw.i=1-sw.i;swPaint()}else if(k===13)swChoose();else if(k===461||k===27||k===8||k===10009)hide()}
+/* Switch opens only on request. No timers or history in the picker. The service owns the last three destinations. */
+var switchText={
+  en:['Switch','Previous','Recent','Find','% is open','Home','OK  Open    ·    Back  Cancel','Could not open. Try again.','No recent apps'],
+  de:['Wechseln','Zuletzt','Kürzlich','Suchen','% ist geöffnet','Startseite','OK  Öffnen    ·    Zurück  Abbrechen','Öffnen nicht möglich. Erneut versuchen.','Keine kürzlich geöffneten Apps'],
+  fr:['Basculer','Précédent','Récent','Rechercher','% est ouvert','Accueil','OK  Ouvrir    ·    Retour  Annuler','Ouverture impossible. Réessayez.','Aucune application récente'],
+  nl:['Wisselen','Vorige','Recent','Zoeken','% is geopend','Start','OK  Openen    ·    Terug  Annuleren','Openen mislukt. Probeer opnieuw.','Geen recente apps'],
+  es:['Cambiar','Anterior','Reciente','Buscar','% en uso','Inicio','OK  Abrir    ·    Atrás  Cancelar','No se pudo abrir. Inténtalo de nuevo.','Sin aplicaciones recientes']};
+var labels=switchText[LANG]||switchText.en,dest=null;
+function stopSwitch(){
+  var d=dest;dest=null;
+  if(!d)return;
+  if(d.wait)d.wait.abort();
+  $('strip').textContent='';$('switchNow').textContent=''}
+function switchFocus(i){
+  if(!dest||dest.busy)return;
+  var d=dest;
+  d.i=i;if(i!==-1)d.last=i;
+  var cards=$('strip').children;
+  for(var j=0;j<cards.length;j++)cards[j].className=j===i?'selected':'';
+  $('findBtn').className=i===-1?'selected':'';
+  $('switchHint').textContent=labels[6];idle()}
+function switchCard(a,i){
+  var card=document.createElement('div'),copy=document.createElement('div'),sub=document.createElement('small'),mark;
+  card.setAttribute('data-dest',i);
+  if(Object.prototype.hasOwnProperty.call(GL,a.icon)){
+    mark=document.createElement('div');mark.innerHTML='<svg viewBox="0 0 64 64">'+GL[a.icon]+'</svg>'}
+  else{
+    mark=document.createElement('img');mark.alt='';mark.onerror=function(){mark.style.visibility='hidden'};
+    mark.src=cache.icons[a.id]||API+'/icon/'+encodeURIComponent(a.id)}
+  mark.className='mark';card.appendChild(mark);
+  copy.className='cut';copy.textContent=a.title;sub.textContent=labels[i?2:1];copy.appendChild(sub);
+  card.appendChild(copy);$('strip').appendChild(card)}
+function switchShow(){
+  var d=dest={items:[],i:-1,last:0,busy:true,wait:null},back=params().fromFind===true;
+  $('switchTitle').textContent=labels[0];$('findText').textContent=labels[3];$('findBtn').className='';
+  $('switchHint').textContent='…';idle();
+  function ready(r){
+    if(dest!==d)return;
+    d.items=r&&Array.isArray(r.items)?r.items:[];
+    d.items.forEach(switchCard);
+    $('switchNow').textContent=!d.items.length?labels[8]:r.home?labels[5]:r.current?labels[4].replace('%',function(){return r.current}):'';
+    d.busy=false;switchFocus(back||!d.items.length?-1:0);
+    if(r&&r.phoneRemote===true)switchWait(d)}
+  get('/api/switch',ready,ready)}
+function switchChoose(){
+  var d=dest;if(!d||d.busy)return;
+  var b=d.i===-1?{id:'com.webos.app.home',params:{calmFind:true,calmFromSwitch:true}}:{id:d.items[d.i].id,fromSwitch:true};
+  d.busy=true;$('switchHint').textContent='…';
+  function reply(r){
+    if(dest!==d)return;
+    if(r&&r.returnValue===true)return hide();
+    d.busy=false;$('switchHint').textContent=labels[7];idle()}
+  post('/api/launch',b,reply,reply)}
+function switchKey(k){
+  if(k===461||k===27||k===8||k===10009)return hide();
+  var d=dest;if(!d||d.busy)return;
+  idle();
+  if(k===13)switchChoose();
+  else if(k===40)switchFocus(-1);
+  else if(k===38&&d.items.length)switchFocus(d.last);
+  else if(d.i!==-1&&(k===37||k===39))switchFocus(Math.max(0,Math.min(d.items.length-1,d.i+(k===37?-1:1))))}
+function switchWait(d){
+  if(dest!==d||d.wait)return;d.phone=true;if(document.hidden)return;
+  var x=d.wait=new XMLHttpRequest();x.open('GET',API+'/api/phone/wait?surface=switch');x.timeout=30000;
+  x.onload=function(){
+    if(dest!==d||x!==d.wait)return;
+    d.wait=null;
+    if(document.hidden||x.status!==200)return;
+    var r;try{r=JSON.parse(x.responseText)}catch(e){return}
+    if(!r||r.off){d.phone=false;return}
+    var k={left:37,up:38,right:39,down:40,back:461,ok:13}[r.action];
+    if(typeof k==='number')switchKey(k);
+    switchWait(d)};
+  x.onerror=x.ontimeout=function(){if(d.wait===x)d.wait=null};
+  x.send()}
+document.addEventListener('visibilitychange',function(){
+  var d=dest;if(!d||!d.phone)return;
+  if(document.hidden){if(d.wait)d.wait.abort();d.wait=null}else switchWait(d)});
+document.addEventListener('wheel',function(e){
+  var d=dest;if(!d)return;
+  e.preventDefault();
+  var delta=e.deltaY||e.deltaX;if(!delta||!d.items.length||d.busy)return;
+  var now=Date.now(),dir=delta>0?1:-1;
+  if(now-d.at<45&&dir===d.dir)return;
+  if(now-d.sample>200||dir!==d.dir)d.delta=0;d.sample=now;
+  d.dir=dir;d.delta+=Math.abs(delta)*(e.deltaMode?40:1);
+  if(d.delta<30)return;
+  d.delta=0;d.at=now;
+  var n=d.items.length,i=(d.i<0?n:d.i)+dir;
+  switchFocus(i>=n?-1:Math.max(0,i))},{passive:false});
 function showPanel(p){
-  shown=true;shownAt=Date.now();view=p;log('show '+p);clearTimeout(idleT);
+  stopSwitch();shown=true;shownAt=Date.now();view=p;log('show '+p);clearTimeout(idleT);clearTimeout(q.hideT);clearInterval(sw.t);
   if(p==='quick'){q.i=0;q.pend={};q.msg='';try{q.data=JSON.parse(localStorage.getItem(QKEY)||'null')}catch(e){}qRender();qLoad();qIdle()}
+  else if(p==='switch')switchShow();
   else swShow();
   document.body.className='on v-'+p}
 document.addEventListener('keydown',function(e){
   if(!shown)return;
   var k=e.keyCode;
+  if(view==='switch'){if(k!==13||!e.repeat)switchKey(k);e.preventDefault();return}
   if(view!=='inputs'){if(view==='quick')qKey(k);else swKey(k);e.preventDefault();return}
   idle();
   if(k===37)move(0,-1);else if(k===39)move(0,1);else if(k===38)move(-1,0);else if(k===40)move(1,0);
@@ -330,10 +447,12 @@ document.addEventListener('keydown',function(e){
   else if(k===461||k===27||k===8||k===10009)hide();
   e.preventDefault()});
 document.addEventListener('click',function(e){if(!shown)return;var c=function(s){return e.target.closest&&e.target.closest(s)};
+  if(view==='switch'){var card=c('[data-dest]');if(card){switchFocus(+card.getAttribute('data-dest'));switchChoose()}else if(!c('#deck'))hide();return}
   if(view==='quick'){qIdle();var qr=c('[data-q]');if(qr){q.i=+qr.getAttribute('data-q');qPaint();qKey(13)}else if(!c('#qs'))hide();return}
   if(view==='sleep'){var sb=c('[data-s]');if(sb){sw.i=+sb.getAttribute('data-s');swChoose()}return}
   idle();var r=e.target.closest&&e.target.closest('[data-r]');if(r){row=+r.getAttribute('data-r');col[row]=+r.getAttribute('data-i');paint();choose()}else hide()});
 document.addEventListener('mousemove',function(e){if(!shown)return;
+  if(view==='switch'){var card=e.target.closest&&e.target.closest('[data-dest]');if(card&&+card.getAttribute('data-dest')!==dest.i)switchFocus(+card.getAttribute('data-dest'));return}
   if(view==='quick'){var qr=e.target.closest&&e.target.closest('[data-q]');if(qr&&+qr.getAttribute('data-q')!==q.i){q.i=+qr.getAttribute('data-q');qPaint();qIdle()}return}
   if(view==='sleep'){var sb=e.target.closest&&e.target.closest('[data-s]');if(sb&&+sb.getAttribute('data-s')!==sw.i){sw.i=+sb.getAttribute('data-s');swPaint()}return}
   var r=e.target.closest&&e.target.closest('[data-r]');if(!r)return;var a=+r.getAttribute('data-r'),i=+r.getAttribute('data-i');if(a!==row||i!==col[row]){moved=true;row=a;col[row]=i;paint()}});
@@ -342,8 +461,8 @@ document.addEventListener('webOSRelaunch',function(){
   log('relaunch shown='+shown+' view='+view+' panel='+(p.panel||''));
   if(p.prewarm)return;
   if(p.ondemand)ondemand=true;
-  if(p.panel==='quick'||p.panel==='sleep'){
-    if(shown&&view===p.panel){if(p.panel==='quick'&&Date.now()-shownAt>700)hide()}   // its button pressed again closes it
+  if(p.panel==='quick'||p.panel==='sleep'||p.panel==='switch'){
+    if(shown&&view===p.panel){if(p.panel!=='sleep'&&Date.now()-shownAt>700)hide()}   // its button pressed again closes it
     else showPanel(p.panel);
     return}
   idle();
@@ -353,8 +472,8 @@ ondemand=!!params().ondemand;
 load();
 if(params().prewarm){
   refresh();   // built and filled while hidden
-  var done=false,go=function(){if(done)return;done=true;setTimeout(hide,150)};
+  var done=false,go=function(){if(done)return;done=true;setTimeout(function(){if(!shown)hide()},150)};
   window.addEventListener('focus',go);setTimeout(go,12000);
-}else if(params().panel==='quick'||params().panel==='sleep')showPanel(params().panel);
+}else if(params().panel==='quick'||params().panel==='sleep'||params().panel==='switch')showPanel(params().panel);
 else show();
 </script></body></html>

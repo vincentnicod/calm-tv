@@ -162,6 +162,11 @@ const srv = http.createServer(async (q, r) => {
       r.end(fs.readFileSync(path.join(ROOT, 'app', shipped[1])))
     );
   if (u.startsWith('/api/theme/')) return theme.handle(q, r, u, body);
+  if (u === '/api/switch/open') {
+    S.switchRequests.push(await body(q));
+    return j({ returnValue: true });
+  }
+  if (u === '/api/switch') return j({ current: 'YouTube', items: S.recent });
   if (u === '/api/apps')
     return j({
       apps: APPS.map(a => ({ id: a[0], title: a[1], removable: a[2] })).concat(
@@ -173,6 +178,7 @@ const srv = http.createServer(async (q, r) => {
       config: Object.assign({}, S.config, { theme: theme.resolved(), options: { liveTv: false } }),
       usage: {},
       version: S.version,
+      switchAvailable: !!S.switchRequests,
     });
   if (u === '/api/inputs') return j({ returnValue: true, devices: S.inputs });
   if (u === '/api/weather') return j(Object.assign({ city: 'lausanne' }, S.weather || {}));
@@ -903,7 +909,10 @@ try {
   await js('RB.close(); closeMenus(); 0');
   await fresh();
   const barTexts = () => js("[].map.call($('bar').children, function (e) { return e.textContent; }).join('|')");
-  ok(/^Inputs\|Quick settings\|Settings/.test(await barTexts()), 'Quick settings sits at the top of Home, between Inputs and Settings');
+  ok(
+    /^Find\|Inputs\|Quick settings\|Settings/.test(await barTexts()),
+    'without the Switch feature Home offers Find and keeps Quick settings between Inputs and Settings'
+  );
   S.quickCalls = [];
   const pressQuick = () => js("act([].filter.call($('bar').children, function (e) { return e.textContent === 'Quick settings'; })[0]); 0");
   await pressQuick();
@@ -1311,6 +1320,65 @@ try {
   await key(OK, 500);
   ok(!sets().length && (await js('document.body.className')) === '', 'or it is left to turn the TV off');
   S.realQuick = false;
+
+  // Current C4 service. Legacy service coverage above intentionally omits switchAvailable.
+  S.switchRequests = [];
+  S.locale = 'en-GB';
+  S.recent = [
+    { id: 'spotify-beehive', title: 'Spotify', icon: 'spotify' },
+    { id: 'netflix', title: 'Netflix' },
+  ];
+  await fresh();
+  ok(
+    (await barTexts()).startsWith('Switch|Find|Inputs|Quick settings|Settings'),
+    'C4 Home keeps Input and Quick settings alongside Switch and Find'
+  );
+  ok(
+    !(await js('CalmFind.active() || phoneRequest')) && !S.switchRequests.length,
+    'ordinary Home starts without an overlay or a phone request'
+  );
+  const wheel = async delta => js("document.dispatchEvent(new WheelEvent('wheel',{deltaY:" + delta + ',cancelable:true})); 0');
+  await wheel(120);
+  await js("document.dispatchEvent(new KeyboardEvent('keydown',{keyCode:40})); 0");
+  ok(await js('r===1 && c===1'), 'a wheel detent and its key echo move focus one place');
+  await js('setFocus(0,0);0');
+  await key(OK, 300);
+  ok(S.switchRequests.length === 1 && !S.launched.length, 'Switch opens only on request');
+  await js('setFocus(0,1);0');
+  await key(OK, 300);
+  ok(await js("CalmFind.active() && document.querySelector('.cf-row:nth-child(2)').textContent==='QWERTZUIOPÜ'"), 'Find opens with QWERTZ');
+  await key(83, 110);
+  await key(80, 110);
+  ok(
+    (await js("document.querySelector('#calm-find .cf-result').textContent.indexOf('Spotify')>=0")) && !S.launched.length,
+    'Find filters without launching'
+  );
+  await key(OK, 300);
+  ok(
+    S.launched.join() === 'spotify-beehive' && !(await js('CalmFind.active()')),
+    'Find OK launches once and its keyup never activates Home'
+  );
+  await js(
+    "webOSSystem.launchParams=JSON.stringify({calmFind:true,calmFromSwitch:true});document.dispatchEvent(new Event('webOSRelaunch'));0"
+  );
+  await key(BACK, 300);
+  ok(S.switchRequests.length === 2 && S.switchRequests[1].fromFind, 'Back from Find returns to Switch');
+  await js("webOSSystem.launchParams='{}';document.dispatchEvent(new Event('webOSRelaunch'));0");
+  ok(!(await js('CalmFind.active()')) && S.switchRequests.length === 2, 'Home never opens Switch by itself');
+  await openPicker('switch');
+  ok(await js("document.querySelector('#strip .selected').textContent==='SpotifyPrevious'"), 'Switch focuses the previous destination');
+  await wheel(120);
+  ok(await js("document.querySelector('#strip .selected').textContent==='NetflixRecent'"), 'wheel advances one destination');
+  await key(BACK);
+  ok((await js('window.__hidden')) === 1 && S.launched.length === 1, 'Back dismisses Switch without launching');
+  await openPicker('switch');
+  await key(OK);
+  ok(S.launched.join() === 'spotify-beehive,spotify-beehive', 'Switch and OK go back to the previous app');
+  S.recent = [];
+  await openPicker('switch');
+  ok(await js("document.querySelector('#findBtn').className==='selected'"), 'empty history offers Find');
+  await key(OK);
+  ok(S.launched[2] === 'com.webos.app.home', 'Find from the overlay reopens Home in search mode');
 
   ok(!errors.length, 'no script errors' + (errors.length ? ':\n  ' + errors.join('\n  ') : ''));
   ws.close();

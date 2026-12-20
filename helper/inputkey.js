@@ -30,8 +30,9 @@ function create(ctx) {
   const remap = () => inputhook.cleanRemap(config.get().remap);
   // the buttons CleanYourTV already uses: they are never given to an app
   const ownKeys = () => [on() ? keyCode() : '', voiceKey(), guideKey()].filter(Boolean);
-  // an app id, or __quick: the Quick settings panel (scripts/appkey.sh)
-  const APP = /^([A-Za-z0-9][\w.\-]{0,119}|__quick)$/;
+  // an app id, or the Quick settings or Switch panel (scripts/appkey.sh)
+  const protectedSwitchKey = code => [keyCode(), String(config.keys().home || ''), '102', '172', '241'].indexOf(code) >= 0;
+  const APP = /^([A-Za-z0-9][\w.\-]{0,119}|__quick|__switch)$/;
   let learning = null; // {app, state: waiting | saved | taken | timeout | unsupported, code, at}
   /** @type {any} */
   let learnT = null;
@@ -60,7 +61,11 @@ function create(ctx) {
     const s = inputhook.learnState();
     if (s.state === 'got') {
       const code = String(s.code);
-      if (ownKeys().indexOf(code) >= 0 || (inputhook.RESERVED || []).indexOf(+code) >= 0) {
+      if (
+        (learning.app === '__switch' && protectedSwitchKey(code)) ||
+        ownKeys().indexOf(code) >= 0 ||
+        (inputhook.RESERVED || []).indexOf(+code) >= 0
+      ) {
         learning.code = code;
         return stopLearning('taken');
       }
@@ -120,7 +125,7 @@ function create(ctx) {
           saveRemap(r => {
             delete r[code];
           });
-        else if (typeof b.app === 'string' && APP.test(b.app) && remap()[code])
+        else if (typeof b.app === 'string' && APP.test(b.app) && remap()[code] && !(b.app === '__switch' && protectedSwitchKey(code)))
           saveRemap(r => {
             r[code] = b.app;
           });

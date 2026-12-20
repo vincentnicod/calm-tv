@@ -24,8 +24,8 @@ Three more switches sit next to the debloat in the manager app's **Memory and ad
 [cleanyourtv-WebOS](https://github.com/lasharor/cleanyourtv-WebOS) (MIT), where they were tried on webOS 25 TVs.
 
 - **Apps kept ready.** LG starts some apps in the background so they open faster (on an LG C4: YouTube, Netflix, Amazon, the browser,
-  every HDMI input, about 20 in all) and keeps them in memory. Switch one off and it is no longer started in the background; a running one
-  is closed. LG's preload manager forgets the change at every restart and sometimes resets it, so the service sets it again after the
+  every HDMI input, about 20 in all) and keeps them in memory. Switching one off prevents future preloads and leaves running sessions alone. To close an app explicitly,
+  press Back on Home and choose it from Running apps. LG's preload manager forgets the change at every restart and sometimes resets it, so the service sets it again after the
   start, after each wake and every 5 minutes. Home, the inputs, Live TV, our own apps and the apps LG manages itself are not listed and stay as LG set them; **Back to what LG set**
   restores LG's own values (kept in `preload-base.json`, read again after a firmware update).
 - **Compressed memory.** The kernel's zram, unused by LG: memory apps are not using is kept compressed in RAM (lz4) before the TV moves it

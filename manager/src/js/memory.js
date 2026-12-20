@@ -109,7 +109,7 @@ function memoryRows() {
       dim: !pre || !pre.available,
       info: {
         t: 'Apps kept ready',
-        d: 'LG starts some apps in the background so they open faster, and keeps them in memory. Each one you switch off frees its memory; it then takes a few seconds longer to open. Home, the inputs, Live TV and the apps LG manages itself are not listed and stay as they are.',
+        d: 'LG starts some apps in the background so they open faster, and keeps them in memory. Turning preloading off leaves open sessions alone. The app may start more slowly next time. Home, the inputs, Live TV and the apps LG manages itself are not listed and stay as they are.',
       },
       fn:
         pre && pre.available

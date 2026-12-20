@@ -1,6 +1,7 @@
 // The launcher's own API: the list of apps with their icons, how often each is used, the inputs, launching, and the launcher's
 // settings (dock, hidden apps, sort order, clock, top buttons), and uninstalling an app.
 //   GET /api/apps  GET /api/inputs  GET /api/foreground  POST /api/launch {id, params}  POST /api/config {...}  GET /icon/<app id>
+//   POST /api/switch/open {fromFind?}  GET /api/switch  (recent destinations for the picker, held in RAM only)
 //   POST /api/uninstall {id}  POST /api/power/off  POST /api/inputs/pin {id, on}
 // An input pinned to Home is listed with the apps ({id: its input app, title, input: <port>, off: <nothing connected>}); config.json keeps
 // them in pinnedInputs, apart from the launcher's own keys. The idea and first version are ibexes' (cleanyourtv-WebOS, pull request 25).
@@ -8,14 +9,16 @@ const fs = require('fs'),
   path = require('path');
 const P = require('./paths'),
   web = require('./web'),
-  exec = require('./exec'),
   { LAUNCHER_KEYS } = require('./config');
 
 const HALF_LIFE = 30 * 24 * 3600 * 1000; // usage counts halve every 30 days
 // the drawn icons the launcher has (app/src/js/calm.js, GLYPHS); '' is the app's own icon
 const GLYPHS = ['', 'youtube', 'iptv', 'spotify', 'tv', 'hdmi', 'film', 'music', 'sport'];
 const APP_ID = /^[\w.\-]{1,120}$/;
-const HOME = 'com.webos.app.home';
+const HOME = 'com.webos.app.home',
+  PICKER = 'com.cleanyourtv.picker',
+  HDMI = /^com\.webos\.app\.hdmi[1-9]\d*$/,
+  SYSTEM = /^(com\.(webos|palm|lge)\.|org\.webosports\.)/;
 // never offered for uninstalling even when the TV allows it: the Homebrew Channel keeps root and runs the boot scripts, safeupdate and
 // appupdateblocker keep LG's firmware updates away (an update can remove root), and ours would remove the launcher
 const KEEP = /^(com\.webos\.app\.home|org\.webosbrew\.(hbchannel|safeupdate|appupdateblocker)|com\.cleanyourtv\..*)$/;
@@ -29,19 +32,22 @@ function create(ctx) {
   // ---- the installed apps. The app manager takes a moment to answer (a luna-send each time), and Home is opened often: after the first
   // answer the list is given at once from memory and asked again in the background when it is older than 5 seconds, so an app installed
   // a moment ago shows up on the next opening of Home ----
-  let appCache = null,
+  let systemApps = new Set(),
+    appCache = null,
     appCacheAt = 0,
     asking = null;
-  function askApps() {
+  function askApps(strict) {
     if (!asking)
       asking = luna('luna://com.webos.applicationManager/listApps', {}).then(r => {
         asking = null;
-        if (!Array.isArray(r.apps)) return appCache || [];
+        if (r.returnValue === false || !Array.isArray(r.apps)) return null;
+        systemApps = new Set(r.apps.filter(a => a.systemApp === true).map(a => a.id));
         appCache = r.apps
           .filter(a => a.visible !== false && a.id !== HOME)
           .map(a => ({
             id: a.id,
             title: a.title,
+            systemApp: a.systemApp === true || undefined,
             icon: a.largeIcon || a.icon,
             folder: a.folderPath,
             type: a.type,
@@ -50,7 +56,8 @@ function create(ctx) {
         appCacheAt = Date.now();
         return appCache;
       });
-    return asking;
+    // Home may paint a cached list during a service outage. A launch needs current confirmation.
+    return asking.then(list => list || (strict ? [] : appCache || []));
   }
   async function installed() {
     if (!appCache) return askApps();
@@ -160,24 +167,132 @@ function create(ctx) {
       if ((await apps()).some(a => a.id === id)) bump(id);
     }
   }
-  // poll every few seconds: a subscription's output is block-buffered by luna-send, so it would arrive late. Other parts can follow the
-  // app in front with watchForeground(fn) (the VPN pauses for chosen apps).
+  // Switch remembers at most three distinct *previous* destinations. The overlay itself must never displace the app behind it.
+  let current = '',
+    recent = [],
+    launchVersion = 0;
+  function eligible(id, c) {
+    if (
+      !id ||
+      !APP_ID.test(id) ||
+      KEEP.test(id) ||
+      /^(__|org\.webosbrew\.)|(^|\.)(settings|devmode|developer|shell|terminal|hbchannel|safeupdate|appupdateblocker)(\.|$)/i.test(id) ||
+      (c.hidden || []).includes(id)
+    )
+      return false;
+    return HDMI.test(id) || (!SYSTEM.test(id) && !systemApps.has(id));
+  }
+  function canPhoneLaunch(id) {
+    return typeof id === 'string' && !HDMI.test(id) && eligible(id, config.get()) && !!appCache && appCache.some(a => a.id === id);
+  }
+  async function canFindLaunch(id) {
+    if (HDMI.test(id)) {
+      const inputs = await askInputs(),
+        c = config.get();
+      const d = (inputs.devices || []).find(item => item.appId === id && item.hdmiPlugIn === true && item.hdmiSignalExist !== false);
+      if (!d || !eligible(id, c)) return false;
+      const title = ((c.tiles || {})[id] || {}).label || d.label || '';
+      return !!title.trim() && !/^hdmi\s*\d+$/i.test(title.trim());
+    }
+    const list = await askApps(true);
+    return list.some(a => a.id === id) && canPhoneLaunch(id);
+  }
+  function remember(id) {
+    if (!id || id === current || id === PICKER || id === 'com.cleanyourtv.notify') return;
+    const c = config.get();
+    recent = [current]
+      .concat(recent)
+      .filter(x => x !== id && eligible(x, c))
+      .slice(0, 3);
+    current = id;
+  }
+
+  // Share an in-flight read across the 4 s timer, Home and Switch. Only a timer tick counts toward usage and notifies the VPN.
+  // A six-second timeout can span two ticks. A successful launch wins over a foreground read started before its reply.
   const watchers = [];
-  function pollForeground() {
-    exec.execFile(
-      'luna-send',
-      ['-n', '1', '-w', '3000', '-f', 'luna://com.webos.applicationManager/getForegroundAppInfo', '{}'],
-      { timeout: 6000 },
-      (e, out) => {
-        try {
-          const o = JSON.parse(out);
-          if (o.returnValue !== false) {
-            onForeground(o.appId || '');
-            watchers.forEach(w => w(o.appId || ''));
-          }
-        } catch (_) {}
+  let reading = null,
+    polling = false;
+  function foreground() {
+    if (!reading) {
+      const version = launchVersion;
+      reading = luna('luna://com.webos.applicationManager/getForegroundAppInfo', {}, { wait: 3000, timeout: 6000 })
+        .then(r => {
+          if (r.returnValue !== false && version === launchVersion) remember(r.appId);
+          return r;
+        })
+        .catch(() => ({ returnValue: false }))
+        .then(r => {
+          reading = null;
+          return r;
+        });
+    }
+    return reading;
+  }
+  async function pollForeground() {
+    if (polling) return;
+    polling = true;
+    const r = await foreground();
+    polling = false;
+    if (r.returnValue === false) return;
+    const id = r.appId || '';
+    onForeground(id);
+    watchers.forEach(w => w(id));
+  }
+
+  // Use the same warm picker as Quick settings. Else request an on-demand instance, which releases the remote on dismissal.
+  let opening = null;
+  async function openSwitch(fromFind) {
+    if (opening) return opening;
+    const ik = ctx.feature && ctx.feature('inputkey');
+    const running = ik && ik.mode() === 'overlay' ? luna('luna://com.webos.applicationManager/running', {}) : {};
+    const version = launchVersion;
+    // Bound the wait *before* launch. Late foreground replies must never open a picker over a newly selected app.
+    let timer;
+    const deadline = new Promise(resolve => {
+      timer = setTimeout(() => resolve(null), 1500);
+    });
+    opening = Promise.race([Promise.all([running, foreground()]), deadline]).then(result => {
+      if (!result || version !== launchVersion || !result[1].appId || result[1].returnValue === false)
+        return { returnValue: false, errorText: 'foreground unavailable' };
+      const r = result[0];
+      const params = { panel: 'switch' };
+      if (!Array.isArray(r.running) || !r.running.some(a => (a.id || a.appId) === PICKER)) params.ondemand = true;
+      if (fromFind === true) params.fromFind = true;
+      return luna('luna://com.webos.applicationManager/launch', { id: PICKER, params });
+    });
+    try {
+      return await opening;
+    } finally {
+      clearTimeout(timer);
+      opening = null;
+    }
+  }
+  function phoneFlag() {
+    const phone = ctx.feature && ctx.feature('phone');
+    return phone && phone.active && phone.active() ? { phoneRemote: true } : {};
+  }
+  async function switchData(validate) {
+    // Display the warm list immediately, revalidate on OK. Only ask EIM when there was an HDMI port.
+    const ids = recent.concat(current);
+    const [list, inputs] = await Promise.all([
+      ids.some(id => id && id !== HOME && !HDMI.test(id)) ? (validate ? askApps(true) : installed()) : [],
+      ids.some(id => HDMI.test(id)) ? askInputs() : {},
+    ]);
+    const c = config.get();
+    function destination(id) {
+      if (!eligible(id, c)) return null;
+      const look = (c.tiles || {})[id] || {};
+      if (HDMI.test(id)) {
+        const d = (inputs.devices || []).find(x => x.appId === id && x.hdmiPlugIn === true && x.hdmiSignalExist !== false);
+        if (!d) return null;
+        return { id, title: look.label || d.label || 'HDMI ' + (d.port || id.slice(-1)), icon: look.icon || 'hdmi' };
       }
-    );
+      const app = list.find(a => a.id === id);
+      return app ? { id, title: look.label || app.title || id, icon: look.icon || '' } : null;
+    }
+    const items = recent.map(destination).filter(Boolean);
+    const active = destination(current);
+    return Object.assign({ items, current: active ? active.title : '', home: current === HOME }, phoneFlag());
   }
 
   // ---- the launcher's settings: only its own keys are replaced; options, keys, theme and the rest stay as they are ----
@@ -247,12 +362,19 @@ function create(ctx) {
     if (r.returnValue === false) return [{ error: r.errorText || 'refused by the TV' }, 502];
     // the app manager lists it for a moment longer: drop it now so Home does not show it again
     if (appCache) appCache = appCache.filter(x => x.id !== id);
+    recent = recent.filter(x => x !== id);
+    if (current === id) current = '';
     return [{ returnValue: true }, 200];
   }
 
   async function handle(req, res, u, body) {
-    if (u === '/api/apps')
-      return web.json(res, { apps: await apps(), config: launcherConfig(), usage: usageScores(), version: ctx.version });
+    if (u === '/api/apps') {
+      const data = { apps: await apps(), config: launcherConfig(), usage: usageScores(), version: ctx.version };
+      if (ctx.feature && ctx.feature('inputkey')) data.switchAvailable = true;
+      return web.json(res, Object.assign(data, phoneFlag()));
+    }
+    if (u === '/api/switch/open' && req.method === 'POST') return web.json(res, await openSwitch((await body(req)).fromFind));
+    if (u === '/api/switch' && req.method === 'GET') return web.json(res, await switchData());
     if (u === '/api/inputs') return web.json(res, await askInputs());
     if (u === '/api/inputs/pin' && req.method === 'POST') return web.json(res, ...(await pin(await body(req))));
     // the TV off completely (a cold start next time, no Wake-on-LAN), not the remote's standby. A TV going down may never answer
@@ -261,11 +383,23 @@ function create(ctx) {
       if (r.returnValue === false && r.errorCode !== undefined) return web.json(res, { error: r.errorText || 'refused by the TV' }, 502);
       return web.json(res, { returnValue: true });
     }
-    if (u === '/api/foreground') return web.json(res, await luna('luna://com.webos.applicationManager/getForegroundAppInfo', {}));
+    if (u === '/api/foreground') return web.json(res, await foreground());
     if (u === '/api/launch' && req.method === 'POST') {
       const b = await body(req);
       if (!/^[\w.\-]+$/.test(b.id || '')) return web.json(res, { error: 'bad id' }, 400);
-      return web.json(res, await luna('luna://com.webos.applicationManager/launch', { id: b.id, params: b.params || {} }));
+      if (b.fromFind === true && !(await canFindLaunch(b.id)))
+        return web.json(res, { returnValue: false, errorText: 'destination unavailable' }, 409);
+      if (b.fromSwitch === true && !(await switchData(true)).items.some(a => a.id === b.id))
+        return web.json(res, { returnValue: false, errorText: 'destination unavailable' }, 409);
+      const r = await luna('luna://com.webos.applicationManager/launch', {
+        id: b.id,
+        params: b.fromSwitch || b.fromFind ? {} : b.params || {},
+      });
+      if (r.returnValue === true) {
+        launchVersion++;
+        remember(b.id);
+      }
+      return web.json(res, r);
     }
     if (u === '/api/config' && req.method === 'POST') {
       saveLauncherConfig(await body(req));
@@ -287,6 +421,8 @@ function create(ctx) {
     name: 'apps',
     paths: [
       '/api/apps',
+      '/api/switch',
+      '/api/switch/open',
       '/api/inputs',
       '/api/inputs/pin',
       '/api/foreground',
@@ -300,6 +436,8 @@ function create(ctx) {
     start: () => setInterval(pollForeground, 4000),
     watchForeground: fn => watchers.push(fn),
     apps: installed,
+    openSwitch,
+    canPhoneLaunch,
   };
 }
 

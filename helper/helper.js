@@ -59,6 +59,7 @@ const inputkey = load('inputkey', () => require('./inputkey').create(ctx));
 if (notify) load('notifyapi', () => require('./notifyapi').create(ctx));
 const manager = load('manager', () => require('./manager').create(ctx));
 load('apps', () => require('./apps').create(ctx));
+load('phone', () => require('./phone').create(ctx));
 load('running', () => require('./running').create(ctx));
 load('weather', () => require('./weather').create(ctx));
 load('quick', () => require('./quick').create(ctx));

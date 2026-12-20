@@ -54,19 +54,19 @@ run(async () => {
     'with mode, memory, managed and allowed'
   );
 
-  // switched off: pushed with isEnabled sent, saved, and closed when it runs in the background
+  // switched off: pushed with isEnabled sent, saved, without closing the session
   x = await call(pre, '/api/preload', 'POST', { id: 'youtube.leanback.v4', enabled: false });
   ok(
     get(t, 'youtube.leanback.v4').isEnabled === false && get(t, 'youtube.leanback.v4').preloadMode === 'semi-full',
     'off: the mode is kept'
   );
   ok(/"isEnabled":false/.test(t.sets[0]) && /"permanent":false/.test(t.sets[0]), 'the request always carries isEnabled');
-  ok(t.closed.join() === 'youtube.leanback.v4', 'a disabled app that runs in the background is closed');
+  ok(!t.closed.length, 'a preload setting does not close a background session');
   ok(conf.options().preloadPolicy['youtube.leanback.v4'].enabled === false && x.j.apps[0].saved, 'the choice is saved');
 
   // the app in front is not closed; a mode change keeps the type and stays on
   x = await call(pre, '/api/preload', 'POST', { id: 'netflix', enabled: false });
-  ok(t.closed.length === 1, 'the app in front is not closed');
+  ok(!t.closed.length, 'the app in front is not closed');
   x = await call(pre, '/api/preload', 'POST', { id: 'com.webos.app.browser', mode: 'full' });
   const b = get(t, 'com.webos.app.browser');
   ok(b.preloadMode === 'full' && b.preloadType === 'oneshot' && b.isEnabled, 'a mode change keeps the type and stays on');
@@ -101,10 +101,7 @@ run(async () => {
   ok(t.closed.length === closed, 'the periodic check does not close an app');
   t.front = 'x';
   r = await pre.apply(true);
-  ok(
-    t.closed.length > closed && t.closed.indexOf('youtube.leanback.v4') >= 0,
-    'the check after the boot closes the disabled app that runs'
-  );
+  ok(t.closed.length === 0 && !r.closed.length, 'boot applies policy without closing any sessions');
   r = await pre.apply(false);
   ok(r.changed.length === 0, 'nothing is pushed when the TV already has it');
 
@@ -124,9 +121,9 @@ run(async () => {
     baseFile: path.join(tmp, 'base2.json'),
   });
   r = await pre.apply(true);
-  ok(!get(t, 'netflix').isEnabled && t.closed.sort().join() === 'netflix,youtube.leanback.v4', 'closePreloaded: disabled and closed');
+  ok(!get(t, 'netflix').isEnabled && !t.closed.length, 'closePreloaded: migrated as a preference only');
 
-  // no preload manager (older webOS): the older list still closes what runs
+  // no preload manager (older webOS): older choices cannot close anything
   t = tv();
   t.front = 'x';
   pre = P.create({
@@ -135,9 +132,35 @@ run(async () => {
     baseFile: path.join(tmp, 'base3.json'),
   });
   r = await pre.apply(true);
-  ok(r.closed.join() === 'netflix' && /no service/.test(r.error), 'without the preload manager the older list still works');
+  ok(!r.closed.length && !t.closed.length && /no service/.test(r.error), 'no manager leaves sessions untouched');
   x = await call(pre, '/api/preload');
   ok(x.j.available === false, 'and the screen says it is not available');
+
+  // Even if LG reports no foreground, no application-manager request is needed at all.
+  {
+    const box = tv(),
+      attempted = [],
+      state = memoryConfig();
+    const policy = P.create({
+      config: state,
+      luna: async (uri, params) => {
+        attempted.push(uri);
+        if (/getForegroundAppInfo/.test(uri)) return { returnValue: false, errorText: 'timeout' };
+        return box.luna(uri, params);
+      },
+      baseFile: path.join(tmp, 'no-closures.json'),
+    });
+    await policy.apply();
+    ok(!attempted.length, 'no preferences, no periodic LG traffic');
+    await Promise.all(['netflix', 'youtube.leanback.v4'].map(id => call(policy, '/api/preload', 'POST', { id, enabled: false })));
+    await policy.applyRetry();
+    await call(policy, '/api/preload', 'POST', { id: 'netflix', reset: true });
+    ok(
+      attempted.every(uri => /preloadmanager/.test(uri)),
+      'policy, retry and reset never ask LG to close any app'
+    );
+    ok(!get(box, 'youtube.leanback.v4').isEnabled && get(box, 'netflix').isEnabled, 'concurrent choices remain independent');
+  }
 
   // a wake from standby (the wall clock jumps, Node's timers do not): LG sets its policy again, the choices come back at once
   t = tv();

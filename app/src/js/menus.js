@@ -625,6 +625,14 @@ function topButtonsMenu() {
 }
 function addButtonMenu() {
   var items = PRESETS.filter(function (p) {
+    if (p.action === 'switch' && !switchAvailable) return false;
+    if (
+      (p.action === 'switch' || p.action === 'find') &&
+      topbar().some(function (o) {
+        return o.action === p.action;
+      })
+    )
+      return false;
     return liveOn() || p.action !== 'live';
   }).map(function (p) {
     return {

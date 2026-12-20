@@ -10,7 +10,10 @@ you can call it from a shell on the TV (for example over SSH).
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/apps` | Installed apps (with `removable`), config, usage, version |
-| `POST /api/launch` `{id, params}` | Launch an app |
+| `POST /api/launch` `{id, params}` | Launch an app. Optional `fromFind` or `fromSwitch` requests recheck availability and discard launch parameters. |
+| `GET /api/switch`, `POST /api/switch/open` | Earlier destinations and explicit overlay launch. The launcher checks `switchAvailable` in the apps reply. |
+| `GET /api/phone`, `POST /api/phone` | Session state and manager actions (`op` is `pair`, `cancel` or `off`). Pairing requires Manager in front. Keep the returned invitation private. |
+| `GET /api/phone/wait` | One pending request per paired surface (Home by default, or `?surface=switch`). Active sessions set `phoneRemote` in the apps and Switch replies. |
 | `GET /api/system` | Memory, swap, processor use and load, uptime, and the processes that use the most memory (the hidden System panel); where the TV has them, the chip's temperature, Wi-Fi signal and network speed, free storage, flash wear and the OLED panel's counters |
 | `GET /api/oled` | The OLED panel's counters, read only: hours of use, hours until the next Pixel Refresher, cycles done, failures (`{}` on a TV without them) |
 | `POST /api/power/off` | Switch the TV off completely (a cold start next time, no Wake-on-LAN), unlike the remote's standby |

@@ -161,6 +161,7 @@
      "wallpaper": null
     }
    },
+   "switchAvailable": true,
    "usage": {},
    "version": "<version>"
   },
@@ -400,6 +401,7 @@
      "wallpaper": null
     }
    },
+   "switchAvailable": true,
    "usage": {},
    "version": "<version>"
   },
@@ -571,6 +573,7 @@
      }
     }
    },
+   "switchAvailable": true,
    "usage": {},
    "version": "<version>"
   },

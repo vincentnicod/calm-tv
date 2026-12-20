@@ -45,6 +45,7 @@ function rebuild() {
       var p = document.createElement('div');
       p.className = 'pill';
       p._o = o;
+      p.setAttribute('data-icon', o.icon || '');
       p.innerHTML = svg(o.icon) + '<span></span>';
       p.lastChild.textContent = barLabel(o);
       p.setAttribute('data-label', barLabel(o)); /* shown under a round button when it has the focus */
@@ -64,11 +65,28 @@ function rebuild() {
     }
   }
   setFocus(nr, nc, true);
+  CalmFind.refresh();
 }
 
-function load() {
+/* One return to Home can send both visibility and relaunch. Only share a recent, still pending read.
+   Explicit settings changes always start a new read. A late response must never undo a newer one. */
+var loadId = 0,
+  loadStarted = 0,
+  loadPending = false,
+  loadRetry = 0;
+function load(resume) {
+  var now = performance.now();
+  if (resume === true && loadPending && now - loadStarted < 200) return;
+  var request = ++loadId;
+  loadPending = true;
+  loadStarted = now;
+  clearTimeout(loadRetry);
   api('/api/apps')
     .then(function (x) {
+      if (request !== loadId) return;
+      loadPending = false;
+      switchAvailable = x.switchAvailable === true;
+      phoneListen(x.phoneRemote === true);
       refreshInputs();
       setTimeout(refreshWeather, 0); /* after cfg is read below */
       if (x.version && oldSvc(x.version) && !warned) {
@@ -81,9 +99,10 @@ function load() {
       });
       var sig = JSON.stringify([
         x.apps.map(function (a) {
-          return a.input ? [a.id, a.title, a.off] : a.id;
+          return [a.id, a.title, a.input, a.off, a.icon, a.removable, a.systemApp];
         }),
         x.config,
+        switchAvailable,
         rank,
       ]);
       retryTileIcons();
@@ -92,7 +111,7 @@ function load() {
       apps = x.apps.map(function (a) {
         return a.input
           ? { id: a.id, title: a.title, input: a.input, off: !!a.off }
-          : { id: a.id, title: a.title, removable: a.removable === true };
+          : { id: a.id, title: a.title, icon: a.icon, systemApp: a.systemApp === true, removable: a.removable === true };
       });
       cfg = x.config || {};
       applyTheme(cfg.theme);
@@ -108,7 +127,9 @@ function load() {
       }
     })
     .catch(function () {
+      if (request !== loadId) return;
+      loadPending = false;
       toast(t('Helper not reachable, retrying...'));
-      setTimeout(load, 3000);
+      loadRetry = setTimeout(load, 3000);
     });
 }

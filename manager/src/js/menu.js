@@ -1,5 +1,6 @@
 function build() {
   rows = [];
+  if (phoneRows()) return;
   if (memoryRows()) return;
   if (view === 'share') {
     rows.push({ label: 'Close', fn: closeShare });
@@ -761,6 +762,7 @@ function build() {
       );
     },
   });
+  rows.push({ label: 'Phone remote', sub: 'pair or revoke', fn: openPhone });
   rows.push({
     label: 'Network notifications',
     sub: onoff(st.notifyApi && st.notifyApi.enabled),

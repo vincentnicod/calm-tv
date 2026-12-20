@@ -303,6 +303,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       'notifyapi',
       'manager',
       'apps',
+      'phone',
       'running',
       'weather',
       'quick',

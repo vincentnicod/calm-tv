@@ -14,6 +14,19 @@ run(async () => {
   const cases = [
     // [what, facts, expected decisions]
     [
+      'C4 on webOS 25 uses the existing Flutter path and warm picker without assuming a firmware match',
+      { model: 'OLED65C48LA', sdk: '10.2.2-57', home: 'com.webos.app.home flutter', node: 'v16.20.2' },
+      {
+        sdkMajor: 10,
+        pickerMode: 'overlay',
+        notifyWindow: 'topui',
+        homeSupported: true,
+        rescanHome: true,
+        tested: false,
+        afterSam: 'videooutputd umediaserver',
+      },
+    ],
+    [
       'webOS 25 (G2, the tested TV)',
       { sdk: '10.2.2', firmware: '33.23.05', home: 'com.webos.app.home flutter', node: 'v16.20.2' },
       { pickerMode: 'overlay', notifyWindow: 'topui', homeSupported: true, tested: true, legacyNode: false },

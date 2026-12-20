@@ -3,6 +3,9 @@
 (function () {
   var add = {
     fr: {
+      'Switch': 'Basculer',
+      'Recent apps': 'Apps récentes',
+      'Switch is unavailable': 'Changement d’application indisponible',
       'All apps': 'Toutes les apps',
       'No HDMI inputs found': 'Aucune entrée HDMI trouvée',
       'Could not read the inputs': 'Impossible de lire les entrées',
@@ -73,6 +76,9 @@
       'Twelve buttons are already taught': 'Douze boutons sont déjà appris',
     },
     de: {
+      'Switch': 'Wechseln',
+      'Recent apps': 'Letzte Apps',
+      'Switch is unavailable': 'App-Wechsel nicht verfügbar',
       'All apps': 'Alle Apps',
       'No HDMI inputs found': 'Keine HDMI-Eingänge gefunden',
       'Could not read the inputs': 'Die Eingänge können nicht gelesen werden',
@@ -142,6 +148,9 @@
       'Twelve buttons are already taught': 'Zwölf Tasten sind schon angelernt',
     },
     nl: {
+      'Switch': 'Wisselen',
+      'Recent apps': 'Recente apps',
+      'Switch is unavailable': 'Wisselen is niet beschikbaar',
       'All apps': 'Alle apps',
       'No HDMI inputs found': 'Geen HDMI-ingangen gevonden',
       'Could not read the inputs': 'Kan de ingangen niet lezen',
@@ -212,6 +221,9 @@
       'Twelve buttons are already taught': 'Er zijn al twaalf knoppen aangeleerd',
     },
     es: {
+      'Switch': 'Cambiar',
+      'Recent apps': 'Apps recientes',
+      'Switch is unavailable': 'Cambio de aplicación no disponible',
       'All apps': 'Todas las apps',
       'No HDMI inputs found': 'No se encontraron entradas HDMI',
       'Could not read the inputs': 'No se pueden leer las entradas',
@@ -380,8 +392,15 @@ function findApp(re, not) {
     });
   return m.length ? m[0].id : '';
 }
+/* Sorting tiles asks for the same automatic label many times. A refresh or removal replaces the apps array. */
+var matchedApps = null,
+  matchedId = '';
 function iptvId() {
-  return findApp(IPTV_RE, '');
+  if (matchedApps !== apps) {
+    matchedId = findApp(IPTV_RE, '');
+    matchedApps = apps;
+  }
+  return matchedId;
 }
 function tvAppId() {
   return findApp(TVAPP_RE, iptvId());
@@ -575,6 +594,7 @@ function gotInputs(x) {
     if (localStorage.getItem(HDMI_DEVS) !== s) localStorage.setItem(HDMI_DEVS, s);
   } catch (e) {}
   hdmiPaint();
+  CalmFind.refresh();
   return devs;
 }
 /* read when Home is shown, at most every two seconds: the card shows what is on before it is pressed */
@@ -1208,6 +1228,7 @@ function openQuick() {
 function appName(id) {
   var m = /^com\.webos\.app\.hdmi(\d)$/.exec(id),
     d;
+  if (id === '__switch') return t('Switch');
   if (id === '__quick') return t('Quick settings');
   if (!m) return title(id);
   d = (inputs || []).filter(function (x) {
@@ -1264,6 +1285,7 @@ function targetMenu(heading, cb) {
       },
     });
   }
+  if (switchAvailable) add('__switch', t('Switch'), t('Recent apps'));
   add('__quick', t('Quick settings'), t('Picture, sound, sleep timer'));
   dockIds().forEach(function (id) {
     if (id.charAt(0) !== '_') add(id, title(id));
@@ -1309,6 +1331,7 @@ function idleCheck() {
   }
   if (!m || document.hidden || stack.length || LIVE.on || (window.RB && RB.on)) return;
   if (Date.now() - idleAt > m * 60000) {
+    CalmFind.close();
     idleOn = true;
     idleTicks = 0;
     document.body.classList.add('idle');
@@ -1400,7 +1423,8 @@ function hhmm(ms) {
 
 /* ---------- weather beside the date (Customise > Weather): the service asks Open-Meteo for the chosen city ---------- */
 var weatherNow = null,
-  weatherAt = 0;
+  weatherAt = 0,
+  weatherRequestCity = '';
 function cityName(id) {
   var c = city(id);
   return c ? c[1] : '';
@@ -1408,6 +1432,7 @@ function cityName(id) {
 function refreshWeather(force) {
   var c = cfg.weather;
   if (!c || c === 'off' || !cityName(c)) {
+    weatherRequestCity = '';
     if (weatherNow) {
       weatherNow = null;
       tick();
@@ -1415,10 +1440,13 @@ function refreshWeather(force) {
     weatherScene();
     return;
   }
-  if (!force && Date.now() - weatherAt < 10 * 60000 && weatherNow && weatherNow.city === c) return;
+  // An offline TV should not retry on every clock tick.
+  if (!force && weatherRequestCity === c && Date.now() - weatherAt < 10 * 60000) return;
+  weatherRequestCity = c;
   weatherAt = Date.now();
   api('/api/weather?city=' + c).then(
     function (x) {
+      if (c !== weatherRequestCity || cfg.weather !== c) return;
       weatherNow = x && typeof x.temp === 'number' ? x : null;
       tick();
       weatherScene();
@@ -1749,7 +1777,9 @@ function rbApp(id) {
 function rbBadge(id, big) {
   var b = rbEl('div', 'rb-badge' + (big ? ' big' : '')),
     g = !id ? 'plus' : /^com\.webos\.app\.hdmi\d$/.test(id) ? 'hdmi' : look(rbApp(id)).glyph;
-  if (g === 'plus') {
+  if (id === '__switch' || id === '__quick') {
+    b.innerHTML = svg(id === '__switch' ? 'switch' : 'quick');
+  } else if (g === 'plus') {
     b.className += ' plus';
     b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
   } else if (g) {

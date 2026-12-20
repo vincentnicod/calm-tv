@@ -54,6 +54,7 @@ function pollShare(n) {
 }
 function closeShare() {
   $('share').style.display = 'none';
+  if (shareMode === 'phone') return leavePhone();
   if (shareMode === 'notify') {
     pop();
     return;

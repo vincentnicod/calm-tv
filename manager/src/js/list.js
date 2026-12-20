@@ -130,6 +130,10 @@ function draw() {
     ie.appendChild(b);
     ie.appendChild(document.createTextNode(inf.d));
   }
+  if (view === 'phone') {
+    $('sub').textContent = 'Phone remote';
+    return;
+  }
   if (view === 'inputkey') {
     $('sub').textContent = 'Input key';
     return;

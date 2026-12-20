@@ -3,6 +3,7 @@ try {
   var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
   if (cached && cached.apps && cached.apps.length) {
     apps = cached.apps;
+    switchAvailable = cached.switchAvailable === true;
     cfg = cached.cfg || {};
     applyTheme(cfg.theme);
     usage = cached.usage || {};

@@ -4,6 +4,10 @@
 # opens it: helper/quick.js). The service writes the app id into keybinds.json; it is checked again here.
 export PATH=/usr/bin:/usr/sbin:/bin:/sbin:$PATH
 case "$1" in '' | *[!A-Za-z0-9._-]*) exit 1 ;; esac
+if [ "$1" = __switch ]; then
+  curl -s -m 4 -X POST -H 'content-type: application/json' -d '{}' http://127.0.0.1:8765/api/switch/open </dev/null >/dev/null 2>&1
+  exit 0
+fi
 if [ "$1" = __quick ]; then
   curl -s -m 4 -X POST -H 'content-type: application/json' -d '{"open":"quick"}' http://127.0.0.1:8765/api/quick </dev/null >/dev/null 2>&1
   exit 0

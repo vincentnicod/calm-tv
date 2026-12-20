@@ -133,6 +133,11 @@ run(async () => {
   b = boot({ front: 'com.webos.app.hdmi3' }, decided);
   ok(!/launch-home/.test(b.calls) && /hdmi3 in front: left as it is/.test(b.log), 'boot: an input in front is not covered by Home');
 
+  b = boot({ front: 'com.webos.app.airplay' }, decided);
+  ok(!/launch-home/.test(b.calls), 'boot: never cover an active AirPlay session');
+  b = boot({ front: 'com.webos.app.home' }, decided);
+  ok(/launch-home/.test(b.calls), 'boot: LG Home gives way to Calm without opening a media app');
+
   // 2b. the app manager does not answer (busy right after the rescan): that is not "nothing in front", nothing is opened
   b = boot({ noanswer: true }, decided);
   ok(!/launch-home/.test(b.calls) && /did not answer: nothing opened/.test(b.log), 'boot: no answer from the app manager opens nothing');

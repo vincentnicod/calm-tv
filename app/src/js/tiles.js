@@ -3,7 +3,7 @@
    drawn icon changes (calm.js, look); the HDMI card's name follows the inputs and is updated in place (hdmiPaint). */
 function tile(a) {
   var lk = look(a),
-    sig = lk.glyph + '|' + (a.id === '__hdmi' ? '' : lk.label);
+    sig = (a.icon || '') + '|' + lk.glyph + '|' + (a.id === '__hdmi' ? '' : lk.label);
   /* a kept tile takes the app's latest details: the first paint comes from the saved list, which can be older (no removable) */
   if (tiles[a.id] && tiles[a.id]._sig === sig) {
     tiles[a.id]._a = a;

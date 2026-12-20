@@ -112,6 +112,43 @@ run(async () => {
       names.every(k => new RegExp('\\.gl-' + k + '\\{').test(fs.readFileSync(path.join(root, 'picker', 'app', 'index.html'), 'utf8'))),
     'the picker draws the same icons as the launcher (calm.js GLYPHS), each with its background'
   );
+  let scans = 0;
+  const find = calm.findApp;
+  calm.findApp = (re, except) => {
+    scans++;
+    return find(re, except);
+  };
+  calm.apps = [{ id: 'one', title: 'Films' }];
+  ok(calm.iptvId() === '' && calm.iptvId() === '' && scans === 1, 'an empty name lookup is cached too');
+  calm.apps = [{ id: 'two', title: 'IPTV Player' }];
+  ok(calm.iptvId() === 'two' && calm.iptvId() === 'two' && scans === 2, 'one name scan per catalogue');
+  calm.apps = [];
+  ok(calm.iptvId() === '' && scans === 3, 'removing an app invalidates the cached match');
+  const loads = [];
+  let ms = 0;
+  const layout = {
+    api() {
+      return new Promise(resolve => loads.push(resolve));
+    },
+    clearTimeout() {},
+    performance: { now: () => ms },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'app', 'src', 'js', 'layout.js'), 'utf8'), layout);
+  layout.load(true);
+  layout.load(true);
+  ok(loads.length === 1, 'overlapping Home events share one pending refresh');
+  layout.load();
+  ok(loads.length === 2, 'an explicit settings change always refreshes Home');
+  ms = 250;
+  layout.load(true);
+  ok(loads.length === 3, 'an old request cannot block the next return to Home');
+  let stale = 0;
+  layout.refreshInputs = () => stale++;
+  loads[0]({});
+  loads[1]({});
+  await Promise.resolve();
+  await Promise.resolve();
+  ok(stale === 0 && layout.loadPending, 'late responses leave the current refresh alone');
   const svc = require(path.join(root, 'helper', 'apps.js'));
   const src = fs.readFileSync(path.join(root, 'helper', 'apps.js'), 'utf8');
   const kept = (/const GLYPHS = (\[[^\]]*\]);/.exec(src) || [])[1] || '[]';

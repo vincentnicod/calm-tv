@@ -1,0 +1,33 @@
+name: C4 browser and phone
+on:
+  push:
+    branches: [codex/c4-performance]
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'manager/**'
+      - 'picker/**'
+      - 'helper/**'
+      - 'tools/c4-check.mjs'
+      - '.github/workflows/c4.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Chrome 120 for the webOS 25 browser fixture
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://storage.googleapis.com/chrome-for-testing-public/120.0.6099.109/linux64/chrome-headless-shell-linux64.zip -o chrome.zip
+          echo '8c42700890dbb798df2cadcbe4b055f3f08568048ab07d5425f0c4aee963e5cc  chrome.zip' | sha256sum -c -
+          unzip -q chrome.zip
+          echo "CHROME=$RUNNER_TEMP/chrome-headless-shell-linux64/chrome-headless-shell" >> "$GITHUB_ENV"
+      - name: Exercise the launcher, picker, manager and paired phone on loopback
+        run: node tools/c4-check.mjs

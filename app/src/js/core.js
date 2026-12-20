@@ -1,15 +1,22 @@
 var API = 'http://127.0.0.1:8765',
   CACHE_KEY = 'cytv.cache.v4',
   VERSION = '1.8.1';
+var switchButton = { label: 'Switch', icon: 'switch', action: 'switch' },
+  findButton = { label: 'Find', icon: 'search', action: 'find' },
+  switchAvailable = false;
 var DEFAULTS = {
   dock: ['netflix', 'youtube.leanback.v4', 'amazon', 'com.disney.disneyplus-prod'],
   topbar: [
+    switchButton,
+    findButton,
     { label: 'Inputs', icon: 'inputs', action: 'inputs' },
     { label: 'Quick settings', icon: 'quick', action: 'quick' },
     { label: 'Settings', icon: 'settings', app: 'com.palm.app.settings' },
   ],
 };
 var PRESETS = [
+  switchButton,
+  findButton,
   { label: 'Inputs', icon: 'inputs', action: 'inputs' },
   { label: 'Settings', icon: 'settings', app: 'com.palm.app.settings' },
   { label: 'Live TV', icon: 'tv', action: 'live' },
@@ -19,6 +26,8 @@ var PRESETS = [
   { label: 'VPN', icon: 'shield', action: 'vpn' },
 ];
 var ICONS = {
+  switch: '<path d="M3 7h18l-4-4M21 17H3l4 4"/>',
+  search: '<circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/>',
   inputs: '<path d="M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/>',
   settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   quick: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>',

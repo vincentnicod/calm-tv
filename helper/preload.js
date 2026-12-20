@@ -12,7 +12,7 @@
 //  - an app with an extPolicy (Home) is managed by LG and is left alone.
 // options.closePreloaded (older versions: app ids to close once after boot) still works: an app on it is a disabled one.
 //   GET  /api/preload                             the policy as the TV has it, with the saved choices
-//   POST /api/preload {id, enabled, mode, type}   any of the three: saved, set at once; a disabled app that runs in the background closes
+//   POST /api/preload {id, enabled, mode, type}   any of the three: saved and set at once, without closing a running app
 //   POST /api/preload {id, reset: true}           back to what the TV had at its boot
 const fs = require('fs'),
   os = require('os'),
@@ -21,17 +21,16 @@ const web = require('./web');
 const paths = require('./paths');
 
 const SVC = 'luna://com.webos.service.preloadmanager/';
-const AM = 'luna://com.webos.applicationManager/';
 const MODES = ['partial', 'semi-full', 'full', 'criu'];
 const TYPES = ['periodic', 'oneshot'];
-const DELAY = 90000; // after boot, once the apps have finished starting: set the policy and close what already runs
+const DELAY = 90000; // after boot, once the apps have finished starting: reapply the policy
 const EVERY = 300000; // the daemon looks every 5 minutes
 const RETRIES = 3; // the preload manager may not be ready early in a cold boot: a failed boot, wake or periodic apply is tried again
 const RETRY_DELAY = 5000;
 const TICK = 10000; // the wake check
 const WAKE = 45000; // a gap this long between two ticks: the TV was suspended
 const WAKE_AGAIN = 30000; // LG may set its policy a while after the wake
-const SAFE = /^com\.(cleanyourtv\.|webos\.app\.(home|hdmi|livetv|tvhotkey))/; // never Home, inputs, Live TV or our own apps are closed
+const SAFE = /^com\.(cleanyourtv\.|webos\.app\.(home|hdmi|livetv|tvhotkey))/; // leave LG and launcher policies alone
 
 const isId = id => typeof id === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(id);
 // the ids from a request: strings that look like app ids, once each, never one of SAFE
@@ -123,7 +122,7 @@ function create(ctx) {
     const o = config.options() || {},
       s = {};
     const p = o.preloadPolicy && typeof o.preloadPolicy === 'object' ? o.preloadPolicy : {};
-    for (const id of Object.keys(p)) if (isId(id)) s[id] = p[id];
+    for (const id of Object.keys(p)) if (isId(id) && !SAFE.test(id)) s[id] = p[id];
     for (const id of clean(o.closePreloaded)) if (!s[id]) s[id] = { enabled: false };
     return s;
   }
@@ -146,42 +145,19 @@ function create(ctx) {
     return r && r.returnValue === true ? '' : (r && r.errorText) || 'the preload manager refused';
   }
 
-  // apps running in the background but not in front are closed (never one of SAFE)
-  async function close(ids) {
-    const closed = [];
-    const todo = ids.filter(id => isId(id) && !SAFE.test(id));
-    if (!todo.length) return closed;
-    const r = await luna(AM + 'running', {});
-    if (!r || !Array.isArray(r.running)) return closed;
-    const fg = await luna(AM + 'getForegroundAppInfo', {});
-    const front = fg && fg.appId;
-    for (const id of todo) {
-      if (id === front || !r.running.some(x => x && (x.id || x.appId) === id)) continue;
-      let c = await luna(AM + 'closeByAppId', { id });
-      if (c.returnValue !== true) c = await luna(AM + 'close', { id });
-      if (c.returnValue === true) closed.push(id);
-    }
-    if (closed.length) console.log('preload: closed ' + closed.join(', '));
-    return closed;
-  }
-
   /** @type {Promise<any>} */
   let busy = Promise.resolve(); // one change at a time; what a queued change returns comes back to its caller
   const queue = fn => (busy = busy.then(fn, fn));
 
-  // sets every saved choice the TV does not have; closeNow: also closes the disabled apps that run (once, after the boot)
-  function apply(closeNow) {
+  // A policy controls future preloads only. Never turn a late boot pass or an unavailable LG service into an app close.
+  function apply() {
     return queue(async () => {
-      const p = await read();
       const s = saved();
-      if (p.error) {
-        // no preload manager (older webOS): the older list is still closed
-        const legacy = Object.keys(s).filter(id => s[id].enabled === false);
-        return { changed: [], closed: closeNow ? await close(legacy) : [], error: p.error };
-      }
+      if (!Object.keys(s).length) return { changed: [], closed: [] };
+      const p = await read();
+      if (p.error) return { changed: [], closed: [], error: p.error };
       base(p.apps);
-      const changed = [],
-        off = [];
+      const changed = [];
       let error = '';
       for (const a of p.apps) {
         if (!s[a.id] || a.managed || !a.allowed) continue;
@@ -191,11 +167,9 @@ function create(ctx) {
           if (e) error = e;
           else changed.push(a.id);
         }
-        if (!w.enabled) off.push(a.id);
       }
       if (changed.length) console.log('preload: policy set for ' + changed.join(', '));
-      const closed = closeNow ? await close(off) : [];
-      return error ? { changed, closed, error } : { changed, closed };
+      return error ? { changed, closed: [], error } : { changed, closed: [] };
     });
   }
 
@@ -231,7 +205,8 @@ function create(ctx) {
       if (!app) return 'the TV has no preload policy for ' + b.id;
       if (!app.allowed) return 'LG does not allow ' + b.id + ' to be preloaded on this TV';
       if (app.managed) return 'LG manages the preloading of ' + b.id + ' itself';
-      const w = b.reset === true ? base(p.apps)[b.id] || want(app) : want(app, b);
+      const original = base(p.apps)[b.id]; // a first direct POST must capture the original policy before writing it
+      const w = b.reset === true ? original || want(app) : want(app, b);
       const e = await push(app, w);
       if (e) return e;
       config.update('manager', c => {
@@ -244,7 +219,6 @@ function create(ctx) {
         if (b.reset === true && Array.isArray(c.options.closePreloaded))
           c.options.closePreloaded = c.options.closePreloaded.filter(x => x !== b.id);
       });
-      if (!w.enabled) await close([b.id]);
       return '';
     });
     syncTick();
@@ -253,36 +227,33 @@ function create(ctx) {
 
   // a failed read (the manager is not up yet) is tried again up to RETRIES times; the API (POST) is not retried. Where the manager does
   // not exist (older webOS) the error stays and the retries are a few quiet queries.
-  const wait = ms =>
-    new Promise(resolve => {
-      const t = setTimeout(resolve, ms);
-      if (t.unref) t.unref();
-    });
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const retryDelay = ctx.retryDelay === undefined ? RETRY_DELAY : ctx.retryDelay;
-  async function applyRetry(closeNow) {
-    let r = await apply(closeNow);
+  async function applyRetry() {
+    let r = await apply();
     for (let n = 1; n <= RETRIES && r.error && !r.changed.length && Object.keys(saved()).length; n++) {
       console.log('preload: ' + r.error + ', trying again in ' + retryDelay / 1000 + ' s (' + n + ' of ' + RETRIES + ')');
       await wait(retryDelay);
-      r = await apply(closeNow);
+      r = await apply();
     }
     return r;
   }
-  const run = closeNow => () => applyRetry(closeNow).catch(e => console.error('preload: ' + e.message));
+  const run = () => applyRetry().catch(e => console.error('preload: ' + e.message));
   // A TV in standby is suspended and Node's timers do not count that time, so the 5 minute check above comes 5 awake minutes after a
   // wake, while LG sets its own policy again at the wake. A jump of the wall clock is a wake: set the choices at once, and once more
   // when LG has finished.
   // The check runs only while at least one app has a saved choice (a choice made or reset in the manager starts or stops it at once), so a
   // TV with no choices has no extra timer.
   let last = 0,
-    ticker = null;
+    ticker = null,
+    every = null;
   function tick(now) {
     const woke = last && now - last > WAKE;
     last = now;
     if (!woke) return false;
     console.log('preload: the TV woke up, setting the policy');
-    run(false)();
-    const t = setTimeout(run(false), WAKE_AGAIN);
+    run();
+    const t = setTimeout(run, WAKE_AGAIN);
     if (t.unref) t.unref();
     return true;
   }
@@ -290,19 +261,21 @@ function create(ctx) {
     if (Object.keys(saved()).length) {
       if (ticker) return;
       last = Date.now();
+      every = setInterval(run, EVERY);
+      if (every.unref) every.unref();
       ticker = setInterval(() => tick(Date.now()), TICK);
       if (ticker.unref) ticker.unref();
     } else if (ticker) {
       clearInterval(ticker);
+      clearInterval(every);
+      every = null;
       ticker = null;
       last = 0;
     }
   }
   const start = () => {
-    for (const t of [setTimeout(run(false), 20000), setTimeout(run(true), DELAY)]) if (t.unref) t.unref();
-    const every = setInterval(run(false), EVERY);
-    if (every.unref) every.unref();
     syncTick();
+    if (ticker) for (const t of [setTimeout(run, 20000), setTimeout(run, DELAY)]) if (t.unref) t.unref();
   };
   return { name: 'preload', paths: ['/api/preload'], handle, start, apply, applyRetry, status, tick, ticking: () => !!ticker };
 }
