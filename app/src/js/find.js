@@ -161,7 +161,7 @@ var CalmFind = (function () {
     keys = ['1234567890', z ? 'QWERTZUIOPÜ' : 'QWERTYUIOP', z ? 'ASDFGHJKLÖÄ' : 'ASDFGHJKL', z ? 'YXCVBNM' : 'ZXCVBNM'].map(function (s) {
       return s.split('');
     });
-    keys.push([layout + ' ⇄', t('Space'), '⌫', t('Clear search')]);
+    keys.push([layout + ' ⇄', t('Space'), '', t('Clear search')]);
     board.textContent = '';
     keys.forEach(function (line, y) {
       var strip = node(board, 'cf-row');
@@ -171,7 +171,12 @@ var CalmFind = (function () {
           col = x;
           selected = -1;
         });
-        if (v === '⌫') key.setAttribute('aria-label', t('Delete letter'));
+        // The LG C4 system font shows a placeholder for the Unicode backspace symbol.
+        if (y === 4 && x === 2) {
+          key.setAttribute('aria-label', t('Delete letter'));
+          key.innerHTML =
+            '<svg width="44" height="36" viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 12 10 3H30V21H10Z M15 8L23 16 M23 8L15 16"/></svg>';
+        }
       });
     });
   }

@@ -135,7 +135,12 @@ run(async () => {
   );
   hit('Space');
   hit('2');
-  hit('⌫');
+  const backspace = by('cf-key').find(n => n['aria-label'] === 'Delete letter');
+  ok(
+    backspace && /<svg /.test(backspace.innerHTML) && /currentColor/.test(backspace.innerHTML),
+    'backspace uses a visible, labelled icon independent of TV fonts'
+  );
+  backspace.onclick();
   ok(by('cf-text')[0].textContent === 'BÄR ', 'space, digit, and backspace keys');
   hit('Clear search');
   ok(!by('cf-text')[0].textContent, 'clear erases search text');
