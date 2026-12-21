@@ -3079,12 +3079,13 @@ function paint(d, col) {
 /* ---------- tiles (built once per app, reused across rebuilds) ---------- */
 /* A tile is the picture (.face, which crops a picture that fills it) and its name under it (.cap). A tile is rebuilt when its name or
    drawn icon changes (calm.js, look); the HDMI card's name follows the inputs and is updated in place (hdmiPaint). */
-function tile(a) {
+function tile(a, deferIcon) {
   var lk = look(a),
     sig = (a.icon || '') + '|' + lk.glyph + '|' + (a.id === '__hdmi' ? '' : lk.label);
   /* a kept tile takes the app's latest details: the first paint comes from the saved list, which can be older (no removable) */
   if (tiles[a.id] && tiles[a.id]._sig === sig) {
     tiles[a.id]._a = a;
+    if (!deferIcon && tiles[a.id]._startIcon) tiles[a.id]._startIcon();
     tiles[a.id].classList.toggle('nosignal', !!a.off);
     return tiles[a.id];
   }
@@ -3157,9 +3158,20 @@ function tile(a) {
       paint(d, { c: f, b: hsl2rgb(hashHue(a.id), 0.4, 0.2) });
     }
   }; /* not remembered: a failed load must not pin a made-up colour */
-  i.src = a.id === '__live' ? LIVE_ICON : API + '/icon/' + encodeURIComponent(a.id);
-  face.appendChild(i);
-  if (i.decode) i.decode().catch(function () {});
+  d._startIcon = function () {
+    d._startIcon = null;
+    i.src = a.id === '__live' ? LIVE_ICON : API + '/icon/' + encodeURIComponent(a.id);
+    face.appendChild(i);
+    if (i.decode) i.decode().catch(function () {});
+  };
+  if (deferIcon) {
+    // Hidden grid pictures must not compete with visible dock images or hold up the window load event.
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        if (tiles[a.id] === d && d._startIcon && d.parentNode) d._startIcon();
+      });
+    });
+  } else d._startIcon();
   return d;
 }
 
@@ -3265,6 +3277,7 @@ function setFocus(nr, nc, first) {
   r = nr;
   c = Math.min(nc, rows[r].length - 1);
   var e = rows[r][c];
+  if (e._startIcon) e._startIcon();
   e.classList.add('f');
   var a = e._a,
     nm = a ? look(a).label : e._o ? barLabel(e._o) : '',
@@ -6510,7 +6523,7 @@ function rebuild() {
     return t;
   });
   var g = rest.map(function (a) {
-    var t = tile(a);
+    var t = tile(a, !perfReady && (TH.overlay || TH.push) && r < 2);
     gd.appendChild(t);
     fit(t, false);
     return t;
@@ -6550,6 +6563,30 @@ function rebuild() {
   CalmFind.refresh();
 }
 
+/* Normalize the saved layout and the live response identically. Synthetic cards are added by the page. */
+function layoutKey(list, settings, counts, canSwitch) {
+  var rank = Object.keys(counts).sort(function (a, b) {
+    return counts[b] - counts[a];
+  });
+  return JSON.stringify([
+    list
+      .filter(function (a) {
+        return a.id !== '__hdmi' && a.id !== '__live';
+      })
+      .map(function (a) {
+        return [a.id, a.title, a.input, !!a.off, a.icon, !!a.removable, !!a.systemApp];
+      }),
+    settings,
+    canSwitch,
+    rank,
+  ]);
+}
+function readyLayout() {
+  if (perfReady) return;
+  perfReady = true;
+  perfMark('launcher ready ' + Math.round(performance.now()));
+}
+
 /* One return to Home can send both visibility and relaunch. Only share a recent, still pending read.
    Explicit settings changes always start a new read. A late response must never undo a newer one. */
 var loadId = 0,
@@ -6576,19 +6613,13 @@ function load(resume) {
         toast('The service (' + x.version + ') is older than this launcher needs: update it in the CleanYourTV manager');
       }
       usage = x.usage || {};
-      var rank = Object.keys(usage).sort(function (a, b) {
-        return usage[b] - usage[a];
-      });
-      var sig = JSON.stringify([
-        x.apps.map(function (a) {
-          return [a.id, a.title, a.input, a.off, a.icon, a.removable, a.systemApp];
-        }),
-        x.config,
-        switchAvailable,
-        rank,
-      ]);
+      var sig = layoutKey(x.apps, x.config || {}, usage, switchAvailable);
       retryTileIcons();
-      if (sig === lastSig) return;
+      if (sig === lastSig) {
+        if (!perfReady) perfMark('launcher reused layout');
+        readyLayout();
+        return;
+      }
       lastSig = sig;
       apps = x.apps.map(function (a) {
         return a.input
@@ -6603,10 +6634,7 @@ function load(resume) {
       rebuild();
       /* the favourites the dock starts with, and their automatic looks, are saved once: the Input key's picker reads them */
       if (!cfg.dock && dockIds().length) saveStartingDock();
-      if (!perfReady) {
-        perfReady = true;
-        perfMark('launcher ready ' + Math.round(performance.now()));
-      }
+      readyLayout();
     })
     .catch(function () {
       if (request !== loadId) return;
@@ -8512,6 +8540,18 @@ try {
     usage = cached.usage || {};
     colors = cached.colors || {};
     rebuild();
+    // A successful cache draw with a saved dock can stay on screen if the service confirms it.
+    if (
+      cfg.dock &&
+      apps.some(function (a) {
+        return a.id === '__hdmi';
+      }) &&
+      apps.some(function (a) {
+        return a.id === '__live';
+      }) === liveOn()
+    ) {
+      lastSig = layoutKey(apps, cfg, usage, switchAvailable);
+    }
     perfMark('launcher cached ' + Math.round(performance.now()));
   }
 } catch (e) {}

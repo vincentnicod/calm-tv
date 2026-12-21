@@ -149,6 +149,55 @@ run(async () => {
   await Promise.resolve();
   await Promise.resolve();
   ok(stale === 0 && layout.loadPending, 'late responses leave the current refresh alone');
+  // The real cached startup path, followed by unchanged and changed service responses.
+  const calls = [],
+    renders = [],
+    marks = [];
+  const fresh = { apps: [{ id: 'demo', title: 'Demo', icon: 'demo.png' }], config: { dock: ['demo'] }, switchAvailable: true };
+  const first = {
+    localStorage: {
+      getItem: () =>
+        JSON.stringify({ apps: fresh.apps.concat([{ id: '__hdmi', title: 'HDMI' }]), cfg: fresh.config, switchAvailable: true }),
+    },
+    CACHE_KEY: 'cache',
+    VERSION: 'test',
+    lastSig: '',
+    perfReady: false,
+    performance: { now: () => 2 },
+    api(route) {
+      if (route === '/api/apps') return new Promise(resolve => calls.push(resolve));
+      return Promise.resolve({});
+    },
+    applyTheme() {},
+    liveOn: () => false,
+    wantInputs() {},
+    refreshWeather() {},
+    refreshInputs() {},
+    phoneListen() {},
+    retryTileIcons() {},
+    clearTimeout() {},
+    setTimeout() {},
+    store() {},
+    toast() {},
+    perfMark: m => marks.push(m),
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'app', 'src', 'js', 'layout.js'), 'utf8'), first);
+  first.rebuild = () => renders.push(first.apps[0].title);
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'app', 'src', 'js', 'start.js'), 'utf8'), first);
+  calls.shift()(fresh);
+  await Promise.resolve();
+  ok(
+    renders.length === 1 && first.perfReady && marks.some(m => /reused layout/.test(m)),
+    'warm layout becomes ready without a second render'
+  );
+  first.load();
+  calls.shift()(Object.assign({}, fresh, { apps: [{ id: 'demo', title: 'Changed' }] }));
+  await Promise.resolve();
+  ok(renders.join(',') === 'Demo,Changed', 'a changed app invalidates the saved layout');
+  first.load();
+  calls.shift()(Object.assign({}, fresh, { switchAvailable: false }));
+  await Promise.resolve();
+  ok(renders.length === 3 && !first.switchAvailable, 'a changed toolbar is applied');
   const svc = require(path.join(root, 'helper', 'apps.js'));
   const src = fs.readFileSync(path.join(root, 'helper', 'apps.js'), 'utf8');
   const kept = (/const GLYPHS = (\[[^\]]*\]);/.exec(src) || [])[1] || '[]';

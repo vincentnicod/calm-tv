@@ -29,7 +29,7 @@ function rebuild() {
     return t;
   });
   var g = rest.map(function (a) {
-    var t = tile(a);
+    var t = tile(a, !perfReady && (TH.overlay || TH.push) && r < 2);
     gd.appendChild(t);
     fit(t, false);
     return t;
@@ -69,6 +69,30 @@ function rebuild() {
   CalmFind.refresh();
 }
 
+/* Normalize the saved layout and the live response identically. Synthetic cards are added by the page. */
+function layoutKey(list, settings, counts, canSwitch) {
+  var rank = Object.keys(counts).sort(function (a, b) {
+    return counts[b] - counts[a];
+  });
+  return JSON.stringify([
+    list
+      .filter(function (a) {
+        return a.id !== '__hdmi' && a.id !== '__live';
+      })
+      .map(function (a) {
+        return [a.id, a.title, a.input, !!a.off, a.icon, !!a.removable, !!a.systemApp];
+      }),
+    settings,
+    canSwitch,
+    rank,
+  ]);
+}
+function readyLayout() {
+  if (perfReady) return;
+  perfReady = true;
+  perfMark('launcher ready ' + Math.round(performance.now()));
+}
+
 /* One return to Home can send both visibility and relaunch. Only share a recent, still pending read.
    Explicit settings changes always start a new read. A late response must never undo a newer one. */
 var loadId = 0,
@@ -95,19 +119,13 @@ function load(resume) {
         toast('The service (' + x.version + ') is older than this launcher needs: update it in the CleanYourTV manager');
       }
       usage = x.usage || {};
-      var rank = Object.keys(usage).sort(function (a, b) {
-        return usage[b] - usage[a];
-      });
-      var sig = JSON.stringify([
-        x.apps.map(function (a) {
-          return [a.id, a.title, a.input, a.off, a.icon, a.removable, a.systemApp];
-        }),
-        x.config,
-        switchAvailable,
-        rank,
-      ]);
+      var sig = layoutKey(x.apps, x.config || {}, usage, switchAvailable);
       retryTileIcons();
-      if (sig === lastSig) return;
+      if (sig === lastSig) {
+        if (!perfReady) perfMark('launcher reused layout');
+        readyLayout();
+        return;
+      }
       lastSig = sig;
       apps = x.apps.map(function (a) {
         return a.input
@@ -122,10 +140,7 @@ function load(resume) {
       rebuild();
       /* the favourites the dock starts with, and their automatic looks, are saved once: the Input key's picker reads them */
       if (!cfg.dock && dockIds().length) saveStartingDock();
-      if (!perfReady) {
-        perfReady = true;
-        perfMark('launcher ready ' + Math.round(performance.now()));
-      }
+      readyLayout();
     })
     .catch(function () {
       if (request !== loadId) return;

@@ -97,8 +97,15 @@ case "$0" in
 esac
 say "boot script started${1:+ ($1)}"
 
-pgrep -f cleanyourtv/helper.js >/dev/null || (nohup node $L/helper.js >/tmp/cleanyourtv-helper.log 2>&1 </dev/null &)
-pgrep -f "[c]leanyourtv/watchdog.sh" >/dev/null || (sh $L/watchdog.sh </dev/null >/dev/null 2>&1 &)
+# Both process scans traverse the entire process table. The overlay can be prepared in parallel at boot.
+services() {
+  pgrep -f cleanyourtv/helper.js >/dev/null || (nohup node $L/helper.js >/tmp/cleanyourtv-helper.log 2>&1 </dev/null &)
+  pgrep -f "[c]leanyourtv/watchdog.sh" >/dev/null || (sh $L/watchdog.sh </dev/null >/dev/null 2>&1 &)
+}
+case "$0" in
+  "$INITD"/*) (services) </dev/null >/dev/null 2>&1 & ;;
+  *) services ;;
+esac
 # written right before a language change of this run (and only then, so a later run without one, an update, does not hide a report):
 # an AirPlay crash report newer than this is one of ours
 stamp() { : > $STAMP; }
@@ -145,8 +152,8 @@ if [ "$RESCAN" = 1 ] && [ ! -e $L/home-rescan-off ] && sh $L/rescan-home.sh "$KI
   # nothing is in front (the TV may have started on an input, or the user already opened an app)
   (
     selected || exit 0
-    if lg_home; then
-      stop_lg_home
+    # pkill already tells us whether it found the native renderer. Do not scan twice before signalling it.
+    if stop_lg_home; then
       for i in $(seq 1 20); do
         lg_home || break
         usleep 50000 2>/dev/null || { sleep 1; break; }
@@ -156,7 +163,24 @@ if [ "$RESCAN" = 1 ] && [ ! -e $L/home-rescan-off ] && sh $L/rescan-home.sh "$KI
     selected || exit 0
     if [ "$f" = "?" ]; then say "the app manager did not answer: nothing opened, the next Home press opens the launcher"
     elif [ "$f" = com.webos.app.home ] && [ -n "$(web_home_pid)" ]; then say "the launcher is in front"
-    elif may_open "$f"; then open_home; say "the launcher opened"
+    elif may_open "$f"; then
+      say "requesting the launcher"
+      # On a cold Flutter handoff use the same splash-free request as bootd. Only retry an explicit refusal.
+      case "$0" in
+        "$INITD"/*)
+          reply=$(luna-send -n 1 -w 10000 luna://com.webos.applicationManager/launch '{"id":"com.webos.app.home","noSplash":true}' </dev/null 2>/dev/null)
+          case "$reply" in
+            *'"returnValue":false'*|*'"returnValue": false'*)
+              say "launch declined; checking the foreground again"
+              f=$(front)
+              if selected && may_open "$f"; then open_home; else say "$f in front: left as it is"; fi ;;
+            *'"returnValue":true'*|*'"returnValue": true'*) ;;
+            *) say "no confirmation from the app manager; nothing opened again";;
+          esac ;;
+        *) open_home ;;
+      esac
+      say "launcher request finished"
+
     else say "$f in front: left as it is"; fi
     for i in 1 2 3; do sleep 5; selected && lg_home && stop_lg_home; drop_airplay_crash; done
   ) </dev/null >/dev/null 2>&1 &

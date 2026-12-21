@@ -9,6 +9,18 @@ try {
     usage = cached.usage || {};
     colors = cached.colors || {};
     rebuild();
+    // A successful cache draw with a saved dock can stay on screen if the service confirms it.
+    if (
+      cfg.dock &&
+      apps.some(function (a) {
+        return a.id === '__hdmi';
+      }) &&
+      apps.some(function (a) {
+        return a.id === '__live';
+      }) === liveOn()
+    ) {
+      lastSig = layoutKey(apps, cfg, usage, switchAvailable);
+    }
     perfMark('launcher cached ' + Math.round(performance.now()));
   }
 } catch (e) {}

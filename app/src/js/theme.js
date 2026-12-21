@@ -68,6 +68,7 @@ function setFocus(nr, nc, first) {
   r = nr;
   c = Math.min(nc, rows[r].length - 1);
   var e = rows[r][c];
+  if (e._startIcon) e._startIcon();
   e.classList.add('f');
   var a = e._a,
     nm = a ? look(a).label : e._o ? barLabel(e._o) : '',

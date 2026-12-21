@@ -80,6 +80,21 @@ run(async () => {
   c.retryTileIcons();
   ok(live._i.asked.length === 1, 'the Live TV picture is part of the page: it is not asked of the service');
   ok(monoTiles.indexOf(d) >= 0 && monoTiles.indexOf(live) < 0, "the dock's white logos get their retry too");
+  const frames = [];
+  c.requestAnimationFrame = fn => frames.push(fn);
+  const grid = element(),
+    delayed = c.tile({ id: 'later', title: 'Later' }, true);
+  grid.appendChild(delayed);
+  frames.shift()();
+  ok(delayed._i.asked.length === 0, 'hidden icons stay off the first frame');
+  frames.shift()();
+  ok(delayed._i.asked.length === 1, 'hidden icon starts after the first frame');
+  const promoted = c.tile({ id: 'fast', title: 'Fast' }, true);
+  grid.appendChild(promoted);
+  c.tile({ id: 'fast', title: 'Fast' });
+  ok(promoted._i.asked.length === 1, 'moving to the dock starts a pending icon immediately');
+  while (frames.length) frames.shift()();
+  ok(promoted._i.asked.length === 1, 'pending callbacks cannot double-load a promoted tile');
   const layout = fs.readFileSync(path.join(root, 'app', 'src', 'js', 'layout.js'), 'utf8');
   ok(
     layout.indexOf('retryTileIcons();') > 0 && layout.indexOf('retryTileIcons();') < layout.indexOf('if (sig === lastSig)'),

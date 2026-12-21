@@ -54,7 +54,11 @@ run(async () => {
       '  *getSystemInfo*) echo \'{"sdkVersion": "10.2.2"}\' ;;\n' +
       '  *launch*) echo launch-home >> ' +
       calls +
-      ' ;;\n' +
+      '; if [ -f ' +
+      path.join(state, 'decline') +
+      ' ]; then echo youtube.leanback.v4 > ' +
+      path.join(state, 'front') +
+      '; echo \'{"returnValue":false}\'; else echo \'{"returnValue":true}\'; fi ;;\n' +
       'esac'
   );
   tool('mount', 'echo "mount $*" >> ' + calls + '; cp "$2"/appinfo.json "$3"/; echo "x $3 ext4 rw 0 0" >> ' + mounts);
@@ -121,7 +125,8 @@ run(async () => {
   };
 
   // the last line each branch of the takeover writes: the background part has ended its decision
-  const decided = () => /launcher opened|left as it is|nothing opened|launcher is in front|opened again/.test(read(log));
+  const decided = () =>
+    /launcher request finished|launcher opened|left as it is|nothing opened|launcher is in front|opened again/.test(read(log));
 
   // 1. the rescan works: no sam restart, the language goes back, LG's Home is stopped and the launcher opened (nothing was in front)
   let b = boot({ lgHome: true }, decided);
@@ -134,6 +139,15 @@ run(async () => {
   ok(/setSystemSettings .*"UI":"de"[^-]/.test(b.calls), 'boot: the rescan sets the bare language for a moment');
   ok(/pkill -f \[f\]lutter-client/.test(b.calls) && /launch-home/.test(b.calls), "boot: LG's Home is stopped and the launcher opened");
   ok(!fs.existsSync(path.join(L, 'boot-unfinished')), 'boot: the boot guard is removed when the takeover ends');
+
+  ok(/applicationManager\/launch .*"noSplash":true/.test(b.calls), 'boot: request Home without an extra splash on cold launch');
+  b = boot({ before: () => fs.writeFileSync(path.join(state, 'decline'), '') }, decided);
+  ok(
+    (b.calls.match(/launch-home/g) || []).length === 1 && /youtube.leanback.v4 in front/.test(b.log),
+    'boot: do not retry over a newly opened app after an explicit refusal'
+  );
+  b = boot({ direct: true }, decided, ['open']);
+  ok(/launch-home/.test(b.calls) && !/noSplash/.test(b.calls), 'boot: normal manager launch stays unchanged');
 
   // Exercise the real update path. The launcher is already mounted when the service restarts.
   const prepare = () => {

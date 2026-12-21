@@ -1,12 +1,13 @@
 /* ---------- tiles (built once per app, reused across rebuilds) ---------- */
 /* A tile is the picture (.face, which crops a picture that fills it) and its name under it (.cap). A tile is rebuilt when its name or
    drawn icon changes (calm.js, look); the HDMI card's name follows the inputs and is updated in place (hdmiPaint). */
-function tile(a) {
+function tile(a, deferIcon) {
   var lk = look(a),
     sig = (a.icon || '') + '|' + lk.glyph + '|' + (a.id === '__hdmi' ? '' : lk.label);
   /* a kept tile takes the app's latest details: the first paint comes from the saved list, which can be older (no removable) */
   if (tiles[a.id] && tiles[a.id]._sig === sig) {
     tiles[a.id]._a = a;
+    if (!deferIcon && tiles[a.id]._startIcon) tiles[a.id]._startIcon();
     tiles[a.id].classList.toggle('nosignal', !!a.off);
     return tiles[a.id];
   }
@@ -79,9 +80,20 @@ function tile(a) {
       paint(d, { c: f, b: hsl2rgb(hashHue(a.id), 0.4, 0.2) });
     }
   }; /* not remembered: a failed load must not pin a made-up colour */
-  i.src = a.id === '__live' ? LIVE_ICON : API + '/icon/' + encodeURIComponent(a.id);
-  face.appendChild(i);
-  if (i.decode) i.decode().catch(function () {});
+  d._startIcon = function () {
+    d._startIcon = null;
+    i.src = a.id === '__live' ? LIVE_ICON : API + '/icon/' + encodeURIComponent(a.id);
+    face.appendChild(i);
+    if (i.decode) i.decode().catch(function () {});
+  };
+  if (deferIcon) {
+    // Hidden grid pictures must not compete with visible dock images or hold up the window load event.
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        if (tiles[a.id] === d && d._startIcon && d.parentNode) d._startIcon();
+      });
+    });
+  } else d._startIcon();
   return d;
 }
 

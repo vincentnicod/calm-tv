@@ -126,14 +126,19 @@ if ! sendui "$changed"; then
 fi
 echo "$(up) rescan-home: UI language $tmp for a moment; waiting for the app manager (Home was ${before:-unknown})" >> $LOG
 got=""
-for i in now fast fast fast fast 1 2 3 4 5 6 7 8 9 10; do
+# Keep checking through the first two seconds rather than falling into one-second sleeps after 400 ms.
+for i in now fast fast fast fast soon soon soon soon soon soon soon soon 1 2 3 4 5 6 7 8 9 10; do
   case "$i" in
     now) ;;
     fast) usleep 100000 2>/dev/null || continue ;;
+    soon) usleep 200000 2>/dev/null || continue ;;
     *) sleep 1 ;;
   esac
   got=$(hometype)
-  [ "$got" = "$want" ] && break
+  if [ "$got" = "$want" ]; then
+    echo "$(up) rescan-home: registered $got Home" >> "$LOG"
+    break
+  fi
 done
 restore || { sleep 2; restore; } || restore_later
 if [ "$got" = "$want" ]; then

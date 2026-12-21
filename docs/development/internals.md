@@ -57,6 +57,23 @@ card are small and stay single files.
 
 Nothing is written under `/usr`: the mount disappears at reboot. `DISABLE` in `/media/developer/cleanyourtv` makes the script skip it.
 
+### Measuring a cold start
+
+Compare remote-key power-ons with Quick Start+ off and Home selected. Keep active-input boots separate.
+The launch request, cached layout and service-ready marks all precede the actual display on some TVs.
+On webOS 25, compare the uptime timestamps in the following logs for the same boot.
+
+- `/var/log/bootd.log` records the first app choice and foreground transitions.
+- `/tmp/cleanyourtv-boot.log` records startup, overlay, registration, request and completion.
+- `/tmp/cleanyourtv-helper.log` records the cached layout and whether the first live response reused it.
+- `/var/log/messages` may include Flutter's `NL_HOME_SHOWN` and surface-manager's `NL_VSC` records. The first
+  Home can be LG's own app underneath the boot logo. Identify Calm by the window becoming visible after
+  the type changes to web and the launcher starts. The two apps use the same ID.
+
+The Homebrew hook remains the earliest entry point used by this project. No launcher change can shorten
+the portion of a cold start before that hook. The boot worker starts service checks in parallel with
+mounting Home, and requests launch without another splash after the foreground and mount checks pass.
+
 ## Updates and rollback
 
 - **Launcher.** The manager downloads `frontend-<version>.tgz` and its `.sha256`, checks the list of files in the archive (only
