@@ -47,7 +47,9 @@ card are small and stay single files.
 2. `stage-home.sh` builds a directory holding the launcher plus an `appinfo.json` derived from this TV's own stock Home (saved in
    `backup/home-appinfo.orig.json` the first time), switched to the web type.
 3. The script **bind-mounts** that directory over `/usr/palm/applications/com.webos.app.home` and has the system app manager (`sam`)
-   read it: through a moment of another UI language (`rescan-home.sh`) where LG's Home is the Flutter app, otherwise by restarting `sam`
+   read it. On a stock Flutter Home, `rescan-home.sh` skips the rescan if the registered type has already changed to web.
+   Otherwise it triggers a rescan with a temporary locale change, checks immediately and polls for registration.
+   Older TVs with a stock web Home and failed rescans still require restarting `sam`
    (then `after-sam.sh`). It opens the launcher only while Home or nothing is in front ([At boot](../tv-changes.md#at-boot)).
 4. A **watchdog** (`scripts/watchdog.sh`, one per boot, also while LG's Home shows) checks every 10 seconds that the service answers. It
    starts a stopped service again, less often when it keeps stopping, and keeps the log of the run that ended. If our Home stays

@@ -27,7 +27,11 @@ run(async () => {
     'echo "luna $*" >> ' +
       calls +
       '\ncase "$*" in\n' +
-      '  *getForegroundAppInfo*) [ -f ' +
+      '  *getForegroundAppInfo*) [ ! -f ' +
+      path.join(state, 'optout') +
+      ' ] || touch ' +
+      path.join(L, 'DISABLE') +
+      '; [ -f ' +
       path.join(state, 'noanswer') +
       ' ] || echo "{\\"returnValue\\": true, \\"appId\\": \\"$(' +
       st('front') +
@@ -57,10 +61,12 @@ run(async () => {
   tool('systemctl', 'echo "systemctl $*" >> ' + calls + '; case "$1" in cat|is-active) exit 0;; esac');
   tool(
     'pgrep',
-    'case "$*" in *helper.js*|*watchdog*) exit 0;; *flutter-client*) [ -f ' + path.join(state, 'lghome') + ' ];; *) exit 1;; esac'
+    'case "$*" in *helper.js*|*watchdog*) exit 0;; *lutter-client*) [ -f ' + path.join(state, 'lghome') + ' ];; *) exit 1;; esac'
   );
-  tool('pkill', 'echo "pkill $*" >> ' + calls + '; case "$*" in *flutter-client*) rm -f ' + path.join(state, 'lghome') + ';; esac; exit 0');
+  tool('pkill', 'echo "pkill $*" >> ' + calls + '; case "$*" in *lutter-client*) rm -f ' + path.join(state, 'lghome') + ';; esac; exit 0');
   tool('sleep', 'exit 0');
+  tool('usleep', 'exit 0');
+  tool('node', 'echo "node $*" >> ' + calls + '; exec "' + process.execPath + '" "$@"');
   tool('nohup', 'echo "nohup $*" >> ' + calls);
 
   const setup = opts => {
@@ -128,6 +134,61 @@ run(async () => {
   ok(/setSystemSettings .*"UI":"de"[^-]/.test(b.calls), 'boot: the rescan sets the bare language for a moment');
   ok(/pkill -f \[f\]lutter-client/.test(b.calls) && /launch-home/.test(b.calls), "boot: LG's Home is stopped and the launcher opened");
   ok(!fs.existsSync(path.join(L, 'boot-unfinished')), 'boot: the boot guard is removed when the takeover ends');
+
+  // Exercise the real update path. The launcher is already mounted when the service restarts.
+  const prepare = () => {
+    fs.writeFileSync(mounts, 'x ' + H + ' ext4 rw 0 0\n');
+    const r = cp.spawnSync('sh', [path.join(L, '10-cleanyourtv-home'), 'keep'], { env: env() });
+    ok(
+      r.status === 0 && !/setSystemSettings|launch-home|mount --bind/.test(read(calls)) && fs.existsSync(path.join(L, 'home-locale.plan')),
+      'boot: update prepares without touching settings or the screen'
+    );
+    fs.writeFileSync(calls, '');
+    fs.writeFileSync(mounts, '');
+  };
+  b = boot({ before: prepare, lgHome: true, front: 'com.webos.app.home' }, decided);
+  ok(
+    /prepared locale matches/.test(b.log) && !/node |systemctl restart sam/.test(b.calls) && /launch-home/.test(b.calls),
+    'boot: no synchronous Node process on the prepared handoff'
+  );
+  ok(
+    read(path.join(state, 'ui')).trim() === 'de-AT' && (b.calls.match(/setSystemSettings/g) || []).length === 2,
+    'boot: both prepared requests used and language restored'
+  );
+  b = boot(
+    {
+      before: () => {
+        prepare();
+        fs.writeFileSync(path.join(state, 'ui'), 'fr-CH');
+      },
+    },
+    decided
+  );
+  ok(
+    !/prepared locale matches/.test(b.log) &&
+      /localeplan/.test(b.calls) &&
+      !/"UI":"de/.test(b.calls) &&
+      read(path.join(state, 'ui')).trim() === 'fr-CH',
+    'boot: a changed locale invalidates the plan before any write'
+  );
+  b = boot(
+    {
+      before: () => {
+        prepare();
+        const f = path.join(L, 'home-locale.plan');
+        fs.writeFileSync(f, read(f).replace('de-AT', 'fr-CH'));
+      },
+    },
+    decided
+  );
+  ok(/localeplan/.test(b.calls) && read(path.join(state, 'ui')).trim() === 'de-AT', 'boot: corrupt plan is regenerated');
+  b = boot({ before: () => fs.writeFileSync(path.join(state, 'hometype'), 'web') }, decided);
+  ok(
+    !/SystemSettings|systemctl restart sam/.test(b.calls) && /launch-home/.test(b.calls) && !fs.existsSync(path.join(w, 'stamp')),
+    'boot: already registered Flutter replacement needs no locale switch or restart'
+  );
+  b = boot({ before: () => fs.writeFileSync(path.join(state, 'optout'), '') });
+  ok(/getForegroundAppInfo/.test(b.calls) && !/launch-home/.test(b.calls), 'boot: respect LG Home selected during the handoff');
 
   // 2. the TV started on an input: nothing is opened over it
   b = boot({ front: 'com.webos.app.hdmi3' }, decided);

@@ -117,39 +117,53 @@ else
   sh $L/stage-home.sh
   say "the launcher was staged"
 fi
+# Precompute the TV profile and locale requests on updates, even when Home is already mounted.
+WAY=$L/home-way
+if [ ! -s "$WAY" ] || [ "$ORIG" -nt "$WAY" ] || [ "$L/tvprofile.js" -nt "$WAY" ] || [ "$L/jtool.js" -nt "$WAY" ]; then
+  kind=$(node "$L/jtool.js" kind "$ORIG" 2>/dev/null) || exit 1
+  rescan=$(node "$L/tvprofile.js" get rescanHome --home "$kind" 2>/dev/null) || exit 1
+  case "$rescan" in 0|1) ;; *) say "Home profile unavailable"; exit 1 ;; esac
+  echo "$rescan ${kind##* }" > "$WAY.new" && mv "$WAY.new" "$WAY" || exit 1
+fi
+read -r RESCAN KIND < "$WAY"
+if [ "$1" = keep ] && [ "$RESCAN" = 1 ] && [ ! -e "$L/home-rescan-off" ]; then
+  sh "$L/rescan-home.sh" prepare </dev/null || say "locale preparation deferred to boot"
+fi
 if grep -q " $H " $MOUNTS; then
   # already replaced (an update): the served files were refreshed in place; reload Home unless asked not to ($1 = keep)
   [ "$1" = keep ] && exit 0
   sh $L/reload-home.sh
   exit 0
 fi
-# Whether to rescan (tvprofile.js, rescanHome) and the kind of LG's Home as it came with the TV, kept in home-way ("1 flutter") until
-# that or tvprofile.js changes, so a boot starts Node for it only once
-WAY=$L/home-way
-if [ ! -s $WAY ] || [ $ORIG -nt $WAY ] || [ $L/tvprofile.js -nt $WAY ]; then
-  kind=$(node $L/jtool.js kind $ORIG 2>/dev/null)
-  echo "$(node $L/tvprofile.js get rescanHome --home "$kind" 2>/dev/null) ${kind##* }" > $WAY
-fi
-read -r RESCAN KIND < $WAY
 mount --bind $L/home-overlay $H || { say "the mount over $H failed"; exit 1; }
 
-[ "$RESCAN" = 1 ] && [ ! -e $L/home-rescan-off ] && stamp
-if [ "$RESCAN" = 1 ] && [ ! -e $L/home-rescan-off ] && sh $L/rescan-home.sh </dev/null; then
+say "Home overlay mounted"
+selected() { [ ! -e "$L/DISABLE" ] && grep -q " $H " "$MOUNTS"; }
+if [ "$RESCAN" = 1 ] && [ ! -e $L/home-rescan-off ] && sh $L/rescan-home.sh "$KIND" </dev/null; then
   say "the launcher is mounted over LG's Home and the app manager read it without a restart"
   # LG's Home that runs now is its own program: stop it, so the next launch of Home opens the launcher; open it now only if Home or
   # nothing is in front (the TV may have started on an input, or the user already opened an app)
   (
-    stop_lg_home
-    sleep 1
+    selected || exit 0
+    if lg_home; then
+      stop_lg_home
+      for i in $(seq 1 20); do
+        lg_home || break
+        usleep 50000 2>/dev/null || { sleep 1; break; }
+      done
+    fi
     f=$(front)
+    selected || exit 0
     if [ "$f" = "?" ]; then say "the app manager did not answer: nothing opened, the next Home press opens the launcher"
+    elif [ "$f" = com.webos.app.home ] && [ -n "$(web_home_pid)" ]; then say "the launcher is in front"
     elif may_open "$f"; then open_home; say "the launcher opened"
     else say "$f in front: left as it is"; fi
-    for i in 1 2 3; do sleep 5; stop_lg_home; drop_airplay_crash; done
+    for i in 1 2 3; do sleep 5; selected && lg_home && stop_lg_home; drop_airplay_crash; done
   ) </dev/null >/dev/null 2>&1 &
   exit 0
 fi
 
+selected || exit 0
 say "restarting sam so it reads the launcher mounted over LG's Home"
 # an AirPlay child of sam makes the stop wait ~90 s; kill it once the stop has begun
 (sleep 3; pkill -9 -f /usr/palm/applications/airplay/LunaExecutable) </dev/null >/dev/null 2>&1 &
@@ -165,6 +179,7 @@ say "sam restarted"
   acted=""
   for i in 1 2 3 4 5 6 7 8; do
     sleep 2
+    selected || exit 0
     f=$(front)
     [ "$f" = "?" ] && continue                              # no answer yet: ask again
     if [ "$f" = com.webos.app.home ]; then

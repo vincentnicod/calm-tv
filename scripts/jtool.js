@@ -94,12 +94,31 @@ if (cmd === 'kind') {
   var lr = rj(a[1], {}),
     li = (lr.settings && lr.settings.localeInfo) || {};
   console.log((li.locales && li.locales.UI) || '');
-} else if (cmd === 'localetemp') {
-  // localetemp <UI language>  ->  a nearby one for the moment rescan-home.sh needs, so the screen keeps its words: the last part dropped
-  // (de-AT -> de, sr-Latn-RS -> sr-Latn); a language without a region gets one (de -> de-DE). Nothing for what is not a language tag.
-  var lu = String(a[1] || '');
-  if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(lu)) console.log('');
-  else console.log(lu.indexOf('-') > 0 ? lu.slice(0, lu.lastIndexOf('-')) : lu + '-' + lu.toUpperCase());
+} else if (cmd === 'localetemp' || cmd === 'localeplan') {
+  // One parse creates both requests. Reuse only for the exact live reply, including keyboards and time zone.
+  var plan = cmd === 'localeplan';
+  var raw = plan ? fs.readFileSync(a[1], 'utf8') : '';
+  var reply = plan ? JSON.parse(raw) : {};
+  var info = reply.settings && reply.settings.localeInfo;
+  var lu = plan ? info && info.locales && info.locales.UI : String(a[1] || '');
+  var temp = '';
+  if (typeof lu === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(lu))
+    temp = lu.indexOf('-') > 0 ? lu.slice(0, lu.lastIndexOf('-')) : lu + '-' + lu.toUpperCase();
+  if (!plan) console.log(temp);
+  else {
+    if (!temp || reply.returnValue === false) process.exit(1);
+    var digest = function (s) {
+      return require('crypto').createHash('sha256').update(s).digest('hex');
+    };
+    var original = JSON.stringify({ settings: { localeInfo: info } });
+    info.locales.UI = temp;
+    var changed = JSON.stringify({ settings: { localeInfo: info } });
+    // settingsservice may reorder fields. Only predict a reply when changing the UI tag alone reproduces it.
+    var expected = raw.replace(/("UI"\s*:\s*")[^"]*"/, '$1' + temp + '"');
+    var back = JSON.stringify(JSON.parse(expected)) === JSON.stringify(reply) ? digest(expected) : '-';
+    var body = [digest(raw), back, lu, temp, original, changed].join('\n') + '\n';
+    fs.writeFileSync(a[2], digest(body) + '\n' + body, { mode: 384 });
+  }
 } else if (cmd === 'localeset') {
   // localeset <getSystemSettings reply with localeInfo> <UI language>  ->  the setSystemSettings request that changes only locales.UI
   var sr = rj(a[1], {}),
@@ -108,6 +127,6 @@ if (cmd === 'kind') {
   si.locales.UI = a[2];
   console.log(JSON.stringify({ settings: { localeInfo: si } }));
 } else {
-  console.error('usage: jtool.js kind|newer|options|opt|stage|wintype|rmbind|localeui|localetemp|localeset');
+  console.error('usage: jtool.js kind|newer|options|opt|stage|wintype|rmbind|localeui|localetemp|localeplan|localeset');
   process.exit(2);
 }

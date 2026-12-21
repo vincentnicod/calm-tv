@@ -1,7 +1,7 @@
 name: C4 browser and phone
 on:
   push:
-    branches: [codex/c4-performance]
+    branches: [codex/c4-performance, codex/c4-cold-boot]
   pull_request:
     paths:
       - 'app/**'

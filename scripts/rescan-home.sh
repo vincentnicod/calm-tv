@@ -11,14 +11,46 @@ L=${CYTV_DIR:-/media/developer/cleanyourtv}
 H=${CYTV_HOME:-/usr/palm/applications/com.webos.app.home}
 LOG=${CYTV_BOOT_LOG:-/tmp/cleanyourtv-boot.log}
 R=$L/locale-ui.restore
-T=${CYTV_TMP:-/tmp}/cleanyourtv-locale.json
+umask 077
+T=${CYTV_TMP:-/tmp}/cleanyourtv-locale.$$.json
+PLAN=$L/home-locale.plan
+trap 'rm -f "$T" "$PLAN.new.$$"' EXIT
 up() { cut -d' ' -f1 /proc/uptime 2>/dev/null; }
 readlocale() { luna-send -n 1 -w 5000 -f luna://com.webos.settingsservice/getSystemSettings '{"keys":["localeInfo"]}' </dev/null > $T 2>/dev/null; }
+sendui() {
+  luna-send -n 1 -w 5000 luna://com.webos.settingsservice/setSystemSettings "$1" </dev/null 2>/dev/null | grep -q '"returnValue": *true'
+}
+digest256() {
+  if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
+}
+makeplan() {
+  node "$L/jtool.js" localeplan "$T" "$PLAN.new.$$" 2>/dev/null && mv "$PLAN.new.$$" "$PLAN"
+}
+loadplan() {
+  [ -s "$PLAN" ] || return 1
+  {
+    IFS= read -r checksum && IFS= read -r from && IFS= read -r back &&
+    IFS= read -r ui && IFS= read -r tmp && IFS= read -r original && IFS= read -r changed
+  } < "$PLAN" || return 1
+  [ -n "$from" ] && [ "$from" = "$live" ] && [ -n "$checksum" ] &&
+    [ "$checksum" = "$(printf '%s\n' "$from" "$back" "$ui" "$tmp" "$original" "$changed" | digest256)" ]
+}
 setui() {
   readlocale || return 1
-  req=$(node $L/jtool.js localeset $T "$1" 2>/dev/null) || return 1
-  luna-send -n 1 -w 5000 luna://com.webos.settingsservice/setSystemSettings "$req" </dev/null 2>/dev/null | grep -q '"returnValue": *true'
+  if [ -n "$saved" ] && [ "$saved" = "$1" ] && [ -n "$back" ] && [ "$back" = "$(digest256 < "$T")" ]; then
+    sendui "$original"
+  else
+    # If settings changed or this is crash recovery, merge the UI tag into the latest live values.
+    req=$(node $L/jtool.js localeset "$T" "$1" 2>/dev/null) || return 1
+    sendui "$req"
+  fi
 }
+saved=""
+# Warm the cache during installation. This mode never changes a setting or touches crash recovery.
+if [ "$1" = prepare ]; then
+  [ ! -s "$R" ] && readlocale && makeplan
+  exit $?
+fi
 hometype() {
   luna-send -n 1 -w 5000 -f luna://com.webos.applicationManager/getAppInfo '{"id":"com.webos.app.home"}' </dev/null 2>/dev/null |
     sed -n 's/.*"type": *"\([^"]*\)".*/\1/p' | head -n 1
@@ -59,28 +91,47 @@ if [ -s $R ]; then
   exit 1
 fi
 
-want=$(node $L/jtool.js kind $H/appinfo.json 2>/dev/null | cut -d' ' -f2)
+if [ "$1" = flutter ] && grep -q '^ "type": "web",\{0,1\}$' "$H/appinfo.json"; then
+  want=web
+else
+  want=$(node $L/jtool.js kind $H/appinfo.json 2>/dev/null | cut -d' ' -f2)
+fi
 [ -n "$want" ] || { echo "$(up) rescan-home: no appinfo.json in $H" >> $LOG; exit 1; }
-# the app manager already calls Home what the launcher is: the rescan could not show that it read the folder (LG's Home of the same kind)
 before=$(hometype)
 if [ "$before" = "$want" ]; then
+  # Only a change of kind proves SAM read our overlay. Old LG web Homes still require the restart.
+  if [ "$1" = flutter ] && [ "$want" = web ]; then
+    echo "$(up) rescan-home: web Home already registered; no language change" >> $LOG
+    exit 0
+  fi
   echo "$(up) rescan-home: Home is $want already before the rescan, which proves nothing; no rescan" >> $LOG
   exit 1
 fi
-readlocale
-ui=$(node $L/jtool.js localeui $T 2>/dev/null)
-tmp=$(node $L/jtool.js localetemp "$ui" 2>/dev/null)
-[ -n "$ui" ] && [ -n "$tmp" ] || { echo "$(up) rescan-home: the UI language could not be read" >> $LOG; exit 1; }
-echo "$ui" > $R
-if ! setui "$tmp"; then
-  rm -f $R
+readlocale || exit 1
+live=$(digest256 < "$T")
+if loadplan; then
+  echo "$(up) rescan-home: prepared locale matches" >> $LOG
+elif ! makeplan || ! loadplan; then
+  echo "$(up) rescan-home: the UI language could not be read" >> $LOG
+  exit 1
+fi
+saved=$ui
+echo "$ui" > "$R.new" && mv "$R.new" "$R" || exit 1
+: > "${CYTV_STAMP:-/tmp/cleanyourtv-rescan.stamp}"
+if ! sendui "$changed"; then
+  # A timeout can also mean the request was applied but the acknowledgement was lost.
+  restore || restore_later
   echo "$(up) rescan-home: the UI language could not be changed" >> $LOG
   exit 1
 fi
 echo "$(up) rescan-home: UI language $tmp for a moment; waiting for the app manager (Home was ${before:-unknown})" >> $LOG
 got=""
-for i in 1 2 3 4 5 6 7 8 9 10; do
-  sleep 1
+for i in now fast fast fast fast 1 2 3 4 5 6 7 8 9 10; do
+  case "$i" in
+    now) ;;
+    fast) usleep 100000 2>/dev/null || continue ;;
+    *) sleep 1 ;;
+  esac
   got=$(hometype)
   [ "$got" = "$want" ] && break
 done

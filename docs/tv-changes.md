@@ -13,7 +13,7 @@ uninstall. Optional features contact other services only when you switch them on
 
 | Where | What |
 |---|---|
-| `/media/developer/cleanyourtv/` | The service (`helper.js` and modules), the launcher (`app/`), scripts, `config.json`, `usage.json`, the backup of the original state in `backup/`, downloaded themes in `themes/`, Live TV data in `live/`, the optional voice download in `voice/`, the VPN's servers in `vpn/` and its tunnel program `wireguard-go`, LG's own preload policy as it was (`preload-base.json`), the last storage trim (`trim.json`); for the boot: the staged launcher (`home-overlay/`, `home-overlay.staged`), the rescan decision (`home-way`), a UI language waiting to be put back (`locale-ui.restore`), the boot guard (`boot-unfinished`), a zram change in progress (`zram-applying`) and, made by hand, `home-rescan-off` and `after-sam-services` |
+| `/media/developer/cleanyourtv/` | The service (`helper.js` and modules), the launcher (`app/`), scripts, `config.json`, `usage.json`, the backup of the original state in `backup/`, downloaded themes in `themes/`, Live TV data in `live/`, the optional voice download in `voice/`, the VPN's servers in `vpn/` and its tunnel program `wireguard-go`, LG's own preload policy as it was (`preload-base.json`), the last storage trim (`trim.json`); for the boot: the staged launcher (`home-overlay/`, `home-overlay.staged`), the rescan decision (`home-way`), a private cache of locale requests (`home-locale.plan`), a UI language waiting to be put back (`locale-ui.restore`), the boot guard (`boot-unfinished`), a zram change in progress (`zram-applying`) and, made by hand, `home-rescan-off` and `after-sam-services` |
 | `/media/developer/apps/usr/palm/applications/` | The apps `com.cleanyourtv.manager`, `.picker` and `.notify` |
 | `/media/developer/apps/usr/palm/services/com.cleanyourtv.manager.service/` | The installed package contents |
 | `/var/lib/webosbrew/init.d/` | Boot scripts `10-cleanyourtv-home` and, with debloat on, `15-cleanyourtv-debloat` (links into the folder above) |
@@ -29,11 +29,15 @@ uninstall. Optional features contact other services only when you switch them on
    (`/usr/palm/applications/com.webos.app.home`). The directory's `appinfo.json` is derived from this TV's own stock Home, so nothing of
    LG's is shipped. The launcher is staged again (`stage-home.sh`) only after an update.
 3. The app manager (`sam`) is made to read the mounted folder. Where LG's Home is the Flutter app (webOS 24 and newer; `helper/tvprofile.js`,
-   `rescanHome`), `rescan-home.sh` sets the UI language to a nearby one for a moment (de-AT to de) and back, which makes it scan every
+   `rescanHome`), it first checks whether the app manager already sees the web launcher. If so, it skips the language change.
+   Otherwise `rescan-home.sh` sets the UI language to a nearby one for a moment (de-AT to de) and back, which makes it scan every
    app folder. No restart, no black screen. The language waiting to be put back is kept
    in `locale-ui.restore`, so a power cut in between is undone at the next boot. Only where that does not work is `sam` restarted
    (a few seconds of black screen; always on webOS 5 and 6), followed by `after-sam.sh` for the services this TV needs restarted after it
    (`helper/tvprofile.js`, `afterSam`; a file `after-sam-services` replaces the list, a file `home-rescan-off` skips the rescan).
+   An update prepares both requests in advance. The boot script checks the entire current locale response and cache checksum
+   before using them. If the keyboard, time zone or language changes, it rebuilds the requests. On restore it reads the settings
+   again and preserves any intervening changes to other fields.
 4. LG's own Home is stopped and the launcher opened, but only while Home or nothing is in front: an input or an app you already opened is
    left as it is. When the app manager does not answer, nothing is opened (the next Home press opens the launcher). The manager's
    **Back to CleanYourTV** also opens the launcher over the manager.
