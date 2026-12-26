@@ -57,6 +57,12 @@ for (const n of ['readdir', 'readdirSync']) wrap(real.fs, n, option('withFileTyp
 const twice = args => typeof args[0] === 'string' && args[1] && typeof args[1] === 'object';
 for (const m of ['http', 'https']) for (const n of ['get', 'request']) wrap(real[m], n, twice);
 
+// a response that ended well says 'finish' and no 'close' there: only one that was cut off does
+const say = real.http.ServerResponse.prototype.emit;
+real.http.ServerResponse.prototype.emit = function (name) {
+  return name === 'close' && this.writableFinished ? false : say.apply(this, arguments);
+};
+
 gone(real.fs, ['rm', 'rmSync', 'cp', 'cpSync', 'promises', 'opendir', 'opendirSync', 'readv', 'writev', 'readvSync', 'writevSync']);
 gone(real.crypto, ['randomInt', 'randomUUID', 'scrypt', 'scryptSync', 'generateKeyPair', 'generateKeyPairSync', 'createPrivateKey']);
 gone(real.crypto, ['createPublicKey', 'createSecretKey', 'sign', 'verify', 'hkdf', 'hkdfSync', 'X509Certificate', 'hash']);

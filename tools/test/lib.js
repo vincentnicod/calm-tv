@@ -22,8 +22,10 @@ process.env.CYTV_HOOK_LOG = path.join(tmp, 'hook.log');
 process.env.CYTV_HOOK_CFG = path.join(tmp, 'hookcfg');
 for (const d of [process.env.CYTV_DIR, process.env.CYTV_SERVICE_DIR, process.env.CYTV_PROC]) fs.mkdirSync(d);
 
-let failed = 0;
+let failed = 0,
+  last = 'the start';
 function ok(cond, name) {
+  last = name;
   console.log((cond ? 'ok   ' : 'FAIL ') + name);
   if (!cond) failed++;
 }
@@ -139,7 +141,7 @@ const memoryConfig = initial => req('config').memory(initial || {});
 function run(body) {
   body()
     .catch(e => {
-      console.log('FAIL the test stopped: ' + ((e && e.stack) || e));
+      console.log('FAIL the test stopped after "' + last + '": ' + ((e && e.stack) || e));
       failed++;
     })
     .then(() => {

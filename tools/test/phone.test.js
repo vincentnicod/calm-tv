@@ -629,7 +629,9 @@ run(async () => {
     // ---- a guess at the cookie, and too many requests ----
     jar.nobody = '__Host-calm=' + 'a'.repeat(64);
     ok((await as('nobody', '/state')).code === 401, 'an unknown token has no access');
-    const many = await Promise.all(Array.from({ length: 24 }, () => as('one', '/state')));
+    // twelve at a time: the port takes 16 connections, and Node 8 accepts all that are there before it answers one
+    const some = () => Promise.all(Array.from({ length: 12 }, () => as('one', '/state')));
+    const many = (await some()).concat(await some());
     ok(
       many.some(r => r.code === 429),
       'a device that asks too often is slowed down'

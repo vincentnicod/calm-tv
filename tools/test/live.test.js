@@ -804,7 +804,11 @@ run(async () => {
     const slowly = name =>
       serve((q, r) => {
         most = Math.max(most, ++open);
-        r.on('close', () => open--);
+        // Node 8 says close only when it was cut off, and finish when it ended well
+        let there = true;
+        const over = () => (there && open--, (there = false));
+        r.on('finish', over);
+        r.on('close', over);
         const end = () =>
           r.end(
             /xml/.test(q.url)
