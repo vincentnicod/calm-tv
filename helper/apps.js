@@ -15,13 +15,14 @@ const HALF_LIFE = 30 * 24 * 3600 * 1000; // usage counts halve every 30 days
 // the drawn icons the launcher has (app/src/js/calm.js, GLYPHS); '' is the app's own icon
 const GLYPHS = ['', 'youtube', 'iptv', 'spotify', 'tv', 'hdmi', 'film', 'music', 'sport'];
 const APP_ID = /^[\w.\-]{1,120}$/;
-const HOME = 'com.webos.app.home',
+const home = require('./home'),
   PICKER = 'com.cleanyourtv.picker',
   HDMI = /^com\.webos\.app\.hdmi[1-9]\d*$/,
   SYSTEM = /^(com\.(webos|palm|lge)\.|org\.webosports\.)/;
 // never offered for uninstalling even when the TV allows it: the Homebrew Channel keeps root and runs the boot scripts, safeupdate and
 // appupdateblocker keep LG's firmware updates away (an update can remove root), and ours would remove the launcher
-const KEEP = /^(com\.webos\.app\.home|org\.webosbrew\.(hbchannel|safeupdate|appupdateblocker)|com\.cleanyourtv\..*)$/;
+const KEEP =
+  /^(com\.webos\.app\.home|com\.ecklf\.luma|org\.webosbrew\.(hbchannel|safeupdate|appupdateblocker|homechooser)|com\.cleanyourtv\..*)$/;
 // apps installed in developer mode (Homebrew Channel, ares) are removed through appInstallService's dev/ methods
 const DEV_DIR = '/media/developer/apps/';
 const isDev = a => String(a.folder || '').indexOf(DEV_DIR) === 0;
@@ -43,7 +44,7 @@ function create(ctx) {
         if (r.returnValue === false || !Array.isArray(r.apps)) return null;
         systemApps = new Set(r.apps.filter(a => a.systemApp === true).map(a => a.id));
         appCache = r.apps
-          .filter(a => a.visible !== false && a.id !== HOME)
+          .filter(a => a.visible !== false && !home.isHome(a.id))
           .map(a => ({
             id: a.id,
             title: a.title,
@@ -150,7 +151,7 @@ function create(ctx) {
     streak = 0,
     counted = null;
   async function onForeground(id) {
-    if (id === HOME) {
+    if (home.isHome(id)) {
       counted = null;
       cand = id;
       streak = 1;
@@ -275,7 +276,7 @@ function create(ctx) {
     // Display the warm list immediately, revalidate on OK. Only ask EIM when there was an HDMI port.
     const ids = recent.concat(current);
     const [list, inputs] = await Promise.all([
-      ids.some(id => id && id !== HOME && !HDMI.test(id)) ? (validate ? askApps(true) : installed()) : [],
+      ids.some(id => id && !home.isHome(id) && !HDMI.test(id)) ? (validate ? askApps(true) : installed()) : [],
       ids.some(id => HDMI.test(id)) ? askInputs() : {},
     ]);
     const c = config.get();
@@ -292,7 +293,7 @@ function create(ctx) {
     }
     const items = recent.map(destination).filter(Boolean);
     const active = destination(current);
-    return Object.assign({ items, current: active ? active.title : '', home: current === HOME }, phoneFlag());
+    return Object.assign({ items, current: active ? active.title : '', home: home.isHome(current) }, phoneFlag());
   }
 
   // ---- the launcher's settings: only its own keys are replaced; options, keys, theme and the rest stay as they are ----
@@ -391,13 +392,19 @@ function create(ctx) {
         return web.json(res, { returnValue: false, errorText: 'destination unavailable' }, 409);
       if (b.fromSwitch === true && !(await switchData(true)).items.some(a => a.id === b.id))
         return web.json(res, { returnValue: false, errorText: 'destination unavailable' }, 409);
+      // Legacy picker requests target LG Home. Only redirect Calm actions, never an
+      // intentional visit to unmodified LG Home or a validated Find/Switch destination.
+      const p = b.params || {};
+      const target = b.id === home.STOCK && !b.fromFind && !b.fromSwitch && (p.calmFind || p.live || p.inputs) ? home.target() : b.id;
+      // Stock Home needs LG services. Lift only our own optional blocks before visiting it.
+      if (target === home.STOCK && home.target() === home.CALM) await require('./debloat').visitStock();
       const r = await luna('luna://com.webos.applicationManager/launch', {
-        id: b.id,
+        id: target,
         params: b.fromSwitch || b.fromFind ? {} : b.params || {},
       });
       if (r.returnValue === true) {
         launchVersion++;
-        remember(b.id);
+        remember(target);
       }
       return web.json(res, r);
     }

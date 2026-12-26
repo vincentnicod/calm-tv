@@ -2,6 +2,7 @@
 var switchOpening = false,
   findFromSwitch = false;
 function openSwitch(fromFind) {
+  if (standalone && !perfReady) return toast(t('Helper not reachable, retrying...'));
   if (switchOpening) return;
   if (!switchAvailable) return toast(t('Switch is unavailable'));
   switchOpening = true;

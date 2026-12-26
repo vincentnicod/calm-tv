@@ -104,3 +104,29 @@ ctl = ('Package: %s\nVersion: %s\nSection: misc\nPriority: optional\nArchitectur
        'Maintainer: N/A <nobody@example.com>\nDescription: CleanYourTV for LG webOS\nwebOS-Package-Format-Version: 2\nwebOS-Packager-Version: x.y.x\n' % (PKG, version, size)).encode()
 write('%s_%s_all.ipk' % (PKG, version), ar([('debian-binary', b'2.0\n'), ('control.tar.gz', tgz([('control', ctl, 0o644)], './')), ('data.tar.gz', tgz(data))]))
 print('service %s, launcher %s' % (version, fe))
+
+# A second, independently removable web app. Never put the helper, private settings or a
+# copy of LG Home in this package. The legacy frontend remains usable without Home Chooser.
+if '--chooser' in sys.argv:
+    appid = 'com.cleanyourtv.calm'
+    base = './usr/palm/applications/' + appid + '/'
+    info = dict(id=appid, version=fe, type='web', main='index.html', title='Calm',
+                vendor='Calm TV', icon='icon.png', largeIcon='largeIcon.png', resolution='1920x1080',
+                appCategory=['home'], disableBackHistoryAPI=True, noSplashOnLaunch=True,
+                bgColor='#101317', supportGIP=True)
+    standalone = []
+    for name, content, mode in fl:
+        if name == 'app/index.html':
+            marker = b'<html><head>'
+            assert content.count(marker) == 1
+            content = content.replace(marker, b'<html data-calm-home="standalone"><head>')
+        add(standalone, base + name[4:], content, mode)
+    add(standalone, base + 'appinfo.json', json.dumps(info).encode())
+    add(standalone, './usr/palm/packages/' + appid + '/packageinfo.json',
+        json.dumps(dict(id=appid, version=fe, app=appid)).encode())
+    control = ('Package: %s\nVersion: %s\nSection: misc\nPriority: optional\nArchitecture: all\n'
+               'Installed-Size: %d\nMaintainer: Calm TV\nDescription: Calm Home for Home Chooser\n'
+               'webOS-Package-Format-Version: 2\nwebOS-Packager-Version: x.y.x\n' %
+               (appid, fe, sum(len(d) for _, d, _ in standalone) // 1024 + 1)).encode()
+    write('%s_%s_all.ipk' % (appid, fe), ar([('debian-binary', b'2.0\n'),
+          ('control.tar.gz', tgz([('control', control, 0o644)], './')), ('data.tar.gz', tgz(standalone))]))

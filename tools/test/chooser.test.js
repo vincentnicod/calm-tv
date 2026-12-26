@@ -1,0 +1,72 @@
+const fs = require('fs'),
+  path = require('path');
+const { tmp, req, memoryConfig, call, ok, run } = require('./lib');
+process.env.CYTV_CHOICE = path.join(tmp, 'choice');
+process.env.CYTV_CALM_INFO = path.join(tmp, 'appinfo.json');
+process.env.CYTV_CHOOSER_DEBLOAT = path.join(tmp, 'debloat');
+const home = req('home'),
+  paths = req('paths');
+
+run(async () => {
+  fs.writeFileSync(paths.DISABLE, '');
+  ok(home.target() === home.STOCK, 'legacy TV has no standalone app');
+  fs.writeFileSync(paths.CALM_INFO, '{}');
+  fs.writeFileSync(paths.CHOICE, 'com.ecklf.luma\n');
+  ok(home.target() === home.CALM && home.choice() === 'com.ecklf.luma', 'Calm actions still work while Luma is the default');
+  const launches = [];
+  const ctx = {
+    config: memoryConfig({}),
+    feature: () => null,
+    noStartup: true,
+    version: '1.10.0',
+    luna: async (uri, p) => {
+      if (uri.endsWith('listApps'))
+        return {
+          apps: [home.STOCK, home.CALM, 'org.webosbrew.homechooser', 'com.ecklf.luma', 'youtube'].map(id => ({
+            id,
+            title: id,
+            removable: true,
+          })),
+        };
+      if (uri.endsWith('launch')) launches.push(p);
+      return { returnValue: true };
+    },
+  };
+  const apps = req('apps').create(ctx);
+  const list = (await call(apps, '/api/apps')).j.apps;
+  ok(!list.some(a => home.isHome(a.id)) && list.some(a => a.id === 'com.ecklf.luma'), 'no recursive tile and Luma remains available');
+  ok(!list.find(a => a.id === 'org.webosbrew.homechooser').removable, 'chooser is protected');
+  for (const params of [{ calmFind: true, calmFromSwitch: true }, { inputs: true }, { live: true, guide: true }, {}]) {
+    await call(apps, '/api/launch', 'POST', { id: home.STOCK, params });
+    const last = launches.pop();
+    ok(
+      last.id === (Object.keys(params).length ? home.CALM : home.STOCK) && JSON.stringify(last.params) === JSON.stringify(params),
+      'picker routing ' + JSON.stringify(params)
+    );
+  }
+  const mgr = req('manager').create(ctx);
+  const r = await call(mgr, '/api/manager/home', 'POST', { enabled: true });
+  ok(r.code === 409 && fs.existsSync(paths.DISABLE), 'legacy takeover stays blocked while a launcher is selected');
+  require('os').uptime = () => 90;
+  const cmds = [];
+  const debounce = req('debloat');
+  paths.INITD = tmp;
+  fs.writeFileSync(path.join(tmp, '15-cleanyourtv-debloat'), '');
+  req('exec').sh = async cmd => {
+    cmds.push(path.basename(cmd));
+    return { ok: true };
+  };
+  await debounce.follow(home.CALM, ctx.config);
+  ok(!cmds.length, 'a preview over Luma leaves LG services alone');
+  fs.writeFileSync(paths.CHOICE, home.CALM);
+  await debounce.follow(home.CALM, ctx.config);
+  await debounce.follow(home.CALM, ctx.config);
+  await call(apps, '/api/launch', 'POST', { id: home.STOCK });
+  ok(cmds.join(',') === 'debloat-stop.sh,debloat-undo.sh', 'one activation and a clean LG Home visit');
+  await debounce.follow(home.CALM, ctx.config);
+  fs.writeFileSync(paths.CHOICE, 'com.ecklf.luma');
+  await debounce.follow('com.ecklf.luma', ctx.config);
+  ok(cmds.length === 4 && cmds[3] === 'debloat-undo.sh', 'switching to Luma restores LG services');
+  fs.unlinkSync(paths.DISABLE);
+  ok(home.target() === home.STOCK, 'legacy mount uses its original identity');
+});

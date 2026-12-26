@@ -604,6 +604,10 @@ function refreshInputs() {
   api('/api/inputs').then(gotInputs, function () {});
 }
 function hdmiGo() {
+  if (standalone && !perfReady && inputs && inputs.length) {
+    var savedInput = hdmiPick(inputs);
+    return savedInput ? openInput(savedInput) : showInputs(inputs, t('Which input?'));
+  }
   if (hdmiBusy) return;
   hdmiBusy = true;
   var free = setTimeout(function () {

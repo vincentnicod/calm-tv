@@ -6,7 +6,7 @@
 const http = require('http');
 const web = require('./web');
 
-const OUR_APPS = /^file:\/\/(com\.webos\.app\.home|com\.cleanyourtv\.(manager|picker|notify|live))-webos$/;
+const OUR_APPS = /^file:\/\/(com\.webos\.app\.home|com\.cleanyourtv\.(manager|picker|notify|live|calm))-webos$/;
 
 function create(opts) {
   const features = opts.features; // a function returning the loaded features, in order

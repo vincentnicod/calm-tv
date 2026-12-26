@@ -32,6 +32,7 @@ function hit(e) {
   });
 }
 function options(e) {
+  if (standalone && !perfReady) return toast(t('Helper not reachable, retrying...'));
   if (e._a && !e._a.sys) appMenu(e._a);
   else if (e._o && !e._o.fixed) barMenu(e._o);
 }

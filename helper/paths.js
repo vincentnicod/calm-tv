@@ -13,6 +13,8 @@ module.exports = {
   USAGE: D + '/usage.json',
   TV: D + '/tv.json', // what tvprofile.js found out about this TV
   PRELOAD_BASE: D + '/preload-base.json', // what LG's preload policy had before we changed it (preload.js); kept over reboots
+  CHOICE: env.CYTV_CHOICE || '/var/lib/webosbrew/homechooser/home',
+  CALM_INFO: env.CYTV_CALM_INFO || '/media/developer/apps/usr/palm/applications/com.cleanyourtv.calm/appinfo.json',
   DISABLE: D + '/DISABLE', // present while LG's Home is chosen
   PICKER_MODE: D + '/picker-mode', // read by scripts/inputkey.sh
   CHANNEL: D + '/channel', // the update channel (a test build tag)

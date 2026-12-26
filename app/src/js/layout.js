@@ -90,6 +90,13 @@ function layoutKey(list, settings, counts, canSwitch) {
 function readyLayout() {
   if (perfReady) return;
   perfReady = true;
+  if (standalone) {
+    clearStartup();
+    clearTimeout(toastT);
+    $('toast').classList.remove('on');
+    cacheDockIcons();
+    if (cfg.theme && cfg.theme.wallpaper) applyTheme(cfg.theme);
+  }
   perfMark('launcher ready ' + Math.round(performance.now()));
 }
 
@@ -110,6 +117,8 @@ function load(resume) {
     .then(function (x) {
       if (request !== loadId) return;
       loadPending = false;
+      // The app manager can answer with an empty list during boot. Keep the working cached dock.
+      if (standalone && (!x.apps || !x.apps.length)) throw new Error('Apps not ready');
       switchAvailable = x.switchAvailable === true;
       phoneListen(x.phoneRemote === true);
       refreshInputs();
@@ -138,6 +147,7 @@ function load(resume) {
       if (liveOn()) apps.push({ id: '__live', title: t('Live TV') });
       store();
       rebuild();
+      if (standalone && perfReady) cacheDockIcons();
       /* the favourites the dock starts with, and their automatic looks, are saved once: the Input key's picker reads them */
       if (!cfg.dock && dockIds().length) saveStartingDock();
       readyLayout();
@@ -145,7 +155,8 @@ function load(resume) {
     .catch(function () {
       if (request !== loadId) return;
       loadPending = false;
-      toast(t('Helper not reachable, retrying...'));
-      loadRetry = setTimeout(load, 3000);
+      if (!standalone || performance.now() > 30000) toast(t('Helper not reachable, retrying...'));
+      if (standalone && !apps.length) showStartup();
+      loadRetry = setTimeout(load, standalone && performance.now() < 25000 ? 850 : 3000);
     });
 }

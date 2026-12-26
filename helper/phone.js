@@ -14,7 +14,7 @@ const PAIR_MS = 120000,
   SESSION_MS = 8 * 3600000,
   PORT = 8771;
 const APP = 'luna://com.webos.applicationManager/',
-  HOME = 'com.webos.app.home',
+  home = require('./home'),
   MANAGER = 'com.cleanyourtv.manager';
 const secret = () => crypto.randomBytes(32).toString('hex');
 const matches = (a, b) =>
@@ -170,7 +170,7 @@ function create(ctx) {
       pending.done(true);
     }
   }
-  const launchHome = () => ctx.luna(APP + 'launch', { id: HOME });
+  const launchHome = () => ctx.luna(APP + 'launch', { id: home.target() });
   async function sendEvent(event) {
     if (event.action === 'home') return (await launchHome()).returnValue === true;
     if (event.action === 'switch') return (await ctx.feature('apps').openSwitch()).returnValue === true;

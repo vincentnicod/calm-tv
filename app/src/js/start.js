@@ -26,4 +26,4 @@ try {
 } catch (e) {}
 load();
 wantInputs();
-api('/api/frontend-ok', { version: VERSION }).catch(function () {}); // lets the manager know an updated launcher started
+if (!standalone) api('/api/frontend-ok', { version: VERSION }).catch(function () {}); // lets the manager know an updated launcher started

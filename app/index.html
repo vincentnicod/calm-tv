@@ -2293,6 +2293,95 @@ function svg(name) {
     '</svg>'
   );
 }
+/* Only the separate IPK has this marker. The normal mounted page keeps its old behaviour. */
+var standalone = document.documentElement.getAttribute('data-calm-home') === 'standalone';
+var startupPanel = null;
+function clearStartup() {
+  if (startupPanel) startupPanel.remove();
+  startupPanel = null;
+}
+function showStartup() {
+  if (startupPanel || document.hidden || apps.length) return;
+  startupPanel = document.createElement('div');
+  startupPanel.style.cssText = 'position:fixed;left:8%;bottom:12%;font:400 40px sans-serif;color:white';
+  startupPanel.textContent = 'Calm';
+  document.body.appendChild(startupPanel);
+}
+/* webOS can bring Home up before the Homebrew startup scripts. Use the platform directly
+   for a local tile press during that window. Find, phone and Switch keep their service checks. */
+function directLaunch(id, params) {
+  var Bridge = window.WebOSServiceBridge || window.PalmServiceBridge;
+  var bridge,
+    timer,
+    done = false;
+  function finish(ok) {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    try {
+      if (bridge) bridge.cancel();
+    } catch (e) {}
+    if (!ok && !document.hidden) toast(t('Could not open') + ' ' + id);
+  }
+  if (!Bridge || !/^[a-zA-Z0-9_.-]{1,120}$/.test(id) || id === 'com.cleanyourtv.calm') return finish(false);
+  try {
+    bridge = new Bridge();
+    timer = setTimeout(function () {
+      finish(false);
+    }, 5000);
+    bridge.onservicecallback = function (message) {
+      try {
+        finish(JSON.parse(message).returnValue === true);
+      } catch (e) {
+        finish(false);
+      }
+    };
+    bridge.call('luna://com.webos.applicationManager/launch', JSON.stringify({ id: id, params: params || {} }));
+  } catch (e) {
+    finish(false);
+  }
+}
+
+/* Small per-dock thumbnails, kept separately so a full quota cannot invalidate the settings.
+   Never save credentials, input URLs or private page content in the IPK. */
+var dockCacheKey = 'calm.dock.images.v1',
+  iconTimer = 0;
+function dockIcon(a) {
+  try {
+    var entry = JSON.parse(localStorage.getItem(dockCacheKey) || '{}')[a.id];
+    if (entry && entry.icon === a.icon && /^data:image\/png;base64,/.test(entry.src)) return entry.src;
+  } catch (e) {}
+  return '';
+}
+function cacheDockIcons() {
+  clearTimeout(iconTimer);
+  iconTimer = setTimeout(function () {
+    var images = {};
+    dockIds()
+      .slice(0, 8)
+      .forEach(function (id) {
+        var d = tiles[id],
+          i = d && d._i;
+        if (!i || id === '__live') return;
+        var saved = dockIcon(d._a);
+        if (saved) images[id] = { icon: d._a.icon, src: saved };
+        if (!i.naturalWidth || !i.complete || i.src.indexOf('data:') === 0) return;
+        try {
+          var canvas = document.createElement('canvas'),
+            scale = Math.min(1, 192 / Math.max(i.naturalWidth, i.naturalHeight));
+          canvas.width = Math.max(1, Math.round(i.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(i.naturalHeight * scale));
+          canvas.getContext('2d').drawImage(i, 0, 0, canvas.width, canvas.height);
+          var src = canvas.toDataURL('image/png');
+          if (src.length < 200000) images[id] = { icon: d._a.icon, src: src };
+        } catch (e) {}
+      });
+    try {
+      var json = JSON.stringify(images);
+      if (localStorage.getItem(dockCacheKey) !== json) localStorage.setItem(dockCacheKey, json);
+    } catch (e) {}
+  }, 450);
+}
 /* ---------- language and clock follow the TV ---------- */
 var LOC = (window.webOSSystem && webOSSystem.locale) || navigator.language || 'en-GB',
   LANG = LOC.slice(0, 2);
@@ -2803,9 +2892,16 @@ var perfReady = false;
 function launch(id, params, fromFind) {
   if (id === '__live') return LIVE.enter();
   if (id === '__hdmi') return hdmiGo();
-  api('/api/launch', fromFind ? { id: id, fromFind: true } : { id: id, params: params }).then(function (x) {
-    if (x && x.returnValue === false) toast(t('Could not open') + ' ' + id);
-  });
+  if (standalone && !perfReady && !fromFind) return directLaunch(id, params);
+  api('/api/launch', fromFind ? { id: id, fromFind: true } : { id: id, params: params }).then(
+    function (x) {
+      if (x && x.returnValue === false) toast(t('Could not open') + ' ' + id);
+    },
+    function () {
+      // A failed response is ambiguous. Never launch the same app twice.
+      toast(t('Could not open') + ' ' + id);
+    }
+  );
 }
 function store() {
   try {
@@ -3123,9 +3219,10 @@ function tile(a, deferIcon) {
   i.alt = '';
   i.decoding = 'async';
   d._i = i;
-  if (!known) i.crossOrigin = 'anonymous';
+  if (standalone || !known) i.crossOrigin = 'anonymous';
   i.onload = function () {
     d._iconFailed = false;
+    if (standalone && d.parentNode && d.parentNode.id === 'dock' && !d._cachedIcon) cacheDockIcons();
     if (d._iconText) {
       d._iconText.remove();
       d._iconText = null;
@@ -3160,7 +3257,9 @@ function tile(a, deferIcon) {
   }; /* not remembered: a failed load must not pin a made-up colour */
   d._startIcon = function () {
     d._startIcon = null;
-    i.src = a.id === '__live' ? LIVE_ICON : API + '/icon/' + encodeURIComponent(a.id);
+    var cachedIcon = standalone && !perfReady && dockIds().indexOf(a.id) >= 0 && dockIcon(a);
+    i.src = a.id === '__live' ? LIVE_ICON : cachedIcon || API + '/icon/' + encodeURIComponent(a.id);
+    if (cachedIcon) d._cachedIcon = true;
     face.appendChild(i);
     if (i.decode) i.decode().catch(function () {});
   };
@@ -3182,6 +3281,11 @@ function retryTileIcons() {
     var d = tiles[id];
     if (id === '__live') return;
     retryMono(d);
+    if (d._cachedIcon && d._i) {
+      d._cachedIcon = false;
+      d._i.src = API + '/icon/' + encodeURIComponent(id);
+      return;
+    }
     if (!d._iconFailed || !d._i || (d._iconTries || 0) >= 2) return;
     d._iconFailed = false;
     d._iconTries = (d._iconTries || 0) + 1;
@@ -3328,6 +3432,12 @@ function posOf(e) {
 }
 /* ---------- config (edited in the launcher, saved through the helper) ---------- */
 function saveCfg() {
+  if (standalone && !perfReady) {
+    toast(t('Helper not reachable, retrying...'));
+    lastSig = '';
+    return;
+  }
+  if (standalone) cacheDockIcons();
   api('/api/config', cfg).catch(function () {
     toast(t('Could not save settings'));
   });
@@ -3404,6 +3514,7 @@ function act(e) {
     return launch(a.id);
   }
   var o = e._o || {};
+  if (standalone && !perfReady && o.action === 'customize') return lgHomeMenu();
   if (o.action === 'customize') return customizeMenu();
   if (o.action === 'live') return LIVE.enter();
   if (o.action === 'inputs') return inputsMenu();
@@ -3599,6 +3710,7 @@ function closeRunning(list, ids) {
 
 /* the inputs, devices that are on first (calm.js); the one opened is remembered for the HDMI card */
 function inputsMenu() {
+  if (standalone && !perfReady && inputs && inputs.length) return showInputs(inputs);
   api('/api/inputs').then(
     function (x) {
       showInputs(gotInputs(x));
@@ -3935,6 +4047,31 @@ function pinMenu() {
 
 /* LG's Home until the manager app's "Back to CleanYourTV" or the next restart; CleanYourTV stays the Home the TV starts with */
 function lgHomeMenu() {
+  if (standalone) {
+    // LG Home is intact. Launching it explicitly leaves the chooser selection unchanged.
+    openMenu('Home', [
+      {
+        label: 'LG Home',
+        sub: t('for now, without a restart'),
+        fn: function () {
+          launch('com.webos.app.home');
+        },
+      },
+      {
+        label: 'Luma',
+        fn: function () {
+          launch('com.ecklf.luma');
+        },
+      },
+      {
+        label: 'Home Chooser',
+        fn: function () {
+          launch('org.webosbrew.homechooser');
+        },
+      },
+    ]);
+    return;
+  }
   openMenu(t('Switch to LG Home?'), [
     { label: t('Cancel'), fn: function () {} },
     {
@@ -3984,7 +4121,12 @@ function customizeMenu() {
       fn: styleMenu,
     },
     { label: t('Remote buttons'), stay: true, fn: RB.open },
-    { label: 'LG Home', sub: t('for now, without a restart'), stay: true, fn: lgHomeMenu },
+    {
+      label: standalone ? 'Home' : 'LG Home',
+      sub: standalone ? 'LG Home · Luma · Home Chooser' : t('for now, without a restart'),
+      stay: true,
+      fn: lgHomeMenu,
+    },
     { label: t('Inputs on Home'), stay: true, fn: pinMenu },
     vpnItem(),
     idleItem(),
@@ -4711,6 +4853,10 @@ function refreshInputs() {
   api('/api/inputs').then(gotInputs, function () {});
 }
 function hdmiGo() {
+  if (standalone && !perfReady && inputs && inputs.length) {
+    var savedInput = hdmiPick(inputs);
+    return savedInput ? openInput(savedInput) : showInputs(inputs, t('Which input?'));
+  }
   if (hdmiBusy) return;
   hdmiBusy = true;
   var free = setTimeout(function () {
@@ -6584,6 +6730,13 @@ function layoutKey(list, settings, counts, canSwitch) {
 function readyLayout() {
   if (perfReady) return;
   perfReady = true;
+  if (standalone) {
+    clearStartup();
+    clearTimeout(toastT);
+    $('toast').classList.remove('on');
+    cacheDockIcons();
+    if (cfg.theme && cfg.theme.wallpaper) applyTheme(cfg.theme);
+  }
   perfMark('launcher ready ' + Math.round(performance.now()));
 }
 
@@ -6604,6 +6757,8 @@ function load(resume) {
     .then(function (x) {
       if (request !== loadId) return;
       loadPending = false;
+      // The app manager can answer with an empty list during boot. Keep the working cached dock.
+      if (standalone && (!x.apps || !x.apps.length)) throw new Error('Apps not ready');
       switchAvailable = x.switchAvailable === true;
       phoneListen(x.phoneRemote === true);
       refreshInputs();
@@ -6632,6 +6787,7 @@ function load(resume) {
       if (liveOn()) apps.push({ id: '__live', title: t('Live TV') });
       store();
       rebuild();
+      if (standalone && perfReady) cacheDockIcons();
       /* the favourites the dock starts with, and their automatic looks, are saved once: the Input key's picker reads them */
       if (!cfg.dock && dockIds().length) saveStartingDock();
       readyLayout();
@@ -6639,8 +6795,9 @@ function load(resume) {
     .catch(function () {
       if (request !== loadId) return;
       loadPending = false;
-      toast(t('Helper not reachable, retrying...'));
-      loadRetry = setTimeout(load, 3000);
+      if (!standalone || performance.now() > 30000) toast(t('Helper not reachable, retrying...'));
+      if (standalone && !apps.length) showStartup();
+      loadRetry = setTimeout(load, standalone && performance.now() < 25000 ? 850 : 3000);
     });
 }
 /* Local Find. Build the keyboard only on demand. Search text and results never go to storage. */
@@ -6985,6 +7142,7 @@ var CalmFind = (function () {
 var switchOpening = false,
   findFromSwitch = false;
 function openSwitch(fromFind) {
+  if (standalone && !perfReady) return toast(t('Helper not reachable, retrying...'));
   if (switchOpening) return;
   if (!switchAvailable) return toast(t('Switch is unavailable'));
   switchOpening = true;
@@ -7182,6 +7340,7 @@ function hit(e) {
   });
 }
 function options(e) {
+  if (standalone && !perfReady) return toast(t('Helper not reachable, retrying...'));
   if (e._a && !e._a.sys) appMenu(e._a);
   else if (e._o && !e._o.fixed) barMenu(e._o);
 }
@@ -8557,5 +8716,5 @@ try {
 } catch (e) {}
 load();
 wantInputs();
-api('/api/frontend-ok', { version: VERSION }).catch(function () {}); // lets the manager know an updated launcher started
+if (!standalone) api('/api/frontend-ok', { version: VERSION }).catch(function () {}); // lets the manager know an updated launcher started
 </script></body></html>

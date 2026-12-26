@@ -45,9 +45,10 @@ function tile(a, deferIcon) {
   i.alt = '';
   i.decoding = 'async';
   d._i = i;
-  if (!known) i.crossOrigin = 'anonymous';
+  if (standalone || !known) i.crossOrigin = 'anonymous';
   i.onload = function () {
     d._iconFailed = false;
+    if (standalone && d.parentNode && d.parentNode.id === 'dock' && !d._cachedIcon) cacheDockIcons();
     if (d._iconText) {
       d._iconText.remove();
       d._iconText = null;
@@ -82,7 +83,9 @@ function tile(a, deferIcon) {
   }; /* not remembered: a failed load must not pin a made-up colour */
   d._startIcon = function () {
     d._startIcon = null;
-    i.src = a.id === '__live' ? LIVE_ICON : API + '/icon/' + encodeURIComponent(a.id);
+    var cachedIcon = standalone && !perfReady && dockIds().indexOf(a.id) >= 0 && dockIcon(a);
+    i.src = a.id === '__live' ? LIVE_ICON : cachedIcon || API + '/icon/' + encodeURIComponent(a.id);
+    if (cachedIcon) d._cachedIcon = true;
     face.appendChild(i);
     if (i.decode) i.decode().catch(function () {});
   };
@@ -104,6 +107,11 @@ function retryTileIcons() {
     var d = tiles[id];
     if (id === '__live') return;
     retryMono(d);
+    if (d._cachedIcon && d._i) {
+      d._cachedIcon = false;
+      d._i.src = API + '/icon/' + encodeURIComponent(id);
+      return;
+    }
     if (!d._iconFailed || !d._i || (d._iconTries || 0) >= 2) return;
     d._iconFailed = false;
     d._iconTries = (d._iconTries || 0) + 1;

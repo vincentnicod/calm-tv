@@ -182,6 +182,7 @@ function closeRunning(list, ids) {
 
 /* the inputs, devices that are on first (calm.js); the one opened is remembered for the HDMI card */
 function inputsMenu() {
+  if (standalone && !perfReady && inputs && inputs.length) return showInputs(inputs);
   api('/api/inputs').then(
     function (x) {
       showInputs(gotInputs(x));
@@ -518,6 +519,31 @@ function pinMenu() {
 
 /* LG's Home until the manager app's "Back to CleanYourTV" or the next restart; CleanYourTV stays the Home the TV starts with */
 function lgHomeMenu() {
+  if (standalone) {
+    // LG Home is intact. Launching it explicitly leaves the chooser selection unchanged.
+    openMenu('Home', [
+      {
+        label: 'LG Home',
+        sub: t('for now, without a restart'),
+        fn: function () {
+          launch('com.webos.app.home');
+        },
+      },
+      {
+        label: 'Luma',
+        fn: function () {
+          launch('com.ecklf.luma');
+        },
+      },
+      {
+        label: 'Home Chooser',
+        fn: function () {
+          launch('org.webosbrew.homechooser');
+        },
+      },
+    ]);
+    return;
+  }
   openMenu(t('Switch to LG Home?'), [
     { label: t('Cancel'), fn: function () {} },
     {
@@ -567,7 +593,12 @@ function customizeMenu() {
       fn: styleMenu,
     },
     { label: t('Remote buttons'), stay: true, fn: RB.open },
-    { label: 'LG Home', sub: t('for now, without a restart'), stay: true, fn: lgHomeMenu },
+    {
+      label: standalone ? 'Home' : 'LG Home',
+      sub: standalone ? 'LG Home · Luma · Home Chooser' : t('for now, without a restart'),
+      stay: true,
+      fn: lgHomeMenu,
+    },
     { label: t('Inputs on Home'), stay: true, fn: pinMenu },
     vpnItem(),
     idleItem(),

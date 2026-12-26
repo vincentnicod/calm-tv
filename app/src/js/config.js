@@ -1,5 +1,11 @@
 /* ---------- config (edited in the launcher, saved through the helper) ---------- */
 function saveCfg() {
+  if (standalone && !perfReady) {
+    toast(t('Helper not reachable, retrying...'));
+    lastSig = '';
+    return;
+  }
+  if (standalone) cacheDockIcons();
   api('/api/config', cfg).catch(function () {
     toast(t('Could not save settings'));
   });
@@ -76,6 +82,7 @@ function act(e) {
     return launch(a.id);
   }
   var o = e._o || {};
+  if (standalone && !perfReady && o.action === 'customize') return lgHomeMenu();
   if (o.action === 'customize') return customizeMenu();
   if (o.action === 'live') return LIVE.enter();
   if (o.action === 'inputs') return inputsMenu();

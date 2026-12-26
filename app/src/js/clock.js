@@ -508,9 +508,16 @@ var perfReady = false;
 function launch(id, params, fromFind) {
   if (id === '__live') return LIVE.enter();
   if (id === '__hdmi') return hdmiGo();
-  api('/api/launch', fromFind ? { id: id, fromFind: true } : { id: id, params: params }).then(function (x) {
-    if (x && x.returnValue === false) toast(t('Could not open') + ' ' + id);
-  });
+  if (standalone && !perfReady && !fromFind) return directLaunch(id, params);
+  api('/api/launch', fromFind ? { id: id, fromFind: true } : { id: id, params: params }).then(
+    function (x) {
+      if (x && x.returnValue === false) toast(t('Could not open') + ' ' + id);
+    },
+    function () {
+      // A failed response is ambiguous. Never launch the same app twice.
+      toast(t('Could not open') + ' ' + id);
+    }
+  );
 }
 function store() {
   try {

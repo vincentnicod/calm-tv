@@ -38,6 +38,7 @@ function image() {
 run(async () => {
   const monoTiles = [];
   const c = {
+    standalone: false,
     tiles: {},
     colors: { demo: {}, missing: {}, __live: {} },
     API: 'http://service',

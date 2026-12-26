@@ -678,13 +678,14 @@ function build() {
   // updates, then the settings, then support; the destructive row last
   rows.push({
     label: 'Launcher ' + fe.version,
-    sub: uptxt(fe.updateTo),
-    dim: busy,
-    fn: fe.updateTo
-      ? function () {
-          run('/api/manager/update-frontend', { version: fe.updateTo });
-        }
-      : null,
+    sub: st.home && st.home.standalone ? 'Calm · standalone IPK' : uptxt(fe.updateTo),
+    dim: busy || !!(st.home && st.home.standalone),
+    fn:
+      fe.updateTo && !(st.home && st.home.standalone)
+        ? function () {
+            run('/api/manager/update-frontend', { version: fe.updateTo });
+          }
+        : null,
   });
   rows.push({
     label: 'Service ' + sv.version,
@@ -710,7 +711,7 @@ function build() {
     dim: busy,
     fn: openChannel,
   });
-  if (fe.previous)
+  if (fe.previous && !(st.home && st.home.standalone))
     rows.push({
       label: 'Go back to launcher ' + fe.previous,
       dim: busy,
@@ -720,9 +721,17 @@ function build() {
     });
   rows.push({ sep: true });
   rows.push({
-    label: 'CleanYourTV as Home',
-    sub: onoff(st.home && st.home.enabled),
+    label: st.home && st.home.chooser ? 'Home Chooser' : 'CleanYourTV as Home',
+    sub:
+      st.home && st.home.chooser
+        ? st.home.chooser === 'com.cleanyourtv.calm'
+          ? 'Calm'
+          : st.home.chooser === 'com.ecklf.luma'
+            ? 'Luma'
+            : st.home.chooser
+        : onoff(st.home && st.home.enabled),
     fn: function () {
+      if (st.home && st.home.chooser) return launch('org.webosbrew.homechooser');
       push('confirm-home');
     },
   });

@@ -39,6 +39,9 @@ opt() { $J opt "$D/config.json" "$1"; }
 # ---- checks before anything is changed ----
 preflight() {
   [ -n "$R" ] || [ "$(id -u)" = 0 ] || die "run as root"
+  if [ "$MODE" = install ] && [ -s "$R/var/lib/webosbrew/homechooser/home" ]; then
+    die "Home Chooser has an active selection. Use update for an existing service or first restore LG Home in Home Chooser."
+  fi
   command -v luna-send >/dev/null || die "this does not look like webOS (no luna-send)"
   [ -d "$INITD" ] || die "$INITD not found: root with the Homebrew Channel is required (https://rootmy.tv)"
   [ -w $MD ] || die "/media/developer is not writable"

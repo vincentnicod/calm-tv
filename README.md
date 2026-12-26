@@ -1,5 +1,7 @@
 # Calm TV
 
+**C4 test branch** · [Standalone Calm for Home Chooser](docs/home-chooser.md) uses the existing Calm service with a separate Home app. Follow the migration guide before using legacy setup.
+
 An épuré home screen for rooted LG webOS TVs: a calm picture, a clock, and the few things you watch, one press away.
 
 Based on CleanYourTV for LG webOS by lasharor (MIT licence). The service underneath, the RAM-only takeover of Home, the rollback and the

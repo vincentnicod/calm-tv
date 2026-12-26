@@ -10,6 +10,7 @@
 const fs = require('fs');
 const P = require('./paths'),
   web = require('./web'),
+  home = require('./home'),
   picker = require('./picker');
 
 const PICKER = 'com.cleanyourtv.picker';
@@ -83,7 +84,7 @@ function create(ctx) {
   // overlay, ondemand or launcher: the manager's choice, else this TV's default (tvprofile.js)
   const mode = () => picker.modeOf(config.get().picker || {}, profile.get().pickerMode);
   // with the launcher's list as the target, CleanYourTV has to be the Home: while LG's Home is chosen the key stays with LG
-  const on = () => config.options().inputKey && !(mode() === 'launcher' && fs.existsSync(P.DISABLE));
+  const on = () => config.options().inputKey && !(mode() === 'launcher' && fs.existsSync(P.DISABLE) && !home.installed());
   const syncMode = () => {
     try {
       fs.writeFileSync(P.PICKER_MODE, mode() + '\n');

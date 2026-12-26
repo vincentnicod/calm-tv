@@ -155,6 +155,7 @@ run(async () => {
     marks = [];
   const fresh = { apps: [{ id: 'demo', title: 'Demo', icon: 'demo.png' }], config: { dock: ['demo'] }, switchAvailable: true };
   const first = {
+    standalone: false,
     localStorage: {
       getItem: () =>
         JSON.stringify({ apps: fresh.apps.concat([{ id: '__hdmi', title: 'HDMI' }]), cfg: fresh.config, switchAvailable: true }),

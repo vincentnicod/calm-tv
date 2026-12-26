@@ -5,6 +5,7 @@ const fs = require('fs');
 const P = require('./paths'),
   web = require('./web'),
   exec = require('./exec'),
+  home = require('./home'),
   debloat = require('./debloat');
 
 // the TV comes back to its last app after a restart; that must not be one of ours
@@ -81,7 +82,11 @@ function create(ctx) {
       picker: Object.assign({}, config.get().picker || {}, { mode: inputkey().mode(), released: !!opts.inputKey && !inputkey().on() }),
       voice: voice ? (v => ({ installed: v.installed, enabled: v.enabled }))(voice.status()) : null,
       notifyApi: napi ? { enabled: napi.info().enabled, port: napi.info().port } : { enabled: false },
-      home: { enabled: !fs.existsSync(P.DISABLE), fullhome: fs.existsSync(P.FULLHOME_APP), ours: ours() },
+      home: Object.assign(
+        { enabled: !fs.existsSync(P.DISABLE), fullhome: fs.existsSync(P.FULLHOME_APP), ours: ours() },
+        home.choice() ? { chooser: home.choice() } : {},
+        home.target() === home.CALM ? { standalone: true } : {}
+      ),
       inputhook: inputhook.status(keys().input),
       keys: keys(),
       job: updates.job(),
@@ -197,10 +202,12 @@ function create(ctx) {
       return json(status());
     }
     if (act === 'home') {
+      if (b.enabled !== false && home.choice()) return json({ error: 'Restore LG Home in Home Chooser first' }, 409);
       setHome(b.enabled !== false);
       return json({ returnValue: true });
     }
     if (act === 'back-home') {
+      if (home.choice()) return json({ error: 'Use Home Chooser' }, 409);
       if (fs.existsSync(P.DISABLE)) return json({ error: 'LG’s Home is chosen: switch CleanYourTV as Home on' }, 409);
       if (ours()) return json({ error: 'CleanYourTV is already Home' }, 409);
       backToOurs();
@@ -215,6 +222,8 @@ function create(ctx) {
       return json({ returnValue: true });
     }
     if (['update-frontend', 'rollback-frontend', 'update-service'].includes(act)) {
+      if (home.target() === home.CALM && act !== 'update-service')
+        return json({ error: 'Standalone Calm is updated with its own IPK' }, 409);
       if (updates.busy()) return json({ error: 'busy', job: updates.job() }, 409);
       const ver = String(b.version || '').replace(/[^0-9.]/g, '');
       if (act === 'update-frontend') updates.updateFrontend(ver);
@@ -227,6 +236,10 @@ function create(ctx) {
 
   return {
     name: 'manager',
+    start() {
+      const apps = ctx.feature('apps');
+      if (apps && home.target() === home.CALM) apps.watchForeground(id => debloat.follow(id, config));
+    },
     prefix: '/api/manager/',
     paths: ['/api/frontend-ok', '/api/undo', '/api/lg-home'],
     handle,

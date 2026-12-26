@@ -112,6 +112,8 @@ stamp() { : > $STAMP; }
 # a UI language that rescan-home.sh changed for a moment and could not put back (the TV lost power in between); rescan-home.sh keeps
 # trying in the background when settingsservice is not ready yet
 [ -s $L/locale-ui.restore ] && { stamp; sh $L/rescan-home.sh restore </dev/null; }
+# A chosen launcher owns Home even if an old installer cleared the mount switch.
+[ -s /var/lib/webosbrew/homechooser/home ] && exit 0
 [ -e $L/DISABLE ] && exit 0   # LG's Home is selected: only the service runs (manager, Input key picker)
 [ -n "$SKIP" ] && exit 0
 
