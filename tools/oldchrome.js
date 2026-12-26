@@ -42,8 +42,12 @@ const theme = require(path.join(ROOT, 'helper', 'theme.js')).create({
   noStartup: true,
 });
 // in front of the page's own script: report script errors on <html data-errors>, and the TV's webOSSystem with the page's launch parameters
+// For the page as text nothing is drawn, so no frame ever comes in the old engines: a timer stands in for it there, not in the pictures
+let drawn = true;
 const PROBE = params =>
-  '<script>window.onerror=function(m,s,l){var h=document.documentElement;h.setAttribute("data-errors",(h.getAttribute("data-errors")||"")+m+" (line "+l+"); ")};' +
+  '<script>' +
+  (drawn ? '' : 'window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},16)};') +
+  'window.onerror=function(m,s,l){var h=document.documentElement;h.setAttribute("data-errors",(h.getAttribute("data-errors")||"")+m+" (line "+l+"); ")};' +
   'window.webOSSystem={launchParams:' +
   JSON.stringify(JSON.stringify(params || {})) +
   ',locale:"en-GB",hide:function(){},activate:function(){},platformBack:function(){},setInputRegion:function(){},setKeyMask:function(){}};</script>';
@@ -242,8 +246,11 @@ function run(bin, url, extra, budget) {
         agent = '';
         for (; tries < 8; tries++) {
           if (tries) await new Promise(res => setTimeout(res, 1000));
+          drawn = false;
           r = await run(bin, url, ['--dump-dom'], tries < 4 ? p[4] : (p[4] || 8000) * 2);
-          if (r.status === 0 && (r.stdout || '').indexOf('webOSSystem') >= 0) break;
+          drawn = true;
+          // its clock runs ahead of the stand-in's answers: what is not there yet is no fault before the last try
+          if (r.status === 0 && (r.stdout || '').indexOf('webOSSystem') >= 0 && (r.stdout.match(p[2]) || []).length >= p[3]) break;
         }
         if (tries) console.log('     ' + e.name + ': ' + p[0] + ' needed ' + Math.min(tries + 1, 8) + ' tries (a flaky old engine)');
         const dom = r.stdout || '';
