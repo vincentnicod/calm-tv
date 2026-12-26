@@ -8,16 +8,21 @@ sh tools/check.sh
 
 runs everything a push or a release needs:
 
-1. the tests in `tools/test` under **Node.js 8.12.0**, the version webOS 5 and 6 ship (downloaded once from nodejs.org, checksum
-   verified, cached in `~/.cache/cleanyourtv`);
+1. the tests in `tools/test` under **Node.js 8.12.0**, the version webOS 5 and 6 ship (downloaded once from nodejs.org. The
+   archive stays in `~/.cache/cleanyourtv`; every run checks its checksum, unpacks it anew and wants the program to say `v8.12.0`);
 2. the same tests under the Node.js of your computer, when it is another version;
 3. a check that the launcher and the manager pages are built from their sources (`node tools/build-pages.js --check`).
 
-With `--chromium` it also runs the launcher, the manager and the Inputs picker in **Chromium 68 and 79**, the browser engines of
+With `--chromium` it also runs every page a TV gets (launcher, manager, Inputs picker, notification card, the native Home's Live TV app) in **Chromium 68 and 79**, the browser engines of
 webOS 5 and 6 (`tools/oldchrome.js`, headless, against a stand-in service): a page that throws a script error there or does not draw
-its tiles, rows or inputs fails the check. The engines are Chromium snapshots from Google's storage, checked against pinned SHA-256
-sums (about 100 MB each, downloaded once). `CYTV_SHOTS=<folder>` keeps a screenshot of every page per engine; CI keeps them as an
+its tiles, rows, inputs, card or channels fails the check. `node native/tests/pages.mjs` opens the same pages in a current browser. The engines are Chromium snapshots from Google's storage (`tools/engines.js`, about 100 MB each,
+downloaded once). Every run checks the archives against pinned SHA-256 sums and unpacks them anew, and an engine has to say the version it is
+counted for, before the first page and with each page. `CYTV_SHOTS=<folder>` keeps a screenshot of every page per engine; CI keeps them as an
 artifact of each run.
+
+An Apple-silicon Mac without Rosetta can run neither Node 8.12.0 nor the old engines. There the command downloads nothing, runs the rest,
+and ends with code 3 and `INCOMPLETE`: that is not a pass. The same where an archive is missing and cannot be downloaded. Another program in the
+place of Node 8.12.0 or of an old engine ends with code 1.
 
 Nothing leaves your machine apart from the downloads. One area of tests on its own: `node tools/test.js live` (the names are
 the files in `tools/test` without `.test.js`), or `node tools/test/live.test.js`.
@@ -46,11 +51,12 @@ and the TV's own services.
 | `pages.test.js` | The page scripts are ES5 (parsed with a vendored copy of acorn), nothing in the pages is newer than Chromium 68, and the built pages match their sources. |
 | `tvprofile.test.js` | The per-TV decisions for webOS 5, 6.5, 25 and 26 and an unknown TV, from the service and from the shell; the boot takeover's `rescanHome` and `afterSam`. |
 | `boot.test.js` | The Home takeover at boot with stand-ins for `luna-send`, `mount`, `systemctl` and the rest: the rescan and the `sam` fallback, an input or app in front left alone, no answer from the app manager, the web Home, the background start and its guard, the fast start, the AirPlay crash report, a language left changed; `power-report.sh`. |
-| `preload.test.js`, `zram.test.js`, `fstrim.test.js` | Memory and ads (from cleanyourtv-WebOS): the preload policy, compressed memory, the weekly storage trim, with stand-ins for LG's preload manager, `/proc` and `/sys/block`. |
+| `preload.test.js`, `zram.test.js`, `fstrim.test.js` | Memory and ads (from cleanyourtv-WebOS): the preload policy, compressed memory, the weekly storage trim, with stand-ins for LG's preload manager, `/proc` and `/sys/block`. `node tools/saved-check.mjs` shows in a browser what the manager says while the TV's disk refuses. |
 | `scripts.test.js` | The shell scripts parse; an update keeps the options the user chose; the setup asks `tvprofile.js`; the debloat's `/etc/hosts` lines (the country servers, on a file) and fallback; the language helpers of `jtool.js`. |
 | `manager.test.js` | Options, keys and the Input-key modes in the manager API; the settings store and its change log. |
 | `updates.test.js` | Update checks against a stand-in for the GitHub API: stable and test channels, builds of one version, a dropped connection. |
 | `fetch.test.js`, `netcompat.test.js`, `diag.test.js` | The HTTP client (redirects, gzip, limits, dropped connections, time limits), the Node 8 compatibility layer, starting programs. |
+| `pagekey.test.js` | Who may use the service: `Host`, the key in the installed pages, when a page without it is refused and what opens the service again. `node tools/key-check.mjs` tries it in a browser, with a web page that attacks. |
 | `live.test.js`, `theme.test.js`, `voice.test.js`, `notifyapi.test.js`, `picker.test.js` | One feature each. |
 
 A fix needs a test that fails without it, whenever the bug can be reproduced without a TV.

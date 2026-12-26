@@ -24,6 +24,9 @@ The first server added is the one used. Add more (other countries) the same way 
 | **Pause for apps** | Lists the apps that pause the VPN. Choose them in an app's menu (hold OK on it): **Pause the VPN while open**. While that app is in front the VPN is off (and so is the kill switch); it comes back when you go to Home or another app. Use it for an app that wants your own address, such as your TV provider's app. |
 | **Remove a server** | Forgets the server and deletes its file. Removing the last one turns the VPN off. |
 
+When the TV cannot read its list of servers for a moment, the menu says so, a running tunnel and the kill switch stay, and no server can be added,
+removed or chosen until it can. Turning the VPN off always works.
+
 ## What goes through it
 
 - **All of the TV's IPv4 traffic**, the TV's own internet check and its DNS questions included: DNS goes to the server's DNS (Proton's

@@ -52,9 +52,13 @@ body {
 }
 #info {
   margin-top: 40px;
+  white-space: pre-line;
   font-size: 30px;
   line-height: 1.5;
   color: var(--ink2);
+}
+#info.small {
+  font-size: 24px;
 }
 #info b {
   display: block;
@@ -349,6 +353,7 @@ function build() {
   rows = [];
   if (phoneRows()) return;
   if (memoryRows()) return;
+  if (removalRows()) return;
   if (view === 'share') {
     rows.push({ label: 'Close', fn: closeShare });
     return;
@@ -830,21 +835,22 @@ function build() {
     rows.push({ label: 'Share log', sub: 'QR code for your phone', fn: openShare });
     return;
   }
-  if (view === 'confirm-home' || view === 'confirm-uninstall') {
-    var un = view === 'confirm-uninstall',
-      on = !(st.home && st.home.enabled);
+  if (view === 'confirm-home') {
+    var on = !(st.home && st.home.enabled);
     rows.push({ label: 'Cancel', fn: pop });
     rows.push({
-      label: un ? 'Yes, remove CleanYourTV' : on ? 'Yes, use CleanYourTV as Home' : 'Yes, use LG’s Home',
-      sub: un ? 'settings and apps are deleted; the TV restarts' : 'the TV restarts',
+      label: on ? 'Yes, use CleanYourTV as Home' : 'Yes, use LG’s Home',
+      sub: 'the TV restarts',
       fn: function () {
-        api(un ? '/api/manager/uninstall' : '/api/manager/home', un ? {} : { enabled: on }).catch(function () {});
+        api('/api/manager/home', { enabled: on })
+          .then(function (answer) {
+            if (answer.error) banner(answer.error, 'err');
+          })
+          .catch(function () {
+            banner('The service did not answer', 'err');
+          });
         banner(
-          un
-            ? 'Removing CleanYourTV… the TV restarts in a moment and LG’s Home comes back.'
-            : on
-              ? 'Switching to CleanYourTV… the TV restarts in a moment.'
-              : 'Switching to LG’s Home… the TV restarts in a moment.',
+          on ? 'Switching to CleanYourTV… the TV restarts in a moment.' : 'Switching to LG’s Home… the TV restarts in a moment.',
           'work'
         );
       },
@@ -930,9 +936,13 @@ function build() {
       sub: 'the address, the channel list, the guide and your favourites are deleted',
       fn: function () {
         api('/api/live/reset', {}).then(
-          function () {
-            banner('Playlist removed', 'ok');
-            pop();
+          function (r) {
+            // the TV's disk may refuse it: then the playlist is still there
+            if (r.error) banner(r.error.charAt(0).toUpperCase() + r.error.slice(1), 'err');
+            else {
+              banner('Playlist removed', 'ok');
+              pop();
+            }
             liveRefresh();
           },
           function () {
@@ -983,6 +993,13 @@ function build() {
       sub: 'optional · ' + (st.keys && st.keys.home ? 'now: ' + st.keys.home : 'not learned'),
       fn: function () {
         openKeys('home');
+      },
+    });
+    rows.push({
+      label: 'Shortcuts on Switch',
+      sub: onoff(st.options.switchMore === true),
+      fn: function () {
+        opt({ switchMore: st.options.switchMore !== true });
       },
     });
     rows.push({ sep: true });
@@ -1044,6 +1061,7 @@ function build() {
         }
       : null,
   });
+  updateRows(fe, sv);
   rows.push({
     label: 'Check for updates',
     dim: busy,
@@ -1073,9 +1091,11 @@ function build() {
       st.home && st.home.chooser
         ? st.home.chooser === 'com.cleanyourtv.calm'
           ? 'Calm'
-          : st.home.chooser === 'com.ecklf.luma'
-            ? 'Luma'
-            : st.home.chooser
+          : st.home.chooser === 'com.cleanyourtv.calm.native'
+            ? 'Calm (native)'
+            : st.home.chooser === 'com.ecklf.luma'
+              ? 'Luma'
+              : st.home.chooser
         : onoff(st.home && st.home.enabled),
     fn: function () {
       if (st.home && st.home.chooser) return launch('org.webosbrew.homechooser');
@@ -1143,8 +1163,116 @@ function build() {
   rows.push({ label: 'Share log', sub: 'QR code for your phone', fn: openShare });
   rows.push({
     label: 'Uninstall',
+    sub: 'compare first',
+    fn: openRemoval,
+  });
+}
+
+// what there is to say about updates: one that failed, parts that do not belong together, what is new, and whether to tell
+var NEWS = { off: 'Off', daily: 'Every day', weekly: 'Every week' };
+// what there is to say about the installed Calm Home, its Live TV and this service (helper/matched.js), null when they belong together
+function partsNews(m) {
+  var name = function (part) {
+      return part === 'live' ? 'Live TV' : 'service';
+    },
+    needs = m.needs || [],
+    home = 'The installed Calm Home' + (m.home ? ' ' + m.home : ''),
+    same = 'Install the packages of the same version.',
+    lacks = needs
+      .map(function (n) {
+        return name(n.part) + ' ' + n.want + ' (here: ' + (n.have || 'none') + ')';
+      })
+      .join(' and ');
+  // first of all: the rest is about a process that will not be there after a restart
+  if (m.service.replaced)
+    return {
+      t: 'Restart to finish the update',
+      sub: 'Service ' + m.service.version,
+      d:
+        'New files of the service are in place, but the earlier one (' +
+        m.service.version +
+        ') is still running. Restart the TV. Until then, new functions can be missing.',
+    };
+  if (m.state === 'incompatible')
+    return {
+      t: 'Home and the service do not fit',
+      sub: 'Service ' + m.service.version,
+      d:
+        home +
+        ' and the service ' +
+        m.service.version +
+        ' do not understand each other. Apps and inputs still open, and Home keeps its settings itself. Named actions, the dashboard and changes ' +
+        'from a paired device do not reach it. ' +
+        (lacks ? 'It was made for ' + lacks + '. ' : '') +
+        same,
+    };
+  if (needs.length)
+    return {
+      t: 'Home needs other versions',
+      sub: needs
+        .map(function (n) {
+          return (n.part === 'live' ? 'Live TV ' : 'Service ') + n.want;
+        })
+        .join(' \u00B7 '),
+      d: home + ' was made for ' + lacks + '. It works, but some functions can be missing. ' + same,
+    };
+  if (m.state === 'mixed')
+    return {
+      t: 'Home has parts of another build',
+      sub: m.mixed.map(name).join(' \u00B7 '),
+      d:
+        home +
+        ' is of build ' +
+        m.build.slice(0, 7) +
+        '. Of another build: ' +
+        m.mixed
+          .map(function (p) {
+            return name(p) + ' (' + (p === 'live' ? m.liveBuild : m.service.build).slice(0, 7) + ')';
+          })
+          .join(' and ') +
+        '. The versions are the same, so it should work. For a trial, install all packages of one build.',
+    };
+  if (m.state === 'unknown')
+    return {
+      t: 'Home does not say what it needs',
+      sub: m.home || 'Version unknown',
+      d:
+        home +
+        {
+          home: ' does not say its version.',
+          absent: ' does not say which service and Live TV it was made for.',
+          damaged: ' has a damaged list of what it was made for.',
+          incomplete: ' has an incomplete list of what it was made for, as the first test builds do.',
+          newer: ' is newer than this service can read.',
+        }[m.why] +
+        ' Nobody can tell whether the parts belong together. ' +
+        same,
+    };
+  return null;
+}
+function updateRows(fe, sv) {
+  var last = st.last,
+    parts = st.matched ? partsNews(st.matched) : null,
+    offered = st.release && (fe.updateTo || sv.updateTo) ? st.release : null,
+    notes = offered ? offered.notes : last && last.ok ? last.notes : '',
+    version = offered ? sv.updateTo || fe.updateTo : last && last.to,
+    news = NEWS[st.options.updateNews] ? st.options.updateNews : 'off';
+  if (last && !last.ok)
+    rows.push({
+      label: 'The last update failed',
+      sub: (last.what === 'service' ? 'Service ' : 'Launcher ') + last.to,
+      info: {
+        t: 'The last update failed',
+        d: 'Reason: ' + last.why + '. Your settings are unchanged. You can try again with the row above.',
+      },
+    });
+  if (parts) rows.push({ label: parts.t, sub: parts.sub, info: { t: parts.t, d: parts.d } });
+  if (notes) rows.push({ label: 'What is new', sub: version || '', info: { t: 'What is new in ' + version, d: notes, small: true } });
+  rows.push({
+    label: 'Tell me about updates',
+    sub: NEWS[news],
     fn: function () {
-      push('confirm-uninstall');
+      opt({ updateNews: { off: 'weekly', weekly: 'daily', daily: 'off' }[news] });
     },
   });
 }
@@ -1155,6 +1283,8 @@ var INFO = {
   'Service':
     'The background service behind the launcher: Live TV, picture notifications, the Input key, these updates. A failed update restores the previous files.',
   'Check for updates': 'Looks for a newer release on GitHub. Nothing is installed until you choose an update.',
+  'Tell me about updates':
+    'Off: only this screen looks for updates. Every week or every day: the service asks GitHub that often and shows one card on Home for each new version. Nothing is downloaded or installed until you choose it here.',
   'Update channel':
     'Stable releases are what most people want. A test build is a change someone asks you to try, built from a branch of the repository; it can be less finished. Choose a test build here, then use the Launcher and Service rows to install it. Going back to Stable offers the latest release again.',
   'Go back to launcher': 'Swaps the previous launcher version back in. The newer one stays available as an update.',
@@ -1209,8 +1339,11 @@ var INFO = {
     'The remote\u2019s Input button opens our Inputs list over the running app instead of LG\u2019s picker. Open this screen to switch it off or to learn the button.',
   'Share log':
     'Shows a QR code. Scan it with a phone on the same Wi-Fi to copy a report for a bug report. Addresses and URL paths are masked; the page closes after ten minutes.',
-  'Uninstall': 'Removes the apps, the boot scripts and your settings, then restarts the TV so LG\u2019s Home comes back.',
+  'Uninstall':
+    'Shows what stays and what goes before anything is removed. You can keep your settings for a new setup. Separate apps and the Home Chooser selection stay.',
   'Input key opens our Inputs list': 'On: pressing Input shows our Inputs list. Off: LG\u2019s picker comes back at once.',
+  'Shortcuts on Switch':
+    'On: the Switch panel also has Inputs, Quick settings and Network beside Find. Off: Switch stays as small as it is. The buttons that open them now keep working either way.',
   'Learn the Input key':
     'Reads the code of your remote\u2019s Input button from the hook, then tests that our list opens. The default is 241. Clear goes back to it.',
   'Live TV': 'Settings for Live TV: switch it on or off, set up or remove your playlist, refresh the guide and learn the Guide key.',
@@ -1229,7 +1362,6 @@ var INFO = {
   'Learn the Home key': 'Optional. Records the Home button\u2019s code. The Home key keeps working exactly as before.',
   'Back': 'Back to the main list.',
   'Cancel': 'Nothing changes.',
-  'Yes, remove CleanYourTV': 'Deletes the apps, the boot scripts and the settings, then restarts the TV.',
   'Yes, use CleanYourTV as Home': 'Restarts the TV; this launcher is Home after it starts.',
   'Yes, use LG\u2019s Home': 'Restarts the TV; LG\u2019s own Home is Home after it starts. You can switch back here.',
   'Update to': 'A newer package is available. Install it before the setup: it may contain fixes for your firmware.',
@@ -1273,8 +1405,16 @@ function scrollList() {
   wrap.classList.toggle('mu', listY > 0);
   wrap.classList.toggle('md', listY + wh < lh - 2);
 }
+/* the focus is on a row, also when rows came or went since it was set: the one above, else the one below */
+function land() {
+  var i = Math.min(idx, rows.length - 1);
+  while (i > 0 && rows[i].sep) i--;
+  while (i >= 0 && i < rows.length - 1 && rows[i].sep) i++;
+  idx = Math.max(i, 0);
+}
 function draw() {
   var h = '';
+  land();
   rows.forEach(function (r, i) {
     h += r.sep
       ? '<div class="sep"></div>'
@@ -1311,6 +1451,7 @@ function draw() {
   var inf = infoFor(rows[idx]),
     ie = $('info');
   ie.textContent = '';
+  ie.className = inf && inf.small ? 'small' : '';
   $('sub').style.wordBreak = '';
   if (view === 'notifyhow' || view === 'voicehow') {
     $('sub').textContent = kText;
@@ -1347,7 +1488,7 @@ function draw() {
     return;
   }
   if (view === 'theme') {
-    $('sub').textContent = 'Choose how Home looks. The change shows the next time you open Home.';
+    $('sub').textContent = themeText();
     return;
   }
   if (view === 'accent') {
@@ -1386,8 +1527,9 @@ function draw() {
     ie.appendChild(b);
     ie.appendChild(document.createTextNode(inf.d));
   }
-  if (view === 'phone') {
-    $('sub').textContent = 'Phone remote';
+  if (view === 'phone' || view === 'phone-device') {
+    var pd = view === 'phone-device' && phoneFind();
+    $('sub').textContent = pd ? pd.name + ' · ' + phoneLeft(pd.expires) : 'Phone remote';
     return;
   }
   if (view === 'inputkey') {
@@ -1398,8 +1540,8 @@ function draw() {
     $('sub').textContent = view === 'preload' ? 'Apps kept ready' : view === 'zram' ? 'Compressed memory' : 'Memory and ads';
     return;
   }
-  if (view === 'confirm-home' || view === 'confirm-uninstall') {
-    $('sub').textContent = view === 'confirm-uninstall' ? 'Remove CleanYourTV?' : 'Switch Home?';
+  if (view === 'confirm-home' || view === 'confirm-uninstall' || view === 'removal') {
+    $('sub').textContent = view !== 'confirm-home' ? 'Remove CleanYourTV?' : 'Switch Home?';
     return;
   }
   if (!offline && st) {
@@ -1559,11 +1701,24 @@ function openTheme() {
     }
   );
 }
+/* The native Home has a Style list of its own. It follows the theme chosen here only until it has settings of its own (helper/native.js) */
+function ownDesigns() {
+  return !!(st && st.home && st.home.chooser === 'com.cleanyourtv.calm.native');
+}
+function themeText() {
+  return ownDesigns()
+    ? 'Your Home, Calm (native), has its own designs: on Home, Customise > Style. It follows the theme chosen here only until you change a first setting there.'
+    : 'Choose how Home looks. The change shows the next time you open Home.';
+}
 function setTheme(b) {
   var n = b.name;
   delete b.name;
   banner('Getting ' + n + '\u2026', 'work');
-  themeCall('/api/theme/set', b, n + ' applied. Open Home to see it.');
+  themeCall(
+    '/api/theme/set',
+    b,
+    n + (ownDesigns() ? ' chosen. Calm (native) shows it only while it has no settings of its own.' : ' applied. Open Home to see it.')
+  );
 }
 function themeCall(path, b, msg, back) {
   api(path, b, 60000).then(
@@ -1922,6 +2077,7 @@ function memoryRows() {
         pre && pre.available
           ? function () {
               push('preload');
+              if (pre.error) banner(pre.error, 'err');
             }
           : null,
     });
@@ -2008,12 +2164,22 @@ function memoryRows() {
           return a.saved;
         });
         banner('Putting every app back to what LG set\u2026', 'work');
-        var next = function () {
+        // one that failed keeps its mark, and what was said about it is shown at the end
+        var error = '',
+          note = '';
+        var next = function (r) {
+          if (r) {
+            error = error || r.error || '';
+            note = note || r.note || '';
+          }
           var a = todo.shift();
-          if (a) api('/api/preload', { id: a.id, reset: true }).then(next, next);
+          if (a)
+            api('/api/preload', { id: a.id, reset: true }).then(next, function () {
+              next({ error: 'The service did not answer' });
+            });
           else
             memLoad(function () {
-              banner('Back to what LG set', '');
+              banner(error || note || 'Back to what LG set', error ? 'err' : '');
               build();
               draw();
             });
@@ -2048,6 +2214,235 @@ function memoryRows() {
   }
   return false;
 }
+/* Uninstall: what stays and what goes, compared before anything is asked for. The service says it (helper/removal.js, preview); looking changes
+   nothing. Without an answer nothing is claimed, and only the removal of everything is offered, as it always was.
+   shown: the answer that is being confirmed. Yes counts only while the last answer is the same, and the service compares it once more.
+   sent: '', 'asking' while the request is on its way, 'started' */
+var removal = { seen: null, asked: false, keep: false, round: 0, shown: null, sent: '', timer: 0 };
+var REMOVAL_KINDS = {
+  settings: 'your settings',
+  voiceKeys: 'voice keys',
+  usage: 'usage history',
+  native: 'the native Home\u2019s settings',
+  actions: 'your actions',
+  pictures: 'your pictures',
+  devices: 'paired devices',
+  guest: 'guest Wi-Fi',
+  calendar: 'calendar address',
+  fetched: 'dashboard data',
+  notifyToken: 'notification token',
+  live: 'Live TV sources',
+  vpn: 'VPN servers',
+  voice: 'the speech recogniser',
+};
+var REMOVAL_HOMES = {
+  lg: 'LG\u2019s Home',
+  classic: 'Classic',
+  native: 'the native Home',
+  live: 'Live TV',
+  luma: 'Luma',
+  chooser: 'Home Chooser',
+  other: 'the Home you chose',
+};
+function removalView() {
+  return view === 'removal' || view === 'confirm-uninstall';
+}
+function removalLoad(quiet) {
+  var round = ++removal.round,
+    done = function (r) {
+      if (round !== removal.round) return;
+      var s = r && r.kinds ? r : null;
+      removal.asked = false;
+      if (s || !removal.sent) removal.seen = s; /* a removal stops the service: what was seen stays on the screen */
+      if (!removalView()) return;
+      if (removal.sent === 'started' && s && !s.running) {
+        removal.sent = '';
+        banner('The removal stopped. The reason is in /media/developer/cytv-setup.log.', 'err');
+        if (view === 'confirm-uninstall') removalBack();
+      }
+      /* the service can come back, or stop, while nobody touches the remote */
+      if (!s || removal.sent)
+        removal.timer = setTimeout(function () {
+          if (removalView()) removalLoad(true);
+        }, 5000);
+      if (view === 'confirm-uninstall' && !removal.sent && JSON.stringify(s) !== JSON.stringify(removal.shown)) {
+        banner(s ? 'What is there has changed. Look again.' : 'The service did not answer', 'err');
+        removalBack();
+      }
+      build();
+      draw();
+    };
+  clearTimeout(removal.timer);
+  if (!quiet) {
+    removal.seen = null;
+    removal.asked = true;
+    if (removalView()) {
+      build();
+      draw();
+    }
+  }
+  api('/api/manager/removal', null, 10000).then(done, function () {
+    done(null);
+  });
+}
+function openRemoval() {
+  if (removal.sent === 'started') removal.sent = '';
+  removalLoad();
+  push('removal');
+}
+/* from the question to the comparison, on its first row */
+function removalBack() {
+  pop();
+  idx = 0;
+}
+function removalStart() {
+  if (removal.sent) return;
+  removal.sent = 'asking';
+  removal.round++; /* an answer that is still on its way is of before this */
+  clearTimeout(removal.timer);
+  build();
+  draw();
+  banner('Checking the selected Home\u2026', 'work');
+  var failed = function (why) {
+    removal.sent = '';
+    banner(why, 'err');
+    if (view === 'confirm-uninstall') removalBack();
+    if (!removalView()) return;
+    removalLoad();
+  };
+  /* Keeping has a request of its own: a service from before it knows none of that name and starts nothing */
+  api(removal.keep ? '/api/manager/uninstall-keep' : '/api/manager/uninstall', removal.shown ? { seen: removal.shown.id } : {}).then(
+    function (r) {
+      if (!r || r.returnValue !== true)
+        return failed(
+          removal.keep && r && r.error === 'unknown action'
+            ? 'This service cannot keep the settings. Nothing was removed.'
+            : (r && r.error) || 'The service did not answer'
+        );
+      removal.sent = 'started';
+      banner('Removal requested. The TV will restart when removal finishes.', 'work');
+      if (removalView()) removalLoad(true);
+    },
+    function () {
+      failed('The service did not answer');
+    }
+  );
+}
+/* the names of what is there, or could be */
+function removalNames(stays) {
+  return removal.seen.kinds
+    .filter(function (k) {
+      return k.there !== false && (stays === undefined || k.stays === stays);
+    })
+    .map(function (k) {
+      return REMOVAL_KINDS[k.id] || 'more';
+    });
+}
+function removalHas(id) {
+  return removal.seen.kinds.some(function (k) {
+    return k.id === id && k.there !== false;
+  });
+}
+function removalText(keep) {
+  var s = removal.seen;
+  if (!s)
+    return removal.asked
+      ? 'Looking at what is there\u2026'
+      : 'The service did not say what is there.' + (keep ? '' : ' This removes all settings, keys and paired devices.');
+  if (s.issue) return s.issue;
+  if (keep && s.keepIssue) return s.keepIssue + '\n\nNothing has changed.';
+  var stay = keep ? removalNames(true) : [],
+    go = removalNames(keep ? false : undefined);
+  if (keep && !stay.length) return 'There are no settings to keep.';
+  var unsure = s.kinds.some(function (k) {
+    return k.there === null;
+  })
+    ? ' Not all of it could be checked.'
+    : '';
+  if (!keep) return 'Goes: ' + (go.join(', ') || 'no settings are there') + '.\n\nNone of it can be brought back.' + unsure;
+  return (
+    'Stays: ' +
+    stay.join(', ') +
+    '.\n\n' +
+    (go.length ? 'Goes: ' + go.join(', ') + '.\n\n' : '') +
+    'A new setup finds what stays.' +
+    (removalHas('devices') ? ' Devices have to be paired again.' : '') +
+    (removalHas('voiceKeys') ? ' Voice keys stay on this TV: remove everything before you give it away.' : '') +
+    '\n\nA copy is made first. If there is no room for it, your settings and the apps stay.' +
+    unsure
+  );
+}
+function removalAbout() {
+  var s = removal.seen,
+    d = 'Nothing is removed yet. Either way the service, this app, the Inputs list and picture notifications go, and the TV restarts.';
+  if (!s) return d + '\n\n' + removalText(true);
+  if (s.apps.length)
+    d +=
+      '\n\nThese apps stay, without what the service does for them: ' +
+      s.apps
+        .map(function (a) {
+          return REMOVAL_HOMES[a];
+        })
+        .join(', ') +
+      '.';
+  return (
+    d +
+    '\n\n' +
+    (s.issue || (s.home === 'unknown' ? 'Which Home opens afterwards cannot be told.' : 'Home afterwards: ' + REMOVAL_HOMES[s.home] + '.'))
+  );
+}
+/* the rows of the comparison and of the question; true when this is the view */
+function removalRows() {
+  if (!removalView()) return false;
+  var s = removal.seen,
+    wait = removal.asked || removal.sent,
+    canKeep = s && !s.issue && !s.keepIssue && removalNames(true).length;
+  if (view === 'confirm-uninstall') {
+    rows.push({ label: removal.sent ? 'Back' : 'Cancel', fn: pop });
+    rows.push({
+      label: removal.keep ? 'Yes, remove it and keep my settings' : 'Yes, remove CleanYourTV',
+      sub: removal.sent ? 'requested' : wait ? 'looking again\u2026' : removal.keep ? 'the TV restarts' : 'settings too, the TV restarts',
+      dim: !!wait,
+      info: { t: removal.keep ? 'Keep my settings' : 'Remove everything', d: removalText(removal.keep) },
+      fn: wait ? null : removalStart,
+    });
+    return true;
+  }
+  rows.push({ label: 'Back', info: { t: 'What happens', d: removalAbout() }, fn: pop });
+  rows.push({ sep: true });
+  [true, false].forEach(function (keep) {
+    var can = !wait && (keep ? canKeep : !(s && s.issue));
+    rows.push({
+      label: keep ? 'Keep my settings' : 'Remove everything',
+      sub: can
+        ? keep
+          ? 'for a new setup'
+          : 'settings too'
+        : wait
+          ? '\u2026'
+          : !s
+            ? 'cannot be told'
+            : s.issue || s.keepIssue
+              ? 'not possible now'
+              : 'nothing to keep',
+      dim: !can,
+      info: { t: keep ? 'Keep my settings' : 'Remove everything', d: removalText(keep) },
+      fn: can
+        ? function () {
+            removal.keep = keep;
+            removal.shown = s;
+            banner('');
+            push('confirm-uninstall');
+          }
+        : null,
+    });
+  });
+  return true;
+}
+/* back from Home Chooser: another Home can be chosen now */
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && removalView() && removal.sent !== 'asking') removalLoad(!!removal.sent);
+});
 function refreshDone() {
   load(true);
 }
@@ -2568,12 +2963,19 @@ function closeShare() {
   rootExec('pkill -f "[s]harelog.js"; rm -f /tmp/cytv-sharelog.json');
   pop();
 }
-/* A QR code and TV approval grant one temporary remote session. Close an unused invitation on Back or hide. */
+/* Phone remote: a QR code and an approval on the TV give a device access. Each device has its own permissions and end, changed or revoked
+   here (helper/phone.js, helper/devices.js). An unused invitation is closed on Back or hide. */
 var phoneState = null,
   phoneRound = 0,
   phoneCode = '',
   phoneApproving = false,
+  phoneDevice = '',
   phoneTimer = 0;
+var PHONE_TERMS = [
+  ['session', 'For 8 hours'],
+  ['week', 'For 7 days'],
+  ['month', 'For 30 days'],
+];
 function openPhone() {
   api('/api/phone').then(
     function (x) {
@@ -2594,7 +2996,8 @@ function stopPhone() {
         idx = 0;
         build();
         draw();
-        banner('Phone remote off. Access revoked.', 'ok');
+        if (x.error) banner(x.error, 'err');
+        else banner('Phone remote off. Access revoked.', 'ok');
       }
     },
     function () {
@@ -2602,30 +3005,159 @@ function stopPhone() {
     }
   );
 }
-function phoneRows() {
-  if (view !== 'phone') return false;
-  var on = phoneState && (phoneState.paired || phoneState.pairing);
-  rows.push(
-    on
-      ? {
-          label: 'Turn off and revoke access',
-          sub: phoneState.paired ? 'paired' : 'pairing',
-          info: {
-            t: 'End the session',
-            d: 'Disconnect the paired phone and close the network port immediately. A new QR code is required to reconnect.',
-          },
-          fn: stopPhone,
-        }
-      : {
-          label: 'Pair a phone',
-          sub: 'off · scan a QR code',
-          info: {
-            t: 'Temporary access',
-            d: 'Control Home, Switch and Find from a phone on your private network. A single phone can pair for up to eight hours. The remote is off after a service restart.',
-          },
-          fn: pairPhone,
-        }
+/* how long a device still has access: "8 h", "12 days" */
+function phoneLeft(t) {
+  var h = Math.max(1, Math.round((t - Date.now()) / 3600000));
+  return h < 48 ? h + ' h left' : Math.round(h / 24) + ' days left';
+}
+function phoneFind() {
+  return ((phoneState && phoneState.devices) || []).filter(function (d) {
+    return d.id === phoneDevice;
+  })[0];
+}
+function phoneCall(body, done) {
+  api('/api/phone', body).then(
+    function (x) {
+      if (x.error && !x.devices) return banner(x.error, 'err');
+      phoneState = x;
+      if (view === 'phone-device' && !phoneFind()) {
+        pop();
+        if (x.error) idx = 0; // what is left to do comes first
+        draw();
+      } else if (view === 'phone' || view === 'phone-device') {
+        build();
+        draw();
+      }
+      if (x.error) banner(x.error, 'err');
+      else if (done) banner(done, 'ok');
+    },
+    function () {
+      banner('Could not reach the service. Check the remote again.', 'err');
+    }
   );
+}
+function openDevice(id) {
+  phoneDevice = id;
+  push('phone-device');
+}
+function phoneDeviceRows() {
+  var d = phoneFind(),
+    all = (phoneState && phoneState.permissions) || {};
+  if (!d) {
+    rows.push({ label: 'Back', fn: pop });
+    return;
+  }
+  Object.keys(all).forEach(function (p) {
+    var on = d.permissions.indexOf(p) >= 0;
+    rows.push({
+      label: all[p],
+      sub: on ? 'allowed' : 'no',
+      info: { t: d.name, d: phoneHelp(p) },
+      fn: function () {
+        var next = d.permissions.filter(function (x) {
+          return x !== p;
+        });
+        phoneCall({ op: 'device', id: d.id, permissions: on ? next : next.concat(p) });
+      },
+    });
+  });
+  rows.push({ sep: 1 });
+  PHONE_TERMS.forEach(function (t) {
+    rows.push({
+      label: t[1],
+      sub: t[0] === 'session' ? '' : 'also after a restart',
+      info: {
+        t: 'How long',
+        d: 'The time starts now. ' + d.name + ' has ' + phoneLeft(d.expires).replace(' left', '') + ' left at the moment.',
+      },
+      fn: function () {
+        phoneCall({ op: 'device', id: d.id, term: t[0] }, t[1] + ', from now');
+      },
+    });
+  });
+  rows.push({ sep: 1 });
+  rows.push({
+    label: 'Revoke access',
+    info: { t: d.name, d: 'Its access ends at once. It needs a new QR code to come back.' },
+    fn: function () {
+      phoneCall({ op: 'revoke', id: d.id }, 'Access revoked');
+    },
+  });
+  rows.push({ label: 'Back', fn: pop });
+}
+function phoneHelp(p) {
+  return {
+    navigate: 'Arrows, OK, Back, Home and Switch, in Calm and in the Switch panel only.',
+    type: 'Text typed on the device appears in Find on the TV.',
+    open: 'The apps of the dock appear as buttons on the device.',
+    volume: 'Louder, quieter and mute.',
+    media: 'Play, pause and stop in the app on screen.',
+    inputs: 'Change to a connected HDMI device.',
+    power: 'Turns the TV off after a second tap on the device.',
+    control:
+      'The buttons of the remote in every app, also in LG’s settings. Only not in this manager and the Homebrew Channel. Allow it for people you would give the remote to.',
+    preview:
+      'A small picture of the screen, at most every two seconds. The TV shows a notice when somebody looks. No picture while codes or settings are on screen. Protected films stay black.',
+    settings: 'Dock, icons, names, theme and shortcuts of Home, with export and restore.',
+  }[p];
+}
+function phoneRows() {
+  if (view === 'phone-device') {
+    phoneDeviceRows();
+    return true;
+  }
+  if (view !== 'phone') return false;
+  var list = (phoneState && phoneState.devices) || [],
+    wrong = phoneState && phoneState.error;
+  // until the TV could save or read it, also when this screen is opened again
+  if (wrong) {
+    rows.push({
+      label: 'Try again',
+      sub: phoneState.unsaved ? 'a change is not saved' : 'the devices cannot be read',
+      info: { t: phoneState.unsaved ? 'Not saved yet' : 'Not read yet', d: wrong },
+      fn: function () {
+        phoneCall(null, phoneState.unsaved ? 'Saved' : '');
+      },
+    });
+    rows.push({ sep: 1 });
+  }
+  rows.push({
+    label: list.length ? 'Pair another device' : 'Pair a phone',
+    sub: list.length || wrong ? '' : 'off · scan a QR code',
+    info: {
+      t: 'Pair a phone or a computer',
+      d: 'It controls Home, Switch and Find from your private network. A new device has these three permissions for eight hours. Choose it here afterwards to allow more or a longer time.',
+    },
+    fn: pairPhone,
+  });
+  list.forEach(function (d) {
+    rows.push({
+      label: d.name,
+      sub: phoneLeft(d.expires),
+      info: {
+        t: d.name,
+        d:
+          'May do: ' +
+          (d.permissions
+            .map(function (p) {
+              var t = phoneState.permissions[p];
+              return t.charAt(0).toLowerCase() + t.slice(1);
+            })
+            .join(', ') || 'nothing') +
+          '. Choose it to change this or to revoke its access.',
+      },
+      fn: function () {
+        openDevice(d.id);
+      },
+    });
+  });
+  if (list.length || wrong)
+    rows.push({
+      label: 'Turn off and revoke access',
+      sub: list.length > 1 ? list.length + ' devices' : '',
+      info: { t: 'End all access', d: 'Disconnects every device and closes the network port at once.' },
+      fn: stopPhone,
+    });
   rows.push({ label: 'Back', fn: pop });
   return true;
 }
@@ -2661,10 +3193,10 @@ function approvePhone() {
   api('/api/phone', { op: 'approve', confirmation: phoneCode }).then(
     function (x) {
       if (n !== phoneRound) return;
-      if (x.paired) {
+      if (x.device) {
         phoneState = x;
         closeShare();
-        banner('Paired for up to eight hours. Press Home on the phone.', 'ok');
+        banner('Paired for eight hours. Press Home on the phone.', 'ok');
       } else {
         phoneApproving = false;
         $('sharemsg').textContent = x.error || 'Could not approve. Press Back and try again.';
@@ -2696,21 +3228,18 @@ function pairPhone() {
     api('/api/phone').then(
       function (x) {
         if (!current()) return;
-        if (x.paired || !x.pairing) {
+        if (!x.pairing) {
           phoneState = x;
           closeShare();
-          banner(
-            x.paired ? 'Paired for up to eight hours. Press Home on the phone.' : 'Pairing expired. Try again.',
-            x.paired ? 'ok' : 'err'
-          );
+          banner('Pairing expired. Try again.', 'err');
         } else {
           if (x.confirmation && !phoneCode) {
             phoneCode = x.confirmation;
             $('qr').width = 1;
             $('qrbox').style.visibility = 'hidden';
-            $('share').querySelector('h2').textContent = 'Allow this phone?';
+            $('share').querySelector('h2').textContent = 'Allow this ' + (x.kind && x.kind !== 'Phone' ? x.kind : 'phone') + '?';
             $('share').querySelector('ol').innerHTML =
-              '<li>Check that the same code appears on your phone.</li><li>Only if the codes match, press <b>OK</b> on the remote.</li><li>Press <b>Back</b> to cancel. Access lasts up to eight hours.</li>';
+              '<li>Check that the same code appears on your phone.</li><li>Only if the codes match, press <b>OK</b> on the remote.</li><li>It may then use Home, Switch, Find and the dock for eight hours. Press <b>Back</b> to cancel.</li>';
             $('sharemsg').textContent = 'Phone confirmation code';
             $('shareurl').textContent = phoneCode;
             $('shareclose').textContent = 'OK · Allow this phone';

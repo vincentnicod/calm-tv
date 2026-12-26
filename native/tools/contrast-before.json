@@ -1,0 +1,134 @@
+{
+  "lin | menu, off | 22": {
+    "ratio": 2.41,
+    "low": 28,
+    "of": 28,
+    "view": "lin-actions"
+  },
+  "editorial | dock | 64": {
+    "ratio": 2.58,
+    "low": 17,
+    "of": 17,
+    "view": "editorial-home"
+  },
+  "editorial | bar | 16": {
+    "ratio": 2.64,
+    "low": 2,
+    "of": 34,
+    "view": "editorial-weather"
+  },
+  "editorial | dock | 15": {
+    "ratio": 2.85,
+    "low": 17,
+    "of": 17,
+    "view": "editorial-grid"
+  },
+  "still | menu, focus | 22": {
+    "ratio": 3.2,
+    "low": 1,
+    "of": 1,
+    "view": "still-customise"
+  },
+  "editorial | menu, off | 22": {
+    "ratio": 3.36,
+    "low": 4,
+    "of": 4,
+    "view": "editorial-actions"
+  },
+  "midnight | menu, off | 22": {
+    "ratio": 3.37,
+    "low": 4,
+    "of": 4,
+    "view": "midnight-actions"
+  },
+  "calm | menu, off | 22": {
+    "ratio": 3.45,
+    "low": 4,
+    "of": 4,
+    "view": "calm-actions"
+  },
+  "warm | menu, off | 22": {
+    "ratio": 3.46,
+    "low": 4,
+    "of": 4,
+    "view": "warm-actions"
+  },
+  "verre | menu, off | 22": {
+    "ratio": 3.5,
+    "low": 4,
+    "of": 4,
+    "view": "verre-actions"
+  },
+  "compact | menu, off | 22": {
+    "ratio": 3.51,
+    "low": 4,
+    "of": 4,
+    "view": "compact-actions"
+  },
+  "large | menu, off | 22": {
+    "ratio": 3.51,
+    "low": 4,
+    "of": 4,
+    "view": "large-actions"
+  },
+  "original | menu, off | 22": {
+    "ratio": 3.51,
+    "low": 4,
+    "of": 4,
+    "view": "original-actions"
+  },
+  "still | menu, off | 22": {
+    "ratio": 3.51,
+    "low": 4,
+    "of": 4,
+    "view": "still-actions"
+  },
+  "classic | menu, off | 22": {
+    "ratio": 3.56,
+    "low": 28,
+    "of": 28,
+    "view": "classic-actions"
+  },
+  "bloom | menu, off | 22": {
+    "ratio": 3.59,
+    "low": 4,
+    "of": 4,
+    "view": "bloom-actions"
+  },
+  "horizon | menu, off | 22": {
+    "ratio": 3.63,
+    "low": 4,
+    "of": 4,
+    "view": "horizon-actions"
+  },
+  "aurore | menu, off | 22": {
+    "ratio": 3.68,
+    "low": 4,
+    "of": 4,
+    "view": "aurore-actions"
+  },
+  "oled | menu, off | 22": {
+    "ratio": 3.69,
+    "low": 4,
+    "of": 4,
+    "view": "oled-actions"
+  },
+  "midnight | menu, focus | 22": {
+    "ratio": 4.1,
+    "low": 1,
+    "of": 1,
+    "view": "midnight-customise"
+  },
+  "compact | menu, focus | 22": {
+    "ratio": 4.37,
+    "low": 2,
+    "of": 2,
+    "view": "compact-customise"
+  },
+  "lin | grid, focus | 22": {
+    "ratio": 4.43,
+    "low": 2,
+    "of": 9,
+    "view": "lin-names"
+  }
+}

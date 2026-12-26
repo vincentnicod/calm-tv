@@ -46,7 +46,12 @@ the files must be the package and launcher names the updater already expects.
   rooted TV.
 - `/media/developer` is world-writable on webOS. The setup removes group and other write access from this project's
   files and keeps the playlist and settings files owner-only, but the parent folder remains writable.
-- The service API refuses requests from web pages (any `http(s)` origin); local apps and scripts are accepted.
+- The service API answers only under `127.0.0.1` and `localhost` and refuses any page with an `http(s)` origin. A sandboxed frame in a
+  web page has the origin `null`, as this project's own pages have. It is refused only once the service can tell the two apart by a key
+  it puts beside its pages: after a restart of the TV, when that key has arrived from Home and from the manager. Until then, and
+  whenever a page of this project was replaced since the last restart, such a frame can use the service. See
+  [docs/security.md](docs/security.md#which-pages-may-use-the-service).
+- Programs on the TV need no key, and another app installed on the TV can read it. Neither is kept out.
 
 ## Reporting
 

@@ -52,6 +52,8 @@ The setup:
 4. replaces LG's Home at boot (in RAM) and starts the service;
 5. checks that the new Home came up. If it did not, it removes the boot scripts and restarts the TV with LG's Home.
 
+If the TV's storage is full, the setup stops at step 2, says so and adds no boot script. Make room and set up again.
+
 Its log is `/media/developer/cytv-setup.log`, kept across the restart, with the service log next to it in
 `cytv-setup.log.service`.
 

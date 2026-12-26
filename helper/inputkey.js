@@ -11,7 +11,8 @@ const fs = require('fs');
 const P = require('./paths'),
   web = require('./web'),
   home = require('./home'),
-  picker = require('./picker');
+  picker = require('./picker'),
+  presses = require('./presses');
 
 const PICKER = 'com.cleanyourtv.picker';
 
@@ -33,10 +34,12 @@ function create(ctx) {
   const ownKeys = () => [on() ? keyCode() : '', voiceKey(), guideKey()].filter(Boolean);
   // an app id, or the Quick settings or Switch panel (scripts/appkey.sh)
   const protectedSwitchKey = code => [keyCode(), String(config.keys().home || ''), '102', '172', '241'].indexOf(code) >= 0;
-  const APP = /^([A-Za-z0-9][\w.\-]{0,119}|__quick|__switch)$/;
-  let learning = null; // {app, state: waiting | saved | taken | timeout | unsupported, code, at}
+  const APP = { test: presses.target };
+  let learning = null; // {app, state: waiting | saved | taken | failed (not saved) | timeout | unsupported, code, at}
   /** @type {any} */
-  let learnT = null;
+  let learnT = null,
+    /** @type {any} */
+    learnEnd = null; // it belongs to one button: the next one gets its own time
   function remapState() {
     const r = remap();
     return {
@@ -45,15 +48,49 @@ function create(ctx) {
       attached: !!(inputhook.hookInfo && inputhook.hookInfo().attached),
     };
   }
-  function saveRemap(fn) {
+  // one place changes the buttons: their apps (remap) and what else they do (presses.js). The last ten changes can be taken back
+  const before = [];
+  const snapshot = c => JSON.stringify([c.remap || {}, c.presses || {}]);
+  function remember(was) {
+    before.push(was);
+    if (before.length > 10) before.shift();
+  }
+  function saveRemap(fn, undoing) {
+    let was = '',
+      is = '';
     config.update('remote buttons', c => {
       c.remap = inputhook.cleanRemap(c.remap);
-      fn(c.remap);
+      c.presses = presses.clean(c.presses, c.remap);
+      was = snapshot(c);
+      fn(c.remap, c.presses);
+      c.presses = presses.clean(c.presses, c.remap);
+      is = snapshot(c);
+      if (!Object.keys(c.presses).length) delete c.presses;
     });
+    if (was !== is && !undoing) remember(was);
     ensure();
   }
+  function undo() {
+    if (!before.length) return false;
+    const [r, p] = JSON.parse(String(before.pop()));
+    saveRemap((remap, more) => {
+      for (const o of [remap, more]) for (const k of Object.keys(o)) delete o[k];
+      Object.assign(remap, r);
+      Object.assign(more, p);
+    }, true);
+    return true;
+  }
+  const extra = () => (ctx.feature && ctx.feature('presses')) || null;
+  // the binds: without the buttons that belong to the app in front (LG's own use, a device over CEC, Live TV)
+  const bound = () => {
+    const r = remap(),
+      e = extra();
+    if (e) for (const code of e.spared()) delete r[code];
+    return r;
+  };
   function stopLearning(state) {
     clearInterval(learnT);
+    clearTimeout(learnEnd);
     learnT = null;
     if (learning && learning.state === 'waiting') learning.state = state;
   }
@@ -65,17 +102,23 @@ function create(ctx) {
       if (
         (learning.app === '__switch' && protectedSwitchKey(code)) ||
         ownKeys().indexOf(code) >= 0 ||
-        (inputhook.RESERVED || []).indexOf(+code) >= 0
+        (inputhook.RESERVED || []).indexOf(+code) >= 0 ||
+        (inputhook.foreign && inputhook.foreign(code))
       ) {
         learning.code = code;
         return stopLearning('taken');
       }
       const app = learning.app;
-      saveRemap(r => {
-        for (const k of Object.keys(r)) if (r[k] === app && k !== code) delete r[k]; // one button per app
-        r[code] = app;
-      });
       learning.code = code;
+      try {
+        saveRemap(r => {
+          for (const k of Object.keys(r)) if (r[k] === app && k !== code) delete r[k]; // one button per app
+          r[code] = app;
+        });
+      } catch (e) {
+        console.error('remote buttons: button ' + code + ' could not be saved: ' + (e.code || e.message));
+        return stopLearning('failed');
+      }
       console.log('remote buttons: button ' + code + ' now opens ' + app);
       return stopLearning('saved');
     }
@@ -84,7 +127,7 @@ function create(ctx) {
   // overlay, ondemand or launcher: the manager's choice, else this TV's default (tvprofile.js)
   const mode = () => picker.modeOf(config.get().picker || {}, profile.get().pickerMode);
   // with the launcher's list as the target, CleanYourTV has to be the Home: while LG's Home is chosen the key stays with LG
-  const on = () => config.options().inputKey && !(mode() === 'launcher' && fs.existsSync(P.DISABLE) && !home.installed());
+  const on = () => config.options().inputKey && !(mode() === 'launcher' && fs.existsSync(P.DISABLE) && !home.standalone());
   const syncMode = () => {
     try {
       fs.writeFileSync(P.PICKER_MODE, mode() + '\n');
@@ -115,11 +158,12 @@ function create(ctx) {
           return web.json(res, Object.assign(remapState(), { error: 'unsupported' }));
         if (Object.keys(remap()).length >= 12 && Object.keys(remap()).every(k => remap()[k] !== b.learn))
           return web.json(res, Object.assign(remapState(), { error: 'full' }));
-        clearInterval(learnT);
+        if (extra()) extra().endTest('other'); // the next press is learned, not tried
+        stopLearning('cancelled');
         learning = { app: b.learn, state: 'waiting', at: Date.now() };
         inputhook.startLearn('remap');
         learnT = setInterval(pollLearn, 400);
-        setTimeout(() => stopLearning('timeout'), 46000);
+        learnEnd = setTimeout(() => stopLearning('timeout'), 46000);
       } else if (/^\d{1,4}$/.test(String(b.code || ''))) {
         const code = String(b.code);
         if (b.remove === true)
@@ -148,7 +192,8 @@ function create(ctx) {
   function start() {
     if (inputhook.setVoiceKey) inputhook.setVoiceKey(voiceKey);
     if (inputhook.setGuideKey) inputhook.setGuideKey(guideKey);
-    if (inputhook.setRemap) inputhook.setRemap(remap);
+    if (inputhook.setRemap) inputhook.setRemap(bound);
+    if (inputhook.setMore) inputhook.setMore(() => (extra() ? extra().more() : []));
     syncMode();
     // bind the key and keep the hook in LG's input processes (they restart now and then)
     setTimeout(ensure, 500);
@@ -184,6 +229,43 @@ function create(ctx) {
     ensure,
     pickerShownAt: () => pickerShownAt,
     keyCode,
+    // for editor.js: another app for a button that was taught on the TV, or the button given back. New ones are taught there only
+    buttons: remap,
+    accepts: (next, exactly) => {
+      const known = remap(),
+        clean = inputhook.cleanRemap(next);
+      return Object.keys(next).every(
+        code => (exactly || known[code]) && clean[code] === next[code] && !(next[code] === '__switch' && protectedSwitchKey(code))
+      );
+    },
+    // for presses.js
+    change: saveRemap,
+    undo,
+    undoable: () => before.length,
+    taken: ownKeys,
+    teaching: () => !!learning && learning.state === 'waiting',
+    presses: () => presses.clean(config.get().presses, remap()),
+    // One phone save can touch both groups. Publish one undo point only after success.
+    rememberEdit: (buttons, rules) => remember(snapshot({ remap: buttons, presses: rules })),
+    setPresses: (next, exactly, defer) =>
+      saveRemap((r, p) => {
+        const was = Object.keys(p);
+        for (const k of was) delete p[k];
+        Object.assign(p, next);
+        // new uses: a device over CEC and Live TV keep the button, as when it is set on the TV
+        for (const k of Object.keys(p))
+          if (was.indexOf(k) < 0 && !exactly && !p[k].apps) p[k] = Object.assign({}, p[k], { apps: presses.defaults(k) });
+      }, defer),
+    // (`exactly`: as a copy on this TV had them, so also the ones given back since)
+    setButtons: (next, exactly, defer) =>
+      saveRemap(r => {
+        if (exactly) for (const code of Object.keys(next)) if (!r[code]) r[code] = '';
+        for (const code of Object.keys(r)) {
+          const app = next[code];
+          if (!app) delete r[code];
+          else if (APP.test(app) && !(app === '__switch' && protectedSwitchKey(code))) r[code] = app;
+        }
+      }, defer),
   };
 }
 

@@ -2,6 +2,8 @@
 
 - **Black screen after switching or rebooting.** Wait a minute; if it stays black, restart the TV. If the new Home does not come
   up, the setup removes the boot scripts and restarts the TV with LG's Home by itself.
+- **LG's Home stays after a restart.** The launcher on the TV can be incomplete, for example because the storage was full. Then it is not
+  put in place, and `/tmp/cleanyourtv-boot.log` (in **Share log**) says so. Make room, then set up again in the manager app.
 - **It takes about 30 seconds from power-on to Calm TV.** With LG's **Quick Start+** off, every power-on is a full start: LG's own
   start takes about 15 seconds and shows LG's Home, and the Homebrew Channel runs the boot scripts only at about 26 seconds. From this
   version the takeover no longer restarts LG's app manager on webOS 24 and newer (no black screen) and opens Home only while Home or nothing is in front, so an app or input you chose stays. Quick Start+
@@ -31,6 +33,11 @@
   `/media/developer/apps/var/lib/opkg/status` and install again.
 - **Live TV shows the setup code again.** The playlist address was reset or never saved; run the pairing again, or send it with
   `POST /api/live/settings` ([Live TV](live-tv.md#setting-it-up)).
+- **"Update failed" with a reason.** The setup script of the service stopped, and the reason is its last line. The whole log is
+  `/media/developer/cytv-setup.log`. Solve it (often: make room) and update again. **Restart the TV to finish the update** means that the
+  new files are there and only the start of the new service is missing.
+- **"The settings cannot be read".** The TV's disk did not give the settings file, so a change would have written over it. Nothing was
+  changed. Restart the TV and try again. A file that is damaged stays as `config.json.damaged` in `/media/developer/cleanyourtv`.
 - **Something is broken after an update.** A launcher or service that does not start is replaced by the previous version
   automatically. **Go back to launcher** in the manager returns to the previous launcher by hand.
 - **An app shows its name instead of its icon after a start.** Home can draw before the service is up. Icons that failed are asked for again

@@ -1,0 +1,161 @@
+{
+ "forecast": {
+  "at": 1797963420000,
+  "data": {
+   "city": "lausanne",
+   "days": [
+    {
+     "day": 20809,
+     "code": 3,
+     "min": 1,
+     "max": 6,
+     "rain": 10
+    },
+    {
+     "day": 20810,
+     "code": 61,
+     "min": 2,
+     "max": 5,
+     "rain": 80
+    },
+    {
+     "day": 20811,
+     "code": 71,
+     "min": -3,
+     "max": 1,
+     "rain": 70
+    },
+    {
+     "day": 20812,
+     "code": 0,
+     "min": -5,
+     "max": 2,
+     "rain": 0
+    },
+    {
+     "day": 20813,
+     "code": 2,
+     "min": -2,
+     "max": 4,
+     "rain": 5
+    },
+    {
+     "day": 20814,
+     "code": 80,
+     "min": 1,
+     "max": 7,
+     "rain": 60
+    },
+    {
+     "day": 20815,
+     "code": 95,
+     "min": 3,
+     "max": 9,
+     "rain": 75
+    }
+   ]
+  }
+ },
+ "channel": {
+  "at": 1797964920000,
+  "data": {
+   "channels": [
+    {
+     "name": "Example One",
+     "list": [
+      [
+       1797964200,
+       1797966000,
+       "Evening news"
+      ],
+      [
+       1797966000,
+       1797966900,
+       "Weather"
+      ]
+     ]
+    },
+    {
+     "name": "Sample Sport HD",
+     "list": [
+      [
+       1797961320,
+       1797967620,
+       "Football with a rather long title that does not end: the replay"
+      ],
+      [
+       1797967620,
+       1797970320,
+       "Highlights"
+      ]
+     ]
+    },
+    {
+     "name": "Made-up Kids",
+     "list": []
+    },
+    {
+     "name": "Fourth",
+     "list": [
+      [
+       1797965100,
+       1797967920,
+       "Film"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ "calendar": {
+  "at": 1797964920000,
+  "data": {
+   "titles": true,
+   "events": [
+    {
+     "start": 1797963000,
+     "end": 1797968920,
+     "title": "Example call"
+    },
+    {
+     "start": 1797970800,
+     "end": 1797974400,
+     "title": "Dinner with made-up friends at a place with a long name"
+    },
+    {
+     "start": 1797984000,
+     "end": 1798070400,
+     "title": "Example day",
+     "local": true,
+     "day": true
+    },
+    {
+     "start": 1798478320,
+     "end": 1798483320,
+     "title": ""
+    }
+   ]
+  }
+ },
+ "network": {
+  "at": 1797964920000,
+  "data": {
+   "link": "wifi",
+   "name": "Example Wi-Fi",
+   "online": true
+  }
+ },
+ "health": {
+  "at": 1797964920000,
+  "data": {
+   "memory": 61,
+   "cpu": 14,
+   "temp": 57,
+   "storage": {
+    "free": 1887436,
+    "total": 3500000
+   },
+   "uptime": 275000
+  }
+ }
+}

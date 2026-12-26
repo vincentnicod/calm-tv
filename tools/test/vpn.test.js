@@ -6,7 +6,7 @@ const fs = require('fs'),
   http = require('http'),
   path = require('path'),
   cp = require('child_process');
-const { root, tmp, ok, call, req, run, memoryConfig } = require('./lib');
+const { root, tmp, ok, call, pageEnds, req, run, memoryConfig } = require('./lib');
 
 const KEY_A = 'aGVsbG8gd29ybGQgaGVsbG8gd29ybGQgaGVsbG8gISE=', // 32 bytes
   KEY_B = 'c2VydmVyIHB1YmxpYyBrZXkgZm9yIHRoZSB0ZXN0cyE=';
@@ -145,8 +145,21 @@ run(async () => {
     'its file is for root only'
   );
 
+  // the end of that page
+  const saved = () => fs.readdirSync(path.join(process.env.CYTV_DIR, 'vpn')).length;
+  const had = saved();
+  await pageEnds('VPN', {
+    open: async () => (await call(v, '/api/vpn/pair', 'POST')).j,
+    path: '/add',
+    good: 'name=Fourth&conf=' + encodeURIComponent(PROTON),
+    taken: () => saved() !== had,
+    closed: () => !v.secret(),
+  });
+  await call(v, '/api/vpn/remove', 'POST', { id: 'fourth' });
+
   // on: the tunnel is started, given its keys, then its routes
   fs.writeFileSync(calls, '');
+  handshake = Math.floor(Date.now() / 1000) - 5; // from here, however long the start of this file took
   r = await call(v, '/api/vpn', 'POST', { on: true });
   ok(
     fs.readFileSync(calls, 'utf8') === 'start\nnet 10.2.0.2/32 185.159.157.1 51820 10.2.0.1 1420 0\n' &&
@@ -227,6 +240,86 @@ run(async () => {
   fs.writeFileSync(calls, '');
   await call(v, '/api/vpn', 'POST', { on: true, server: 'second' });
   ok(/net 10\.2\.0\.2\/32 185\.159\.157\.9 1194 /.test(fs.readFileSync(calls, 'utf8')), 'a server by name: its address is looked up');
+
+  // the disk does not let the list of servers be read: that is not "no servers"
+  {
+    const LIST = path.join(process.env.CYTV_DIR, 'vpn', 'servers.json'),
+      list = () => fs.readFileSync(LIST, 'utf8'),
+      before = list(),
+      real = fs.readFileSync;
+    const refuse = f => {
+      fs.readFileSync = /** @type {any} */ (
+        function (x) {
+          if (f && String(x) === f) throw Object.assign(new Error('EIO: made-up, ' + x), { code: 'EIO' });
+          return real.apply(fs, arguments);
+        }
+      );
+    };
+    await call(v, '/api/vpn', 'POST', { kill: true });
+    fs.writeFileSync(calls, '');
+    refuse(LIST);
+    await v.keep();
+    await v.apply();
+    r = await call(v, '/api/vpn');
+    const added = await call(v, '/api/vpn/pair', 'POST'),
+      p2 = await post({ code: added.j.code, conf: PROTON, name: 'Third' }),
+      gone = await call(v, '/api/vpn/remove', 'POST', { id: 'second' }),
+      other = await call(v, '/api/vpn', 'POST', { server: 'tv-ch-12' });
+    refuse('');
+    ok(!/down|block/.test(real.call(fs, calls, 'utf8')), 'the servers cannot be read: the tunnel and its kill switch stay');
+    ok(r.code === 200 && r.j.on === true && r.j.state === 'error' && /cannot read/.test(r.j.error), 'it says so: ' + JSON.stringify(r.j));
+    ok(r.j.servers.map(x => x.id).join() === 'second', 'the chosen server stays in the menus, which offer to turn it off only with one');
+    ok(p2.code === 500 && list() === before, 'a server added then does not replace the others (' + p2.code + ')');
+    ok(
+      gone.code === 500 && other.code === 500 && /try again/.test(gone.j.error) && /cannot read/.test(other.j.error),
+      'nor is one removed or chosen'
+    );
+    ok(!/made-up|vpn\//.test(JSON.stringify([r.j, gone.j, other.j]) + p2.t), 'without a path in it');
+    refuse(LIST);
+    r = await call(v, '/api/vpn', 'POST', { on: false });
+    refuse('');
+    ok(
+      r.code === 200 && conf.get().vpn.on === false && conf.get().vpn.server === 'second',
+      'turning it off always works, the server stays chosen'
+    );
+    ok(/down\n$/.test(real.call(fs, calls, 'utf8')), 'and the tunnel goes');
+    r = await call(v, '/api/vpn', 'POST', { on: true });
+    ok(r.j.state === 'connected' && r.j.servers.length === 2, 'afterwards everything is there');
+    // its own file cannot be read when the tunnel has to start again: the kill switch stays
+    for (const fresh of [false, true]) {
+      const one = fresh
+        ? vm.create({ config: conf, socket: sock, log: m => logs.push(m), lookup: (h, cb) => cb(null, '185.159.157.9') })
+        : v;
+      fs.writeFileSync(path.join(w, 'status'), 'process=0 tunnel=0 routes=0 kill=1\n');
+      fs.writeFileSync(calls, '');
+      refuse(path.join(process.env.CYTV_DIR, 'vpn', 'second.conf'));
+      await one.keep();
+      r = await call(one, '/api/vpn');
+      refuse('');
+      const did = fs.readFileSync(calls, 'utf8');
+      ok(
+        !/^down/m.test(did) && r.j.state === 'error',
+        (fresh ? 'a new service' : 'a stopped tunnel') +
+          ' that cannot read the server: no way out is opened (' +
+          did.trim().replace(/\n/g, ', ') +
+          ')'
+      );
+      ok(!/made-up|vpn\//.test(r.j.error), 'and no path is shown: ' + r.j.error);
+      fs.writeFileSync(path.join(w, 'status'), 'process=1 tunnel=1 routes=1 kill=1\n');
+      await one.keep();
+      ok((await call(one, '/api/vpn')).j.state === 'connected', 'it starts when it can');
+    }
+    // damaged: a new list, and the old one stays beside it
+    fs.writeFileSync(LIST, before.slice(0, -5));
+    v.addServer(PROTON, 'Third');
+    ok(
+      fs.readFileSync(LIST + '.damaged', 'utf8') === before.slice(0, -5) && JSON.parse(list()).length === 1,
+      'a damaged list is set aside'
+    );
+    fs.writeFileSync(LIST, before);
+    fs.unlinkSync(LIST + '.damaged');
+    await call(v, '/api/vpn', 'POST', { server: 'second', kill: false });
+  }
 
   // removing the last servers turns the VPN off
   await call(v, '/api/vpn/remove', 'POST', { id: 'second' });

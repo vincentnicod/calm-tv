@@ -5,7 +5,8 @@ the speed of animations and a wallpaper. Themes apply to the launcher's home scr
 Live TV, the Inputs picker and the notification cards keep their own look.
 
 In the manager app, **Theme** lists the themes with a screenshot and a description of the highlighted one. Choosing one applies it; the
-home screen shows it the next time you open Home. **Theme options** holds the **Accent colour** (the colour of the focus ring and of the
+home screen shows it the next time you open Home. That is for the launcher you install; for [Calm (native)](#calm-native) see below. **Theme
+options** holds the **Accent colour** (the colour of the focus ring and of the
 highlighted button or menu row, on top of any theme) and **Go back to the previous theme**.
 
 ## Where the themes come from
@@ -23,6 +24,15 @@ folder of the GitHub repository (the `main` branch):
   A theme that `"extends": "classic"` starts from Paysage.
 - A theme is data only (values, an image): the service checks every value, limits the file sizes (theme 32 KB, wallpaper 1.5 MB,
   screenshot 600 KB) and checks that the images are images. There is no script or CSS in a theme.
+
+## Calm (native)
+
+The [native Home](launcher.md#two-homes), which is not released, has its own choice of design in **Customise > Style**: the seven built-in ones and
+the themes that the manager downloaded to the TV. A theme downloaded while it runs is in that list after its next start.
+
+- **As long as nothing was changed on it**, it follows the theme and accent colour chosen in the manager.
+- **From its first own setting on**, whichever it is, it keeps its own design and the manager's **Theme** no longer changes it. The Theme page
+  says so when this Home is chosen.
 
 ## The themes
 

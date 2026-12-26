@@ -1,7 +1,27 @@
 # The launcher
 
 The launcher replaces LG's Home. It is a web page of the project that the TV's browser runs, so it starts fast and works the
-same on every supported webOS version.
+same on every supported webOS version. This page describes it, and says so where something is only in the native Home.
+
+## Two Homes
+
+**Calm (native)**, *Calm Native* below, is a second Home: a program of its own in place of a web page, with the same designs, dock, menus
+and languages. **It is not released.** It was built and tested on a computer with made-up data and has not been tried on a TV since, so
+whether it starts sooner or runs more smoothly there is not known. What you can install is the web page, called **Classic** where both are meant.
+
+| | Classic | Calm (native) |
+|---|---|---|
+| To have it | [Installing](install.md) | Built from the sources, for trials only |
+| Where it runs | webOS 5 and newer | Made for the LG C4 with webOS 25 |
+| How it becomes Home | The manager's switch, or [Home Chooser](home-chooser.md) | Home Chooser only |
+| Settings | In the service | A copy of its own, in Home and in the service. It starts from Classic's and leaves them alone |
+| Theme from the manager | Yes | Only until a first setting is changed on it, then **Customise > Style** ([Themes](themes.md)) |
+| Live TV | Part of Home | A separate app, because only a web page gets the TV's video player |
+| Updates | In the manager | By hand, with its own package |
+| [Easier to see](#easier-to-see), [Dashboard](#dashboard), [Named actions](#named-actions) | No | Yes, off or empty at first |
+| A button of the remote [pressed twice, held, or in one app](#remote-buttons) | No | Yes |
+| Own pictures, guest Wi-Fi code, copies of earlier settings | No | Yes, set up from a [paired device](security.md#phone-remote) |
+| Reset customisation | At once | Asks first |
 
 ![Home screen](screenshots/calm-home.jpg)
 
@@ -10,14 +30,15 @@ same on every supported webOS version.
 With the default style, **Paysage**:
 
 - **A lake at dusk** fills the screen, with a thin clock and the date resting on the water (Manrope, shipped with the launcher).
-- **Dock.** One line of five white logos along the bottom, with no tiles around them. The focused one sits in a white pill (its logo
+- **Dock.** One line of five white logos along the bottom, with no tiles around them (other styles [hold more or fewer](#customise)). The focused one sits in a white pill (its logo
   turns dark) with its name under it. Until you change it, the dock holds the **HDMI card**, your TV app (Sunrise TV, Zattoo,
   blue TV, ...), **YouTube** and your **IPTV** player, found by their names, then the usual streaming apps.
 - **White logos.** Each is made once from the app's own icon: its plain background is taken away and the rest turns white. An icon
   that is a picture, or nothing but background, shows the app's name instead.
 - **All apps.** One press down: the line of logos moves up, the clock steps aside and every other app appears, sorted by how often
   you use each one (or A to Z). The focused app's name shows under it.
-- **Top buttons.** The default row includes Switch, Find, Inputs, Quick settings, Settings and Customise. Existing custom rows stay as saved.
+- **Top buttons.** The default row includes Switch, Find, Inputs, Quick settings, Settings and Customise. Existing custom rows stay as saved. There is room for twelve besides Customise; one more
+  asks which button it replaces.
 
 ## Switch and Find
 
@@ -26,6 +47,8 @@ With the default style, **Paysage**:
 **Find** looks up installed apps and connected, named inputs locally. Choose the layout key to swap QWERTZ and QWERTY. Only the layout is saved. Type with the on-screen keys or a [paired phone](security.md#phone-remote). The selection opens only on confirmation. Back from a search started in Switch returns to the overlay.
 
 For a saved row, add either control under **Customise → Top buttons → Add a button**. Switch requires the matching service and picker.
+
+**Shortcuts on Switch.** Switch them on in the manager under **Input key** and three more buttons appear beside Find: Inputs, Quick settings and Network. They are off by default, and the previous app keeps the first focus either way. **Network** says how the TV is connected, turns the VPN on or off when a server was added, and opens LG's settings. The paired phone moves around on Switch itself; the panels opened from it answer to the TV remote only.
 
 ## Styles
 
@@ -41,7 +64,8 @@ For a saved row, add either control under **Customise → Top buttons → Add a 
 | Calm | Near-black, a large light clock and four dark cards; the focused card lights up in its app's colour. |
 | Original | The original CleanYourTV look: the large name of the focused app, four wide tiles and ten columns. |
 
-The manager app's **Theme** lists the same styles and the downloadable themes. Themes with the large name of the focused app at the
+The manager app's **Theme** lists the same styles and the downloadable themes. With Calm (native) chosen as Home, the page says that this
+Home has its own designs: it follows the theme chosen in the manager only until a first setting is changed on it. Themes with the large name of the focused app at the
 top (for example **Original**) show no names under the dock.
 
 ![All apps](screenshots/calm-all-apps.jpg)
@@ -137,7 +161,26 @@ buttons as cards beside a drawing of the remote.
 
 OK on a taught button changes its app or gives it back to LG; Back leaves the screen. Up to twelve buttons; teaching another button to the same app moves it.
 The arrows, OK, Back, volume, mute, power and the buttons CleanYourTV already uses (Input, and the voice and Guide keys when set) are
-never taken. It needs the input hook in LG's input service, like the Input key; without it the menu says so.
+never taken, nor one that another program has bound.
+
+**Pressed twice, held, and in one app.** On the native Home, OK on a taught button also offers **Pressed twice** and **Held**: another app or
+input, Switch, Quick settings, Inputs, Network, the screen off, or the pointer on Home on and off. With a second press set, one press
+waits about a third of a second. The last card takes the last change back (ten steps, until the service restarts). A
+[paired device](security.md#phone-remote) with the permission for settings can also choose something else for the time one app, any HDMI
+device or Live TV is open, or leave the button to it. Colour, digit, channel and play buttons get that rule for HDMI devices and Live TV by
+themselves when they are given a second use, because a bound button never reaches a device over HDMI-CEC. The rule takes effect up to four
+seconds after the app comes to the front. A button cannot keep LG's use for one press and have another for a long one.
+
+**Try the buttons.** On the native Home, **Try the buttons** under the taught ones shows what a press would do without doing it. Press a taught
+button of the remote once, twice or longer: the screen says which press it was, where it leads, and which rule decided (everywhere, one app,
+any HDMI device or Live TV). Without the remote, OK on a button offers the three presses, and **As if this were open** pretends that an app or
+device with its own rule is open. Nothing is started, sent, saved or logged. The paired device's page has the same test under **Remote
+buttons**, also for changes that are not saved yet. It only predicts what is set: it cannot check a device on HDMI, or whether an app will
+open. While it runs, taught buttons do nothing else; buttons that were not taught, and CleanYourTV's own keys, work as always. Back ends it,
+as do leaving the screen, a phone that loses its connection (after about four seconds) and a minute without a press. The buttons are heard
+after a second or two, when the input hook has read the change.
+
+It needs the input hook in LG's input service, like the Input key; without it the menu says so.
 
 ## Quick settings
 
@@ -166,6 +209,21 @@ LG's, so it runs even if the service stops; a timer set in LG's own menu gets no
 Sound output (speakers, soundbar, headphones) is not in the panel: the TV does not say which outputs are connected, and choosing one
 that is not would leave the TV silent.
 
+## Easier to see
+
+In the native Home, **Customise > Easier to see** has three choices that work with every design. All are normal until you choose them.
+
+| Choice | What it does |
+|---|---|
+| **Stronger contrast** | Fainter text gets stronger and what is behind it darker (in a light design, lighter). |
+| **Clearer selection** | A thick ring between a light and a dark line around what is selected, so it shows by its shape too, not only by its colour. |
+| **Larger text** | Text is up to 18 % larger. Where that does not fit, it is only as large as there is room, and what is large already stays. |
+
+Moving through the list shows each choice on Home behind it; OK keeps it, Back does not. **Set all back to normal** ends all three. The
+design itself is not changed, and another design keeps the choices. They apply to Home, its menus, Find, the remote buttons and the dashboard, not to
+the panels that open over other apps. The quiet screen and night mode stay as dim as they are. A settings file has the choices too, and a
+[paired device](security.md#phone-remote) can set them.
+
 ## Idle screen, night mode, city, weather
 
 - **Idle screen.** After 3 minutes without a key on Home (or 10, or never: Customise > **Idle screen**), everything but the background
@@ -186,6 +244,88 @@ that is not would leave the TV silent.
   from 21:00.
 - **The HDMI card's name.** Hold OK on it > **Name...**: Décodeur, Box TV, Apple TV, PlayStation and others, or the device's own name.
 
+## Checking a save in Calm Native
+
+After editing settings on the TV, scroll to the last line in **Customise**. **Saving settings…** means confirmation is pending.
+**Settings saved** means both Home and the service confirmed a copy. **Saved in Home only** means a reinstall could lose this edit.
+**Saved by service only** means Home needs the service to load the change on the next start. If neither confirms, a warning appears.
+The line updates when a copy catches up. A change can still be visible on screen while saving has failed.
+
+## Status and copies in Calm Native
+
+**Customise > Status and copies** says in a few lines how things are. It only reads: looking there changes nothing.
+
+- **Service**: whether the service on the TV answers and how long it has been running, when it last answered, or that it has not answered
+  since Home started.
+- **Your changes** and **Last synced**: whether your changes are saved by the service too, and when both last had the same settings.
+- **Saved copies**, with the age of the **newest** and the **oldest**. Before a paired device changes settings (once an hour is
+  enough), and before you go back to earlier ones, the TV keeps a copy of the present settings, five at most. Copies that cannot be read are
+  counted apart.
+
+**Unknown** means that nobody could say it. **Not up to date** means that it is what the service said before it stopped answering.
+
+**Compare a copy** lists the copies. One made before the TV had the time from the network says *unknown* instead of a day. OK on one shows what going back to it would change, by name and number, for example *Dock: 2 changes*.
+The last line, **Earlier settings**, leads to the list of copies: OK on one asks first, then goes back to it. An older service shows its copies here, but
+cannot compare them.
+
+## When Home stays empty
+
+The native Home shows the apps it kept from last time before the service answers. Only one that has none yet, such as the very first start,
+can stay empty. After a minute and a half without apps, and one more failed try, it says in the middle of the screen what it waits for:
+**Waiting for your apps** when the service does not answer, **No apps found yet** when it answers without any. Home keeps trying by itself,
+and the words go when the apps arrive. Nothing opens and no button is chosen by itself.
+
+While the service has not answered, **Customise** (the pencil) opens the list **Home** at once: LG Home, Luma and Home Chooser, and
+**Status and copies**. A visit does not change which Home the
+TV starts with; only Home Chooser does that, when you choose there. One that cannot be opened says so and you stay on this Home.
+
+## Sharing shortcuts
+
+App launch arguments stay on the TV. A paired phone can reorder existing shortcuts without seeing those arguments.
+A settings file moved to another TV carries the buttons without those arguments.
+
+## Named actions
+
+One name for several steps, for example *Movie night*: a scene of Home Assistant, a picture mode, the sleep timer and an app. Make them on a
+paired device, under **Actions**, and add the button **Actions** to the top bar (Customise > Top buttons, or on the same device). A step is a
+scene or script of [Home Assistant](voice.md), a picture or sound mode, the sleep timer, the screen off, or an app; an action has up to six,
+carried out in their order until one does not work.
+
+A new action **asks first**: Home shows its steps, with **Cancel** in front, and nothing happens before **Yes, run it**. Choose **Run at once**
+for those that need no question; a scene, a script and turning the screen off ask anyway. When somebody changes an action while its steps are
+on the screen, **Yes, run it** does nothing: Home shows the new steps and asks again. Holding OK on any action shows the same page as a
+preview: it sends nothing, neither to Home Assistant nor to the TV. Actions are kept on the TV, not in the settings file or its copies.
+
+## Dashboard
+
+A page of widgets in the native Home, off by default. **Customise > Dashboard** turns it on and adds a **Dashboard** button above the dock.
+With twelve buttons there already, Home asks which one it replaces and changes nothing until you choose.
+Nothing else on Home changes, and Up and Down do what they always did. The arrows go from widget to widget, OK opens what belongs to one,
+and holding OK offers **Move**, **Another size** and **Remove**. While a widget is moved, the others make room and go back when it passes on.
+**Widgets** below them lists what there is to add. Back or Home returns to Home; so does opening an app, and the idle screen. A
+[paired device](security.md#phone-remote) can turn it on and choose the widgets too.
+
+| Widget | Shows |
+|---|---|
+| Clock | The time and the date |
+| Weather | The weather now, as beside the clock |
+| Sunrise and sunset | For the chosen city |
+| Forecast | The days ahead for the weather's city, from Open-Meteo |
+| World clocks | The time in up to nine cities. OK chooses them |
+| Calendar | What is on and comes in the next two weeks, from the secret address (ICS) of a calendar. Enter it on a paired device, under Calendar; there you also choose whether titles show |
+| Network | How the TV is connected and whether there is internet |
+| VPN | Its state and server. OK opens the VPN menu |
+| TV health | Memory, processor, temperature, storage and how long the TV has been on. OK opens System |
+| Favourite channels | What is on and what follows on the favourites of Live TV, from its guide. OK opens Live TV |
+
+A widget with data from elsewhere shows when it was read, and **not up to date** when it is older than it should be. Data is asked for only
+while the dashboard is open, never at the start of the TV, within a time limit, a size limit and a number of requests a day for each widget.
+Offline, the last data stays for a while with its time. The sources are a fixed list in the service; none can be added by an address or a
+script.
+
+**Customise > Dashboard > Hide private details from phones** covers the titles in the calendar while a paired device
+looks at the screen. It is off by default and is there with a service that knows it. [What it hides](security.md#phone-remote).
+
 ## Running apps
 
 Back on the home screen lists the apps that are open, as LG's Home does with its Recents on a second Back. OK closes an app,
@@ -203,18 +343,30 @@ Steefzar for the original CleanYourTV.
 
 **Customise** holds:
 
-- the **style** (Paysage, Verre, Éditorial, Lin, Aurore, Calm, Original),
-- the **remote buttons** given to apps or to Quick settings,
-- **LG Home** and **Inputs on Home**,
+- the **style** (Paysage, Verre, Éditorial, Lin, Aurore, Calm, Original, and in Calm Native the downloaded ones),
+- the **remote buttons** given to apps, inputs or Quick settings,
+- **LG Home**, or **Home** when Home Chooser starts this one: LG Home, Luma and Home Chooser,
+- **Inputs on Home**,
 - the **VPN**: on or off, the server, the kill switch and the apps that pause it ([VPN](vpn.md)),
 - the **idle screen**, **night mode**, the **city** and the **weather**,
+- **Dock**: how to change it (hold OK on an app),
 - the **top buttons** (add Switch, Find, Inputs, Quick settings, Settings, Live TV, LG Home, Power off, VPN or any app, or remove one),
 - **hidden apps** (show them again),
 - the **app order** (most used first, or A to Z),
 - the **clock** format (automatic, 12 or 24 hour),
-- **Reset customisation**.
+- **Reset customisation**: the dock, hidden apps, names, order, top buttons, the chosen input, the clock, idle screen, night mode, weather and
+  city. The style and the remote buttons stay.
 
-The dock holds up to four apps. Hold OK on an app and choose **Add to dock**, **Move left**, **Move right** or **Remove from dock**.
+Calm Native also has:
+
+- [Easier to see](#easier-to-see) and [Status and copies](#status-and-copies-in-calm-native),
+- [Dashboard](#dashboard), with a service that knows it,
+- **Own pictures**, **Guest Wi-Fi** and **Earlier settings**, once a [paired device](security.md#phone-remote) sent or changed something,
+- **Pointer on Home**, only while it is off,
+- a question before **Reset customisation**, with **Cancel** first. It says what is reset and what stays.
+
+How many apps the dock holds comes from the style: five in Paysage, Verre and Aurore, four in Éditorial, Lin, Calm and Original. Of the
+downloadable themes Bloom has six, Horizon seven and the others four. Hold OK on an app and choose **Add to dock**, **Move left**, **Move right** or **Remove from dock**.
 
 ## Inputs
 
@@ -234,12 +386,12 @@ into the tile, and the ambient glow comes from the icon's most vivid colour. Col
 
 ## Language
 
-Menus follow the TV's language: English, Dutch, German, French and Spanish.
+Menus follow the TV's language: English, Dutch, German, French and Spanish. The manager app and the page on a paired phone are in English only.
 
 ## Themes
 
 The look of the home screen (colours, tile and text size, columns, clock, glow, animation speed, wallpaper) is a [theme](themes.md),
-chosen in the manager app.
+chosen in the manager app. Calm Native [keeps its own](#two-homes).
 
 ## Settings file
 
@@ -247,7 +399,7 @@ Settings are stored on the TV in `/media/developer/cleanyourtv/config.json`:
 
 | Key | Meaning |
 |---|---|
-| `dock` | App ids in the dock (up to four). |
+| `dock` | App ids in the dock (as many as the [style has places](#customise)). |
 | `topbar` | The buttons at the top. |
 | `hidden` | App ids you hid. |
 | `pinnedInputs` | The inputs on Home: `{id, label, port}`, `id` being the input's app (`com.webos.app.hdmi2`). |

@@ -3,7 +3,7 @@
   com.cleanyourtv.manager_<version>_all.ipk (+ .sha256)   the package: manager app, picker app, notify app, service
   frontend-<version>.tgz (+ .sha256)                      the launcher alone, installed by the manager app
 Run from anywhere: python3 ipk/build.py"""
-import hashlib, io, json, os, re, shutil, sys, tarfile
+import gzip, hashlib, io, json, os, re, shutil, sys, tarfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.environ.get('CYTV_DIST') or os.path.join(ROOT, 'dist')   # CYTV_DIST: the tests build elsewhere
@@ -39,11 +39,11 @@ def add_dir(files, arc_root, src, mode_for=None, skip=(), skip_dirs=()):
 
 def tgz(files, prefix=''):
     b = io.BytesIO()
-    with tarfile.open(fileobj=b, mode='w:gz', format=tarfile.GNU_FORMAT) as t:
+    with tarfile.open(fileobj=b, mode='w', format=tarfile.GNU_FORMAT) as t:
         for arc, data, mode in sorted(files):
             ti = tarfile.TarInfo(prefix + arc); ti.size = len(data); ti.mode = mode; ti.uid = ti.gid = 0; ti.mtime = 1761000000   # a zero timestamp makes some TVs refuse the package
             t.addfile(ti, io.BytesIO(data))
-    return b.getvalue()
+    return gzip.compress(b.getvalue(), mtime=1761000000)   # no time of day: the same files give the same package
 
 def ar(parts):
     blob = b'!<arch>\n'
@@ -83,7 +83,8 @@ add_dir(data, s + '/scripts', P('scripts'), skip=('bootstrap.sh',))
 add(data, s + '/scripts/uninstall.sh', open(P('uninstall.sh'), 'rb').read(), 0o755)
 add(data, s + '/voice/cytv-asr', open(P('voice', 'cytv-asr'), 'rb').read(), 0o755)   # optional voice feature: downloads its engine on request
 add(data, s + '/vpn/wireguard-go', open(P('third-party', 'wireguard-go', 'wireguard-go'), 'rb').read(), 0o755)   # the VPN's tunnel (MIT)
-add(data, s + '/licenses/LICENSE-wireguard-go-MIT.txt', open(P('third-party', 'wireguard-go', 'LICENSE-wireguard-go-MIT.txt'), 'rb').read())
+for n in ('LICENSE-wireguard-go-MIT.txt', 'LICENSE-go-BSD-3-Clause.txt'):   # Go's own library is compiled into it
+    add(data, s + '/licenses/' + n, open(P('third-party', 'wireguard-go', n), 'rb').read())
 add(data, s + '/inputhook/ezinject', open(P('third-party', 'inputhook', 'ezinject'), 'rb').read(), 0o755)
 add(data, s + '/inputhook/libinputhookpp.so', open(P('third-party', 'inputhook', 'libinputhookpp.so'), 'rb').read())
 for n in sorted(os.listdir(P('third-party', 'inputhook'))):

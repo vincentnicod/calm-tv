@@ -1,0 +1,15 @@
+{
+  "id": "com.cleanyourtv.calm.native",
+  "version": "0.1.0",
+  "vendor": "Calm TV",
+  "type": "native",
+  "main": "calm-home",
+  "title": "Calm Native Lab",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "resolution": "1920x1080",
+  "appCategory": ["home"],
+  "handlesRelaunch": true,
+  "nativeLifeCycleInterfaceVersion": 2,
+  "noSplashOnLaunch": true
+}

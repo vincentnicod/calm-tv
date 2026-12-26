@@ -1,0 +1,32 @@
+{
+ "days": 14,
+ "suites": [
+  { "id": "manager", "first": true, "covers": "the manager package of these sources against packages.json, and that a drift is seen, before anything that takes long",
+    "run": "cd native && python3 audit.py --manager && python3 tests/audit.py --manager", "says": ["the audit sees every broken package"] },
+  { "id": "code", "covers": "Rust, comparisons with Classic, long runs, Live TV, pages, pairs of old and new, removal, pictures, audit of the sources",
+    "run": "cd native && sh check.sh --code", "says": ["the code passed, without a candidate"] },
+  { "id": "service", "covers": "the service on a current Node, and without what Node 8.12 lacks",
+    "run": "node tools/test.js --quiet && node tools/test.js --as-node8 --quiet", "says": [" files passed"] },
+  { "id": "legacy", "covers": "Node 8.12.0, Chromium 68 and Chromium 79 themselves, built pages, types, lint, formatting",
+    "run": "sh tools/check.sh --chromium", "says": ["the pages work in Chromium 68 and 79", "all checks passed"] },
+  { "id": "browser", "covers": "launcher, manager, picker, phone remote, editor, Switch, the uninstall preview and who may use the service, in a current browser",
+    "run": "node tools/c4-check.mjs && node tools/editor-check.mjs && node tools/switch-check.mjs && node tools/removal-check.mjs && node tools/key-check.mjs && node tools/saved-check.mjs", "says": ["no page errors"] },
+  { "id": "calm", "covers": "Classic's Calm designs in a current browser",
+    "run": "CYTV_CHECK_PORT=18765 node tools/calm-check.mjs", "says": ["all Calm checks passed"] },
+  { "id": "chooser", "covers": "Classic as an app of its own, from its package",
+    "run": "python3 ipk/build.py --chooser && node tools/chooser-check.mjs", "says": ["PASS packaged manifest"] },
+  { "id": "pictures", "covers": "every design, language and overlay of the release build, readable and repeatable",
+    "run": "cd native && . ./env.sh && cargo build --release --offline --locked && node tools/matrix.mjs target/release/calm-home",
+    "program": ["target/release/calm-home", "matrix.mjs"], "says": [" measured texts below their limit"] },
+  { "id": "parity", "covers": "the release build: likeness to Classic, same keys, readable, in every design and language",
+    "run": "cd native && . ./env.sh && cargo build --release --offline --locked && python3 tools/parity.py target/release/calm-home && python3 tools/languages.py target/release/calm-home && python3 tools/designs.py target/release/calm-home",
+    "program": ["target/release/calm-home", "parity.py", "languages.py", "designs.py"], "keep": { "report.json": ["environment", "cases"] },
+    "says": [" views, ", "of Classic's"] },
+  { "id": "starts", "covers": "starts, returns and memory of the release build",
+    "run": "cd native && . ./env.sh && cargo build --release --offline --locked && node tools/starts.mjs",
+    "program": ["target/release/calm-home", "starts.mjs"],
+    "says": ["memory does not grow with the number of pictures"], "keep": { "starts.json": ["starts", "returns", "memory", "many"] } },
+  { "id": "candidate", "covers": "two builds, audit, broken packages, packaged trial and recovery",
+    "run": "cd native && sh candidate.sh", "says": ["the rehearsal passed", "recovery passed", "verified candidate"] }
+ ]
+}

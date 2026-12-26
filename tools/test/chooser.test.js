@@ -69,4 +69,40 @@ run(async () => {
   ok(cmds.length === 4 && cmds[3] === 'debloat-undo.sh', 'switching to Luma restores LG services');
   fs.unlinkSync(paths.DISABLE);
   ok(home.target() === home.STOCK, 'legacy mount uses its original identity');
+
+  // before the service is removed: a Home has to be left
+  const dirs = ['own', 'lg'].map(d => path.join(tmp, d));
+  const app = (dir, id, text) => {
+    if (!fs.existsSync(path.join(dir, id))) fs.mkdirSync(path.join(dir, id));
+    fs.writeFileSync(path.join(dir, id, 'appinfo.json'), text === undefined ? JSON.stringify({ id }) : text);
+  };
+  dirs.forEach(d => fs.mkdirSync(d));
+  const at = path.join(tmp, 'chosen'),
+    issue = chosen => {
+      if (chosen !== undefined) fs.writeFileSync(at, chosen);
+      return home.removalIssue(at, dirs[0], dirs[1]);
+    };
+  ok(/LG Home/.test(issue()), 'nothing is removed while LG’s Home cannot be found');
+  app(dirs[1], home.STOCK, '{"id": "com.webos');
+  ok(/LG Home/.test(issue()), 'or its description is damaged');
+  app(dirs[1], home.STOCK);
+  ok(issue() === null && issue('') === null && issue(home.STOCK + '\n') === null, 'LG’s Home is enough without another choice');
+  ok(
+    [home.CALM, home.NATIVE, 'com.ecklf.luma'].every(id => issue(id)),
+    'a chosen Home that is not installed stops it'
+  );
+  for (const id of [home.CALM, home.NATIVE, 'com.ecklf.luma']) app(dirs[0], id);
+  ok(
+    [home.CALM, home.NATIVE, 'com.ecklf.luma'].every(id => issue(id) === null),
+    'one that is installed does not'
+  );
+  for (const text of ['', '{', 'null', '[]', JSON.stringify({ id: home.CALM })]) {
+    app(dirs[0], 'com.ecklf.luma', text);
+    ok(!!issue('com.ecklf.luma'), 'a damaged or foreign description stops it: ' + (text || 'empty'));
+  }
+  app(dirs[0], 'com.cleanyourtv.picker');
+  ok(!!issue('com.cleanyourtv.picker') && !!issue('../lg/' + home.STOCK), 'nor may an app that goes too be chosen, or a path');
+  fs.unlinkSync(at);
+  fs.mkdirSync(at);
+  ok(!!issue(), 'a choice that cannot be read stops it');
 });

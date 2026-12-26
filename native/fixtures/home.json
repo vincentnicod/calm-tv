@@ -1,0 +1,21 @@
+{
+  "version": "1.10.0",
+  "switchAvailable": true,
+  "apps": [
+    {"id":"example.cable","title":"Sunrise TV"},
+    {"id":"youtube.leanback.v4","title":"YouTube AdFree"},
+    {"id":"example.stream","title":"Example IPTV"},
+    {"id":"example.box","title":"Console","input":3,"off":false},
+    {"id":"example.hidden","title":"Hidden"},
+    {"id":"example.music","title":"Spotify Music"},
+    {"id":"example.news","title":"News"}
+  ],
+  "config": {
+    "theme":{"dockN":5},
+    "dock":["youtube.leanback.v4","example.cable","example.box","__live","example.stream"],
+    "tiles":{"example.box":{"label":"HDMI 3","icon":"hdmi"}},
+    "hidden":["example.hidden"],
+    "options":{"liveTv":true}
+  },
+  "usage":{"example.music":6.5,"example.news":3}
+}

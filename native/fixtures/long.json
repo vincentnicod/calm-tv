@@ -1,0 +1,22 @@
+{
+  "version": "1.10.0",
+  "switchAvailable": true,
+  "apps": [
+    {"id":"example.cable","title":"Schweizer Radio und Fernsehen Mediathek"},
+    {"id":"youtube.leanback.v4","title":"YouTube AdFree"},
+    {"id":"example.stream","title":"Example IPTV"},
+    {"id":"example.box","title":"Console","input":3},
+    {"id":"example.accent","title":"Œuvres complètes à Noël, Zürich"},
+    {"id":"example.word","title":"Rindfleischetikettierungsüberwachung"},
+    {"id":"example.short","title":"A"},
+    {"id":"example.script","title":"日本語テレビ"},
+    {"id":"example.news","title":"News"}
+  ],
+  "config": {
+    "theme":{"dockN":5},
+    "dock":["example.word","example.cable","example.box","__live","example.stream"],
+    "tiles":{"example.box":{"label":"UPC Boîtier décodeur Internet du salon","icon":"hdmi"},"example.stream":{"label":"Fernsehen im Wohnzimmer oben","icon":""}},
+    "options":{"liveTv":true}
+  },
+  "usage":{"example.accent":6.5,"example.news":3}
+}

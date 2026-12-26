@@ -128,6 +128,18 @@ run(async () => {
   await new Promise(r => setTimeout(r, 50));
   ok(!zram.status().on && conf3.options().zram === undefined, 'after an unfinished change zram stays off and the size is forgotten');
   ok(!fs.existsSync(marker), 'the marker is removed');
+  // the settings cannot be written: the size is still there, so what says that it hung must be too
+  fs.writeFileSync(marker, '1');
+  const stuck = Object.assign({}, memoryConfig({ options: { zram: 512 } }), {
+    update() {
+      throw new Error('EIO');
+    },
+  });
+  try {
+    zram.create({ config: stuck, run: programs().runner }).start();
+  } catch (_) {}
+  ok(!zram.status().on && fs.existsSync(marker), 'what could not be forgotten is not tried again at the next start');
+  fs.unlinkSync(marker);
 
   // a failing swapon leaves the device reset and says why
   p = programs('swapon');

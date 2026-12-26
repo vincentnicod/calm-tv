@@ -126,6 +126,17 @@ run(async () => {
   await sleep(600);
   r = await call(ik, '/api/remap');
   ok(r.j.learning.state === 'taken' && !conf.get().remap['241'], 'the Input key is never given to an app');
+  // the settings cannot be written: it runs from a timer, where an error that nobody catches ends the service
+  const put = conf.update;
+  conf.update = () => {
+    throw new Error('the settings cannot be read (EIO). Nothing was changed');
+  };
+  await post({ learn: 'youtube.leanback.v4' });
+  press = '437';
+  await sleep(600);
+  conf.update = put;
+  r = await call(ik, '/api/remap');
+  ok(r.j.learning.state === 'failed' && !conf.get().remap['437'], 'a button that cannot be saved is not said to be');
   await post({ learn: 'youtube.leanback.v4' });
   press = '115';
   await sleep(600);
@@ -162,7 +173,98 @@ run(async () => {
     r.j.buttons.length === 0 && conf.get().dock[0] === 'x' && conf.get().options.inputKey === true,
     'removing gives the button back to LG; other settings stay'
   );
+  {
+    const update = conf.update;
+    await post({ learn: 'com.lgi.upcch' });
+    conf.update = () => {
+      throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+    };
+    press = '437';
+    await sleep(600);
+    conf.update = update;
+    r = await call(ik, '/api/remap');
+    ok(r.j.learning.state === 'failed' && !r.j.buttons.length, 'a button that cannot be saved is said, and the service goes on');
+  }
+  {
+    // the time of one button (46 s, here 0.8) does not end the next one's
+    const real = global.setTimeout;
+    global.setTimeout = /** @type {any} */ ((f, ms) => real(f, ms === 46000 ? 800 : ms));
+    await post({ learn: 'com.lgi.upcch' });
+    press = '241';
+    await sleep(500);
+    await post({ learn: 'youtube.leanback.v4' });
+    await sleep(500);
+    const then = (await call(ik, '/api/remap')).j.learning.state;
+    await sleep(500);
+    global.setTimeout = real;
+    r = await call(ik, '/api/remap');
+    ok(
+      then === 'waiting' && r.j.learning.state === 'timeout',
+      'a second button has its own time (' + then + ', ' + r.j.learning.state + ')'
+    );
+  }
   await post({ learn: 'com.lgi.upcch' });
   r = await post({ cancel: true });
   ok(r.j.learning === null, 'learning can be cancelled');
+
+  // ---- the hook compares whole seconds of the file's time ----
+  const file = path.join(process.env.CYTV_HOOK_CFG, 'keybinds.json'),
+    seconds = () => Math.floor(fs.statSync(file).mtimeMs / 1000);
+  const real = Date.now;
+  let app = 0;
+  const change = () => {
+    const id = 'app.number' + ++app;
+    hook.setRemap(() => ({ 400: id }));
+    hook.ensure(false, '');
+    return seconds();
+  };
+  try {
+    const first = change(),
+      quick = [change(), change(), change()];
+    ok(
+      quick.every((t, i) => t > (i ? quick[i - 1] : first)) &&
+        JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8'))).includes('number4'),
+      'four changes in one second have four times: the hook reads the last one'
+    );
+    hook.ensure(false, '');
+    ok(seconds() === quick[2], 'nothing changed: nothing is written');
+    Date.now = () => real() - 86400000;
+    ok(change() > quick[2], 'also when the clock of the TV was set back');
+  } finally {
+    Date.now = real;
+  }
+
+  // ---- a file of binds that cannot be read, or is damaged ----
+  const aside = file + '.damaged',
+    others = JSON.stringify({ 77: { action: 'exec', command: 'somebody else' } });
+  fs.writeFileSync(file, others);
+  const readFile = fs.readFileSync,
+    error = console.error,
+    said = [];
+  console.error = (...a) => said.push(a.join(' '));
+  fs.readFileSync = /** @type {any} */ (
+    (f, o) => {
+      if (f === file) throw Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
+      return readFile(f, o);
+    }
+  );
+  hook.ensure(true, '');
+  fs.readFileSync = readFile;
+  ok(
+    readFile(file, 'utf8') === others && /EIO/.test(said.join()),
+    "binds that cannot be read for a moment are not replaced, and it's said"
+  );
+  hook.ensure(true, '');
+  ok(/somebody else/.test(readFile(file, 'utf8')) && /inputkey/.test(readFile(file, 'utf8')), 'the next time ours are added to them');
+  for (const bad of ['{"77":{"action":"ex', '[1]', 'null']) {
+    fs.writeFileSync(file, bad);
+    hook.ensure(true, '');
+    hook.ensure(true, '');
+    ok(
+      readFile(aside, 'utf8') === bad && !fs.existsSync(aside + '-2') && /inputkey/.test(readFile(file, 'utf8')),
+      'damaged ones (' + bad + ') are set aside once'
+    );
+    fs.unlinkSync(aside);
+  }
+  console.error = error;
 });

@@ -112,6 +112,58 @@ run(async () => {
       names.every(k => new RegExp('\\.gl-' + k + '\\{').test(fs.readFileSync(path.join(root, 'picker', 'app', 'index.html'), 'utf8'))),
     'the picker draws the same icons as the launcher (calm.js GLYPHS), each with its background'
   );
+  // The Theme page of the manager: the native Home has its own designs, so the page must not promise that it shows the one chosen here
+  const manager = fs.readFileSync(path.join(root, 'manager', 'app', 'index.html'), 'utf8'),
+    themePage = chooser => {
+      const page = { st: { home: { chooser } }, said: [], banner() {}, themeCall: (a, b, text) => page.said.push(text) };
+      const from = manager.indexOf('function ownDesigns()');
+      vm.runInNewContext(manager.slice(from, manager.indexOf('function themeCall(', from)) + "setTheme({ id: 'lin', name: 'Lin' });", page);
+      return page.themeText() + ' ' + page.said;
+    };
+  ok(
+    /Customise > Style.*only until.*Lin chosen/.test(themePage('com.cleanyourtv.calm.native')) &&
+      !/next time you open Home|Open Home to see it/.test(themePage('com.cleanyourtv.calm.native')) &&
+      /textContent = themeText\(\)/.test(manager),
+    'with the native Home chosen the Theme page says where its designs are'
+  );
+  ok(
+    ['', 'com.cleanyourtv.calm'].every(id => /next time you open Home\. Lin applied/.test(themePage(id))),
+    'and nothing changes there with another Home'
+  );
+  // The picker's own words, in every language it speaks
+  const cut = (from, to) => pickerPage.slice(pickerPage.indexOf(from), pickerPage.indexOf(to, pickerPage.indexOf(from)));
+  const wordsOf = locale => {
+    const page = { window: {}, navigator: { language: locale } };
+    const parts = [
+      cut('var TX=', 'var GL='),
+      cut('var EN=', 'function $('),
+      cut('var EQ=', 'function modeName'),
+      cut('var switchText=', 'function stopSwitch'),
+    ];
+    vm.runInNewContext(parts.join('\n') + '\nvar all=Object.keys(EN).concat(Object.keys(EQ));var said=all.map(t).concat(labels);', page);
+    return page;
+  };
+  const wordless = [];
+  for (const l of ['fr', 'de', 'nl', 'es']) {
+    const page = wordsOf(l),
+      own = Object.assign({}, page.TX[l], page.TQ[l]);
+    for (const k of page.all) if (!own[k]) wordless.push(l + ' ' + k);
+    for (const k of Object.keys(page.MODES.en)) if (!page.MODES[l][k]) wordless.push(l + ' ' + k);
+    if (page.labels.length !== page.switchText.en.length) wordless.push(l + ' Switch');
+  }
+  ok(!wordless.length, 'every text of the picker is translated' + (wordless.length ? ': ' + wordless.join(', ') : ''));
+  ok(
+    ['fr Accueil', 'de Home', 'nl Home', 'es Inicio'].every(x => wordsOf(x.slice(0, 2)).labels[5] === x.slice(3)),
+    'Home has one name in each language, as in the native Home'
+  );
+  ok(
+    /ß/.test(wordsOf('de-DE').said) && !/ß/.test(wordsOf('de-CH').said) && !/ß/.test(wordsOf('de-LI').said),
+    'German is written without ß in Switzerland and Liechtenstein'
+  );
+  ok(
+    wordsOf('en-US').MODES.en.personalized === 'Personalized' && wordsOf('en-GB').MODES.en.personalized === 'Personalised',
+    'American English has its own spelling'
+  );
   let scans = 0;
   const find = calm.findApp;
   calm.findApp = (re, except) => {
@@ -200,7 +252,7 @@ run(async () => {
   await Promise.resolve();
   ok(renders.length === 3 && !first.switchAvailable, 'a changed toolbar is applied');
   const svc = require(path.join(root, 'helper', 'apps.js'));
-  const src = fs.readFileSync(path.join(root, 'helper', 'apps.js'), 'utf8');
+  const src = fs.readFileSync(path.join(root, 'helper', 'homeconfig.js'), 'utf8');
   const kept = (/const GLYPHS = (\[[^\]]*\]);/.exec(src) || [])[1] || '[]';
   ok(
     svc && JSON.stringify(JSON.parse(kept.replace(/'/g, '"')).filter(Boolean).sort()) === JSON.stringify(names.slice().sort()),

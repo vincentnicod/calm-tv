@@ -191,6 +191,29 @@ run(async () => {
   require('fs').unlinkSync(oldF);
   x = await call(pre, '/api/preload');
   ok(x.j.apps.filter(a => a.id === 'netflix')[0].base.enabled === true, 'baseline: kept after the older file is gone');
+  // the record cannot be read for a moment, while the TV already has our values: they are not LG's
+  {
+    const fs = require('fs'),
+      record = fs.readFileSync(newF, 'utf8'),
+      real = fs.readFileSync,
+      cf = memoryConfig();
+    pre = P.create({ config: cf, luna: t.luna, baseFile: newF, oldBaseFile: oldF });
+    await call(pre, '/api/preload', 'POST', { id: 'netflix', enabled: false });
+    fs.readFileSync = /** @type {any} */ (
+      function (f) {
+        if (String(f) === newF) throw Object.assign(new Error('EIO'), { code: 'EIO' });
+        return real.apply(fs, arguments);
+      }
+    );
+    const shown = await call(pre, '/api/preload'),
+      reset = await call(pre, '/api/preload', 'POST', { id: 'netflix', reset: true }),
+      at = await pre.apply();
+    fs.readFileSync = real;
+    ok(fs.readFileSync(newF, 'utf8') === record, 'baseline: one that cannot be read is not replaced by our own values');
+    ok([shown.j, reset.j, at].every(r => /cannot read/.test(r.error)) && shown.j.apps.length > 0, 'baseline: it says so: ' + reset.j.error);
+    x = await call(pre, '/api/preload', 'POST', { id: 'netflix', reset: true });
+    ok(!x.j.error && get(t, 'netflix').isEnabled === true, 'baseline: reset goes back to LG once it can be read');
+  }
   // the wake check runs only while an app has a saved choice, and starts or stops at once when a choice is made or reset
   t = tv();
   t.front = 'x';
@@ -256,4 +279,257 @@ run(async () => {
   pre = P.create({ config: cf, luna: flaky, baseFile: path.join(tmp, 'base226b.json'), retryDelay: 1 });
   x = await pre.applyRetry(false);
   ok(!!x.error && fails === 100 - 4, 'boot: the retries are bounded (1 try and 3 retries), then the error stays');
+
+  // ---- what LG had set is written down before anything is changed, for each app ----
+  const fs = require('fs'),
+    NONE = path.join(tmp, 'none.json'),
+    show = id => id + ' ' + JSON.stringify([get(t, id).isEnabled, get(t, id).preloadMode, get(t, id).preloadType]),
+    entry = (reply, id) => reply.j.apps.filter(a => a.id === id)[0];
+  // the file system refuses this name, so many times
+  const refuse = async (op, file, code, times, fn) => {
+    const was = fs[op];
+    fs[op] = function () {
+      if (String(arguments[op === 'renameSync' ? 1 : 0]) === file && times-- > 0) throw Object.assign(new Error(code), { code });
+      return was.apply(fs, arguments);
+    };
+    try {
+      return await fn();
+    } finally {
+      fs[op] = was;
+    }
+  };
+  let nr = 0;
+  for (const [code, times] of /** @type {Array<[string, number]>} */ ([
+    ['ENOSPC', 1],
+    ['EIO', 1000],
+  ]))
+    for (const firmware of ['', '3.0']) {
+      t = tv();
+      const file = path.join(tmp, 'refused' + ++nr + '.json'),
+        config = memoryConfig(),
+        life = () =>
+          P.create({ config, luna: t.luna, baseFile: file, oldBaseFile: NONE, retryDelay: 1, profile: { get: () => ({ firmware }) } }),
+        what = 'original: ' + code + (times > 1 ? ' that stays' : ' once') + (firmware && ', firmware known');
+      await refuse('renameSync', file, code, times, async () => {
+        const said = await call(life(), '/api/preload', 'POST', { id: 'netflix', enabled: false });
+        ok(
+          !t.sets.length && /try again/.test(said.j.error) && !(config.options().preloadPolicy || {}).netflix,
+          what + ': nothing is changed before it is written down: ' + said.j.error
+        );
+        if (times < 2) return;
+        ok(/try again/.test((await call(life(), '/api/preload')).j.error), what + ': the screen says so too');
+        config.update('t', c => void (c.options = { preloadPolicy: { netflix: { enabled: false } } }));
+        const at = await life().applyRetry();
+        ok(!t.sets.length && !!at.error && !fs.existsSync(file), what + ': the choices wait too');
+        config.update('t', c => void (c.options = {}));
+      });
+      const done = await call(life(), '/api/preload', 'POST', { id: 'netflix', enabled: false, mode: 'full', type: 'oneshot' });
+      ok(!done.j.error && show('netflix') === 'netflix [false,"full","oneshot"]', what + ': then it can be changed');
+      await call(life(), '/api/preload', 'POST', { id: 'netflix', reset: true });
+      ok(show('netflix') === 'netflix [true,"partial","periodic"]', what + ': and a later life goes back to LG: ' + show('netflix'));
+    }
+
+  // an app that LG adds later, or that is away for a while
+  {
+    t = tv();
+    const file = path.join(tmp, 'later.json'),
+      config = memoryConfig(),
+      life = () => P.create({ config, luna: t.luna, baseFile: file, oldBaseFile: NONE, retryDelay: 1 }),
+      kept = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+    await call(life(), '/api/preload', 'POST', { id: 'netflix', enabled: false });
+    const away = t.apps.splice(1, 1)[0];
+    t.apps.push(mk('new.app', { preloadMode: 'criu' }));
+    const n = t.sets.length;
+    await refuse('renameSync', file, 'ENOSPC', 1, async () => {
+      const said = await call(life(), '/api/preload', 'POST', { id: 'new.app', enabled: false });
+      ok(t.sets.length === n && !!said.j.error && kept().netflix.enabled, 'later: not changed while its own value cannot be added');
+    });
+    await Promise.all([
+      call(life(), '/api/preload', 'POST', { id: 'new.app', enabled: false }),
+      call(life(), '/api/preload', 'POST', { id: 'youtube.leanback.v4', mode: 'full' }),
+    ]);
+    ok(kept()['new.app'].enabled === true && kept().netflix.enabled === true, 'later: it is added, and the one that is away stays');
+    t.apps.push(away);
+    for (const id of ['new.app', 'netflix', 'youtube.leanback.v4']) await call(life(), '/api/preload', 'POST', { id, reset: true });
+    ok(
+      show('new.app') === 'new.app [true,"criu","periodic"]' &&
+        show('netflix') === 'netflix [true,"partial","periodic"]' &&
+        show('youtube.leanback.v4') === 'youtube.leanback.v4 [true,"semi-full","periodic"]',
+      'later: every one of them goes back to LG, two changes at once too'
+    );
+  }
+
+  // the older record of /tmp does not have every app
+  {
+    t = tv();
+    const file = path.join(tmp, 'moved.json'),
+      old = path.join(tmp, 'moved-old.json'),
+      config = memoryConfig(),
+      life = firmware =>
+        P.create({ config, luna: t.luna, baseFile: file, oldBaseFile: old, retryDelay: 1, profile: { get: () => ({ firmware }) } });
+    const text = JSON.stringify({ netflix: { enabled: true, mode: 'full', type: 'periodic' } });
+    fs.writeFileSync(old, text);
+    t.apps.push(mk('managed.app', { extPolicy: [{ preloadMode: 'full' }] }));
+    await refuse('renameSync', file, 'EIO', 1, async () => {
+      const said = await call(life('1.0'), '/api/preload', 'POST', { id: 'vudu2', enabled: false });
+      ok(!t.sets.length && !!said.j.error && fs.readFileSync(old, 'utf8') === text, 'older record: it stays until the new one is written');
+    });
+    await call(life('1.0'), '/api/preload', 'POST', { id: 'com.webos.app.browser', enabled: false });
+    fs.unlinkSync(old);
+    await call(life('1.0'), '/api/preload', 'POST', { id: 'com.webos.app.browser', reset: true });
+    ok(
+      show('com.webos.app.browser') === 'com.webos.app.browser [true,"partial","oneshot"]',
+      'older record: an app that it lacked goes back to LG'
+    );
+    ok(entry(await call(life('1.0'), '/api/preload'), 'netflix').base.mode === 'full', 'older record: what it had is kept');
+    const n = t.sets.length;
+    for (const id of ['managed.app', 'vudu'])
+      ok(!!(await call(life('1.0'), '/api/preload', 'POST', { id, enabled: false })).j.error, 'later: ' + id + ' still cannot be changed');
+    ok(t.sets.length === n, 'later: and nothing was sent for them');
+    fs.unlinkSync(file);
+    fs.writeFileSync(old, JSON.stringify({ '@firmware': '1.0', netflix: { enabled: true, mode: 'full', type: 'periodic' } }));
+    ok(
+      entry(await call(life('2.0'), '/api/preload'), 'netflix').base.mode === 'partial',
+      'older record: one of another firmware is not taken'
+    );
+  }
+
+  // nobody wrote down what LG had set, and the TV has what was chosen: that is not LG's value, and nothing says it is
+  {
+    t = tv();
+    get(t, 'netflix').isEnabled = false;
+    const file = path.join(tmp, 'unknown.json'),
+      config = memoryConfig({ options: { preloadPolicy: { netflix: { enabled: false } } } }),
+      life = () => P.create({ config, luna: t.luna, baseFile: file, oldBaseFile: NONE, retryDelay: 1 });
+    fs.writeFileSync(file, JSON.stringify({ vudu: { enabled: true, mode: 'partial', type: 'periodic' } }));
+    ok(entry(await call(life(), '/api/preload'), 'netflix').base === null, "unknown: what we may have set is not shown as LG's");
+    await call(life(), '/api/preload', 'POST', { id: 'netflix', mode: 'full' });
+    const n = t.sets.length,
+      said = await call(life(), '/api/preload', 'POST', { id: 'netflix', reset: true });
+    ok(
+      t.sets.length === n && /restart/.test(said.j.note) && !said.j.error && !config.options().preloadPolicy.netflix,
+      'unknown: reset forgets the choice and says what is missing: ' + said.j.note
+    );
+    ok(entry(await call(life(), '/api/preload'), 'netflix').base === null, "unknown: and our value is still not LG's after that");
+    Object.assign(get(t, 'netflix'), { isEnabled: true, preloadMode: 'partial' }); // the TV starts, LG sets its own
+    ok(entry(await call(life(), '/api/preload'), 'netflix').base.enabled === true, 'unknown: once LG has set its own it is known');
+    await call(life(), '/api/preload', 'POST', { id: 'netflix', enabled: false });
+    await call(life(), '/api/preload', 'POST', { id: 'netflix', reset: true });
+    ok(show('netflix') === 'netflix [true,"partial","periodic"]', 'unknown: and reset goes back to it');
+  }
+
+  // the disk works again while the scheduled pass still tries: LG's own value is there before the choice is set
+  {
+    t = tv();
+    const file = path.join(tmp, 'again.json'),
+      config = memoryConfig({ options: { preloadPolicy: { netflix: { enabled: false } } } }),
+      life = () => P.create({ config, luna: t.luna, baseFile: file, oldBaseFile: NONE, retryDelay: 1 });
+    const at = await refuse('renameSync', file, 'ENOSPC', 2, () => life().applyRetry());
+    ok(!at.error && at.changed.join() === 'netflix' && t.sets.length === 1, 'scheduled: tried again until it is written down');
+    await call(life(), '/api/preload', 'POST', { id: 'netflix', reset: true });
+    ok(show('netflix') === 'netflix [true,"partial","periodic"]', 'scheduled: and reset goes back to LG in a later life');
+  }
+
+  // the version of the firmware is known late: the values of now are ours by then
+  {
+    t = tv();
+    const file = path.join(tmp, 'late.json'),
+      config = memoryConfig({ options: { preloadPolicy: { netflix: { enabled: false } } } });
+    let firmware = '';
+    fs.writeFileSync(file, JSON.stringify({ '@firmware': '1.0', netflix: { enabled: true, mode: 'semi-full', type: 'periodic' } }));
+    const life = P.create({ config, luna: t.luna, baseFile: file, oldBaseFile: NONE, profile: { get: () => ({ firmware }) } });
+    await life.apply();
+    firmware = '2.0';
+    ok(
+      entry(await call(life, '/api/preload'), 'netflix').base === null,
+      'firmware: known late, our own value is not taken for the new one of LG'
+    );
+    ok(entry(await call(life, '/api/preload'), 'vudu').base.enabled === true, 'firmware: the others are read again');
+    fs.writeFileSync(file, JSON.stringify({ '@firmware': '1.0', vudu: { enabled: false, mode: 'full', type: 'oneshot' } }));
+    await refuse('renameSync', file, 'EIO', 1, async () =>
+      ok(!!(await call(life, '/api/preload')).j.error, 'firmware: it says when the new values cannot be written')
+    );
+    ok(JSON.parse(fs.readFileSync(file, 'utf8'))['@firmware'] === '1.0', 'firmware: and the ones of before stay until then');
+  }
+
+  // the choice cannot be saved: the TV does not keep a change that nobody can see
+  {
+    t = tv();
+    const config = memoryConfig(),
+      real = config.update;
+    config.update = () => {
+      throw new Error('ENOSPC');
+    };
+    pre = P.create({ config, luna: t.luna, baseFile: path.join(tmp, 'nosave.json'), oldBaseFile: NONE });
+    x = await call(pre, '/api/preload', 'POST', { id: 'netflix', enabled: false });
+    ok(
+      /ENOSPC/.test(x.j.error) && show('netflix') === 'netflix [true,"partial","periodic"]',
+      'a choice that cannot be saved is taken back: ' + x.j.error
+    );
+    config.update = real;
+    x = await call(pre, '/api/preload', 'POST', { id: 'netflix', enabled: false });
+    ok(!x.j.error && get(t, 'netflix').isEnabled === false, 'and can be made again');
+  }
+
+  // ---- a restart of the TV: LG sets its own values, and the service sets the choices only after it has read them ----
+  {
+    let boot = 'one';
+    const start = (list, options) => {
+      t = tv();
+      const file = path.join(tmp, 'boot' + ++nr + '.json'),
+        config = memoryConfig({ options: options || {} });
+      fs.writeFileSync(file, JSON.stringify(list));
+      const life = () => P.create({ config, luna: t.luna, baseFile: file, oldBaseFile: NONE, retryDelay: 1, boot: () => boot }),
+        post = b => call(life(), '/api/preload', 'POST', Object.assign({ id: 'netflix' }, b)),
+        lg = async id => entry(await call(life(), '/api/preload'), id || 'netflix').base;
+      return { file, config, life, post, lg };
+    };
+    const VUDU = { vudu: { enabled: true, mode: 'partial', type: 'periodic' } },
+      again = name => {
+        boot = name;
+        Object.assign(get(t, 'netflix'), { isEnabled: true, preloadMode: 'partial', preloadType: 'periodic' });
+      };
+    // LG's own value was one of those that were tried
+    let tvs = start(VUDU, { preloadPolicy: { netflix: { enabled: false } } });
+    get(t, 'netflix').isEnabled = false;
+    for (const b of [{ enabled: true }, { enabled: false }, { reset: true }]) await tvs.post(b);
+    ok((await tvs.lg()) === null && !tvs.config.options().preloadPolicy.netflix, 'restart: before it LG’s value is not known');
+    again('two');
+    ok((await tvs.lg()).enabled === true, 'restart: after it LG’s value is known, also when it had been tried');
+    await tvs.post({ enabled: false });
+    await tvs.post({ reset: true });
+    ok(show('netflix') === 'netflix [true,"partial","periodic"]', 'restart: and Reset works from then on');
+    // the choice stays, and is set again after the restart
+    tvs = start(VUDU, { preloadPolicy: { netflix: { enabled: false } } });
+    get(t, 'netflix').isEnabled = false;
+    await tvs.life().apply();
+    again('three');
+    await tvs.life().apply();
+    ok(get(t, 'netflix').isEnabled === false && (await tvs.lg()).enabled === true, 'restart: with a choice that stays too');
+    // a record of an older version, which left our value behind without a choice
+    tvs = start(Object.assign({ '@firmware': '1' }, VUDU));
+    get(t, 'netflix').isEnabled = false;
+    ok(
+      (await tvs.lg()) === null && (await tvs.lg('vudu')).enabled,
+      'older version: an app it did not write down is not known before a restart'
+    );
+    again('four');
+    ok((await tvs.lg()).enabled === true, 'older version: and is after it');
+    t.apps.push(mk('new.app'));
+    ok((await tvs.lg('new.app')).enabled === true, 'older version: from then on a new app is known at once');
+
+    // one that cannot be written down does not hold up the others
+    tvs = start(Object.assign({ '@version': 2, netflix: { enabled: true, mode: 'partial', type: 'periodic' } }, VUDU), {
+      preloadPolicy: { netflix: { enabled: false } },
+    });
+    await refuse('renameSync', tvs.file, 'ENOSPC', 1000, async () => {
+      const at = await tvs.life().applyRetry();
+      ok(at.changed.join() === 'netflix' && !get(t, 'netflix').isEnabled, 'full disk: a choice whose original is written down is set');
+      const said = await tvs.post({ reset: true });
+      ok(!said.j.error && get(t, 'netflix').isEnabled === true, 'full disk: and can go back to LG, without a wrong error');
+      const other = await tvs.post({ id: 'youtube.leanback.v4', enabled: false });
+      ok(/write down/.test(other.j.error) && get(t, 'youtube.leanback.v4').isEnabled === true, 'full disk: the other one waits');
+      ok(/write down/.test((await call(tvs.life(), '/api/preload')).j.error), 'full disk: the screen says that some cannot be changed');
+    });
+  }
 });

@@ -1,6 +1,9 @@
-// A single, temporary Safari remote. The local manager can open pairing, cancel or revoke.
-// Only the small page, a one-use QR invitation and fixed remote events are exposed on the LAN.
-// No connection to a cloud, no device identifiers, credentials in config or system key injection.
+// The phone remote: a page for the phones and computers the owner approved on the TV. The manager app opens pairing, approves, changes
+// what a device may do (devices.js) and revokes. On the network there is only the page, a one-use QR invitation and a fixed list of
+// events, each checked against the device's permissions. No cloud, no device identifiers and no credentials in config.json.
+//   GET  /api/phone                               {paired, pairing, confirmation, kind, expires, devices, permissions}
+//   POST /api/phone {op: 'pair' | 'approve' | 'cancel' | 'revoke' | 'device' | 'off', ...}
+//   GET  /api/phone/wait[?surface=switch]         held for Home and Switch: the next event for them
 const fs = require('fs'),
   path = require('path'),
   os = require('os'),
@@ -9,13 +12,26 @@ const fs = require('fs'),
   crypto = require('crypto');
 const web = require('./web'),
   exec = require('./exec'),
-  P = require('./paths');
+  store = require('./store'),
+  P = require('./paths'),
+  { PAGE } = require('./phonepage'),
+  buttons = require('./remote'),
+  previews = require('./preview'),
+  backups = require('./backup'),
+  gallery = require('./gallery'),
+  deviceStore = require('./devices');
 const PAIR_MS = 120000,
-  SESSION_MS = 8 * 3600000,
+  COOKIE_MS = deviceStore.TERMS.month, // the service decides when the access ends, not the cookie
+  CERT_DAYS = 60,
+  // it counts from now on; without the disk it would not after a restart
+  UNSAVED = 'The change counts now, but the TV could not save it. After a restart the access of before may be back. Try again.',
+  UNREAD = 'The TV cannot read its paired devices at the moment. Try again.',
+  RESTORE_MS = [20000, 60000, 300000], // after a restart: when the port opens again for the devices that are kept
   PORT = 8771;
 const APP = 'luna://com.webos.applicationManager/',
   home = require('./home'),
   MANAGER = 'com.cleanyourtv.manager';
+const BUTTONS = buttons.BUTTONS;
 const secret = () => crypto.randomBytes(32).toString('hex');
 const matches = (a, b) =>
   !!b && typeof a === 'string' && /^[0-9a-f]{64}$/.test(a) && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -31,13 +47,14 @@ function address() {
 
 // A TV may have a provisioned key and certificate instead of the OpenSSL utility.
 // Generate a unique leaf only at pairing time. No packaged private key and no HTTP fallback.
+function stored(dir) {
+  const key = path.join(dir, 'key.pem');
+  if (fs.statSync(key).mode & 0o077) throw new Error('Private key permissions');
+  return { cert: fs.readFileSync(path.join(dir, 'cert.pem')), key: fs.readFileSync(key) };
+}
 async function credentials(ip) {
   const dir = path.join(P.D, 'phone-tls');
-  if (fs.existsSync(dir)) {
-    const key = path.join(dir, 'key.pem');
-    if (fs.statSync(key).mode & 0o077) throw new Error('Private key permissions');
-    return { cert: fs.readFileSync(path.join(dir, 'cert.pem')), key: fs.readFileSync(key) };
-  }
+  if (fs.existsSync(dir)) return stored(dir);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'calm-phone-'));
   const conf = path.join(tmp, 'req.cnf'),
     key = path.join(tmp, 'key.pem'),
@@ -66,7 +83,7 @@ async function credentials(ip) {
         '-nodes',
         '-sha256',
         '-days',
-        '2',
+        String(CERT_DAYS),
         '-config',
         conf,
         '-keyout',
@@ -93,10 +110,40 @@ function fingerprint(cert) {
   if (!m) throw new Error('No certificate');
   return crypto.createHash('sha256').update(Buffer.from(m[1], 'base64')).digest('hex').toUpperCase().match(/.{4}/g).join(' ');
 }
+// what an event needs
+const NEEDS = {
+  up: 'navigate',
+  down: 'navigate',
+  left: 'navigate',
+  right: 'navigate',
+  ok: 'navigate',
+  back: 'navigate',
+  home: 'navigate',
+  switch: 'navigate',
+  favourite: 'open',
+  find: 'type',
+  volumeup: 'volume',
+  volumedown: 'volume',
+  mute: 'volume',
+  play: 'media',
+  pause: 'media',
+  stop: 'media',
+  rewind: 'media',
+  forward: 'media',
+  input: 'inputs',
+  poweroff: 'power',
+  tv: 'control',
+};
 function parseAction(b) {
   if (!b || typeof b.action !== 'string') return null;
   const action = b.action;
-  if (['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'switch'].indexOf(action) >= 0) return { action };
+  if (/^(up|down|left|right|ok|back|home|switch)$/.test(action)) return { action };
+  if (Object.prototype.hasOwnProperty.call(BUTTONS, action)) return { action };
+  if (action === 'input' && typeof b.id === 'string' && /^[\w.\-]{1,120}$/.test(b.id)) return { action, id: b.id };
+  if (action === 'tv' && typeof b.key === 'string' && Object.prototype.hasOwnProperty.call(buttons.TV, b.key))
+    return { action, key: b.key };
+  // the page asks first; a stray request without that answer does nothing
+  if (action === 'poweroff' && b.sure === true) return { action };
   if (action === 'favourite' && Number.isInteger(b.index) && b.index >= 1 && b.index <= 8) return { action, index: b.index };
   if (
     action === 'find' &&
@@ -110,21 +157,57 @@ function parseAction(b) {
   return null;
 }
 function create(ctx) {
+  const devices = ctx.devices || deviceStore.create(),
+    remote = ctx.remote || buttons.create(ctx),
+    preview = previews.create(ctx),
+    backup = backups.create(ctx),
+    editor = backup.editor;
   let server = null,
-    opening = false,
+    opening = null,
+    tls = null,
     invite = '',
-    token = '',
-    confirmation = '',
-    expires = 0,
-    expiry = null,
+    asking = null, // the device that scanned the code: {token, code, kind}
+    until = 0, // when the invitation or the request ends
+    timer = null,
     epoch = 0;
   const sockets = new Set(),
-    listeners = { home: null, switch: null };
+    listeners = { home: null, switch: null },
+    refused = {};
   let pending = null;
-  // A sleeping TV may resume with a pending timer whose wall-clock deadline already passed.
+  // A sleeping TV may resume with a timer whose wall-clock deadline already passed, so every use looks at the clock.
+  function check() {
+    if (until && Date.now() >= until) endPairing();
+    if (server && !until && !devices.all().length) stop();
+    seers();
+  }
+  // whoever looks at the screen and may no longer
+  function seers(gone) {
+    preview.only(id => id !== gone && (devices.find(id) || { permissions: [] }).permissions.indexOf('preview') >= 0);
+  }
   function active() {
-    if (expires && Date.now() >= expires) stop();
-    return !!token && !confirmation;
+    check();
+    return !!server && devices.all().length > 0;
+  }
+  function endPairing() {
+    invite = '';
+    asking = null;
+    until = 0;
+    if (!devices.all().length) stop();
+  }
+  // the next time something ends by itself. A timer cannot hold 30 days
+  function arm() {
+    clearTimeout(timer);
+    const ends = devices.all().map(d => d.expires);
+    if (until) ends.push(until);
+    if (!ends.length) return;
+    timer = setTimeout(
+      () => {
+        check();
+        arm();
+      },
+      Math.min(12 * 3600000, Math.max(0, Math.min.apply(null, ends) - Date.now()) + 5)
+    );
+    if (timer.unref) timer.unref();
   }
   function finish(surface, event) {
     const fn = listeners[surface];
@@ -134,21 +217,18 @@ function create(ctx) {
   }
   function stop() {
     epoch++;
-    clearTimeout(expiry);
-    token = invite = confirmation = '';
-    expires = 0;
+    clearTimeout(timer);
+    invite = '';
+    asking = null;
+    until = 0;
+    remote.close();
     if (pending) pending.done(false);
     finish('home', { off: true });
     finish('switch', { off: true });
     if (server) server.close();
-    server = null;
+    server = tls = null;
     for (const s of sockets) s.destroy();
     sockets.clear();
-  }
-  function expire(ms) {
-    clearTimeout(expiry);
-    expires = Date.now() + ms;
-    expiry = setTimeout(stop, ms);
   }
   function wait(surface, res) {
     if (!active()) return web.json(res, { off: true });
@@ -173,6 +253,20 @@ function create(ctx) {
   const launchHome = () => ctx.luna(APP + 'launch', { id: home.target() });
   async function sendEvent(event) {
     if (event.action === 'home') return (await launchHome()).returnValue === true;
+    if (Object.prototype.hasOwnProperty.call(BUTTONS, event.action)) return remote.press(event.action);
+    if (event.action === 'poweroff') {
+      // standby, like the power button. A TV on its way there may not answer any more
+      const r = await ctx.luna('luna://com.webos.service.tvpower/power/powerOff', { reason: 'remoteKey' });
+      return !(r.returnValue === false && r.errorCode !== undefined);
+    }
+    if (event.action === 'tv') {
+      // Never in the manager or the Homebrew Channel: there these buttons could give this device more than the owner allowed.
+      const f = await ctx.luna(APP + 'getForegroundAppInfo', {});
+      if (!f || f.returnValue === false || typeof f.appId !== 'string' || f.appId === MANAGER || /^org\.webosbrew\./.test(f.appId))
+        return 'owner';
+      return remote.press(event.key, true);
+    }
+    if (event.action === 'input') return (await ctx.feature('apps').openInput(event.id)).returnValue === true;
     if (event.action === 'switch') return (await ctx.feature('apps').openSwitch()).returnValue === true;
     const wantsHome = event.action === 'find' || event.action === 'favourite';
     const surface = !wantsHome && listeners.switch ? 'switch' : 'home';
@@ -213,9 +307,89 @@ function create(ctx) {
     });
     return out;
   }
+  // a refusal is written down once a minute at most, with the name the service gave the device and nothing it sent
+  function refuse(device, need) {
+    const k = device.id + need;
+    if (Date.now() - (refused[k] || 0) < 60000) return;
+    refused[k] = Date.now();
+    console.log('phone: refused ' + need + ' to ' + device.name);
+  }
+  async function inputs() {
+    const api = ctx.feature('apps');
+    return api && api.phoneInputs ? api.phoneInputs() : [];
+  }
+  // Home's settings, for a device that may edit them (editor.js). One change at a time
+  let editing = false;
+  async function settings(b, device) {
+    if (
+      !b ||
+      ![
+        'get',
+        'preview',
+        'cancel',
+        'save',
+        'export',
+        'check',
+        'copies',
+        'back',
+        'drop',
+        'guest',
+        'calendar',
+        'action',
+        'offers',
+        'try',
+      ].includes(b.op)
+    )
+      return null;
+    if (!ctx.feature('native') || !ctx.feature('native').edit || !home.nativeInstalled()) return { error: 'native' };
+    if (b.op === 'get') return editor.state();
+    if (b.op === 'cancel') return editor.preview(null);
+    if (b.op === 'export') return backup.toFile();
+    if (b.op === 'check') return backup.check(b.file);
+    if (b.op === 'guest') {
+      if (b.guest !== null && (!b.guest || typeof b.guest !== 'object')) return null;
+      const r = ctx.feature('native').guest.set(b.guest);
+      if (r.ok) {
+        console.log('guest wi-fi: ' + (b.guest ? 'set' : 'removed') + ' from ' + device.name);
+        ctx.feature('native').tell({ guest: !!r.guest });
+      }
+      return r;
+    }
+    if (b.op === 'calendar') {
+      if (b.calendar !== null && (!b.calendar || typeof b.calendar !== 'object')) return null;
+      const r = ctx.feature('native').calendar.set(b.calendar);
+      if (r.ok) {
+        console.log('calendar: ' + (b.calendar ? 'set' : 'removed') + ' from ' + device.name);
+        if (ctx.feature('widgets')) ctx.feature('widgets').forget('calendar');
+        ctx.feature('native').tell({ widgetsChanged: true });
+      }
+      return r;
+    }
+    if (b.op === 'try') return ctx.feature('presses') ? ctx.feature('presses').attempt(b) : null;
+    if (b.op === 'offers') return ctx.feature('actions') ? ctx.feature('actions').offers() : null;
+    if (b.op === 'action') {
+      if (!ctx.feature('actions') || (typeof b.drop !== 'string' && (!b.action || typeof b.action !== 'object'))) return null;
+      const r = b.action ? ctx.feature('actions').set(b.action) : ctx.feature('actions').drop(b.drop);
+      if (r.ok) console.log('action: ' + (b.action ? 'kept' : 'removed') + ' from ' + device.name);
+      return r;
+    }
+    if (b.op === 'copies') {
+      const copies = backup.list();
+      return copies ? { copies } : { error: 'unreadable' };
+    }
+    if (b.op !== 'back' && b.op !== 'drop' && (!b.config || typeof b.config !== 'object')) return null;
+    if (b.op === 'preview') return editor.preview(b.config);
+    if (editing) return { error: 'busy' };
+    editing = true;
+    try {
+      return b.op === 'drop' ? await editor.drop(b.id) : b.op === 'back' ? await backup.back(b.id) : await backup.save(b, device.name);
+    } finally {
+      editing = false;
+    }
+  }
   function makeHandler(session, local) {
-    let hits = 0,
-      windowAt = 0,
+    let windowAt = 0,
+      hits = {},
       busy = false;
     return async function remote(req, res) {
       function send(code, data) {
@@ -223,66 +397,146 @@ function create(ctx) {
         if (data === undefined) data = { ok: code === 200 };
         web.json(res, data, code);
       }
-      const host = local + ':' + req.socket.localPort;
+      const host = local + ':' + req.socket.localPort,
+        from = req.socket.remoteAddress;
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Referrer-Policy', 'no-referrer');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
       );
-      if (
-        session !== epoch ||
-        Date.now() >= expires ||
-        req.headers.host !== host ||
-        !(privateIp(req.socket.remoteAddress) || local === '127.0.0.1')
-      )
-        return send(403);
+      check();
+      if (session !== epoch || req.headers.host !== host || !(privateIp(from) || local === '127.0.0.1')) return send(403);
       const now = Date.now();
       if (now - windowAt >= 1000) {
         windowAt = now;
-        hits = 0;
+        hits = {};
       }
-      if (++hits > 16) return send(429);
+      hits[from] = (hits[from] || 0) + 1;
+      if (hits[from] > 16) return send(429);
       if (req.method === 'GET' && req.url === '/') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         return res.end(PAGE);
       }
-      if (req.method !== 'POST' || !['/pair', '/event', '/state'].includes(req.url)) return send(404);
-      if (req.headers.origin !== 'https://' + host || req.headers['content-type'] !== 'application/json') return send(403);
-      if (!/^\d+$/.test(req.headers['content-length'] || '') || +req.headers['content-length'] > 1024 || req.headers['transfer-encoding'])
+      if (req.method !== 'POST' || !['/pair', '/event', '/state', '/leave', '/preview', '/settings', '/picture'].includes(req.url))
+        return send(404);
+      if (
+        req.headers.origin !== 'https://' + host ||
+        req.headers['content-type'] !== (req.url === '/picture' ? 'image/jpeg' : 'application/json')
+      )
+        return send(403);
+      const most = req.url === '/settings' ? 131072 : req.url === '/picture' ? gallery.MAX : 1024;
+      if (!/^\d+$/.test(req.headers['content-length'] || '') || +req.headers['content-length'] > most || req.headers['transfer-encoding'])
         return send(413);
-      const cookie = /(?:^|;\s*)__Host-calm=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie || '');
-      if (req.url !== '/pair' && !(cookie && matches(cookie[1], token))) return send(401);
-      if (confirmation && req.url === '/event') return send(403);
+      const cookie = (/(?:^|;\s*)__Host-calm=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie || '') || [])[1] || '';
+      const who = () => devices.byToken(cookie),
+        waits = () => !!asking && matches(cookie, asking.token);
+      if (req.url !== '/pair' && !who() && !waits()) return send(401);
+      // a picture for Home. Whoever may not send one is told before it is read
+      if (req.url === '/picture' && !(who() && who().permissions.includes('settings'))) {
+        if (who()) refuse(who(), 'settings');
+        return send(403, { denied: 'settings' });
+      }
       try {
-        req.setEncoding('utf8');
-        const b = await web.body(req, 1024);
-        if (session !== epoch || Date.now() >= expires) return send(403);
+        const sent = req.url === '/picture';
+        if (!sent) req.setEncoding('utf8');
+        const file = sent ? await web.bytes(req, most) : null,
+          b = sent ? {} : await web.body(req, most);
+        check();
+        if (session !== epoch) return send(403);
         if (req.url === '/pair') {
           if (!b || !matches(b.invite, invite)) return send(401);
           invite = '';
-          token = secret();
           // A scan claims the one-use invitation. No access until the viewer matches this code and confirms on the TV.
-          confirmation = crypto.randomBytes(3).toString('hex').toUpperCase();
-          res.setHeader('Set-Cookie', '__Host-calm=' + token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=' + SESSION_MS / 1000);
-          return send(202, { confirmation });
+          asking = {
+            token: secret(),
+            code: crypto.randomBytes(3).toString('hex').toUpperCase(),
+            kind: deviceStore.KINDS.indexOf(b.kind) >= 0 ? b.kind : 'Phone',
+          };
+          const age = COOKIE_MS / 1000;
+          res.setHeader('Set-Cookie', '__Host-calm=' + asking.token + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=' + age);
+          return send(202, { confirmation: asking.code });
         }
-        if (confirmation) {
-          return req.url === '/state' ? send(202, { confirmation }) : send(403);
+        const device = who();
+        if (!device) {
+          if (!waits()) return send(401);
+          return req.url === '/state' ? send(202, { confirmation: asking.code }) : send(403);
         }
-        if (req.url === '/state') return send(200, { ok: true, favourites: await favourites() });
+        const may = p => device.permissions.indexOf(p) >= 0;
+        if (req.url === '/leave') {
+          devices.revoke(device.id);
+          seers();
+          keepCertificate();
+          setTimeout(check, 500); // after the answer: this may close the port
+          return send(200);
+        }
+        if (req.url === '/state')
+          return send(200, {
+            ok: true,
+            name: device.name,
+            permissions: device.permissions,
+            expires: device.expires,
+            favourites: may('open') ? await favourites() : [],
+            inputs: may('inputs') ? await inputs() : [],
+          });
+        if (req.url === '/preview') {
+          if (!may('preview')) {
+            refuse(device, 'preview');
+            return send(403, { denied: 'preview' });
+          }
+          res.once('close', () => !res.finished && seers(device.id));
+          const p = await preview.get(device);
+          // revoked or gone while the picture was taken
+          const current = who();
+          if (session !== epoch || !current) return send(401);
+          if (current.permissions.indexOf('preview') < 0) return send(403, { denied: 'preview' });
+          if (!p.image) return send(200, { reason: p.reason });
+          if (res.finished || res.destroyed) return;
+          res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': p.image.length });
+          return res.end(p.image);
+        }
+        if (req.url === '/picture') {
+          if (!may('settings')) return send(403, { denied: 'settings' });
+          const r = file ? gallery.add(file) : { error: 'picture' };
+          if (r.id) console.log('pictures: one more, from ' + device.name);
+          return send(200, r);
+        }
+        if (req.url === '/settings') {
+          if (!may('settings')) {
+            refuse(device, 'settings');
+            return send(403, { denied: 'settings' });
+          }
+          // one of the pictures, to choose from
+          if (b && b.op === 'picture') {
+            const p = gallery.read(b.id);
+            if (!p) return send(404);
+            res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': p.length });
+            return res.end(p);
+          }
+          const r = await settings(b, device);
+          return r ? send(session === epoch && who() ? 200 : 401, r) : send(400);
+        }
         const event = parseAction(b);
         if (!event) return send(400);
+        const need = NEEDS[event.action];
+        if (!may(need)) {
+          refuse(device, need);
+          return send(403, { denied: need });
+        }
         if (busy) return send(409);
         busy = true;
         try {
           if (event.action === 'favourite') {
             const fav = (await favourites()).find(x => x.index === event.index && x.id === b.id);
-            if (!fav || session !== epoch || !active()) return send(409);
+            if (!fav || session !== epoch || !who()) return send(409);
             event.id = fav.id;
           }
-          return send((await sendEvent(event)) ? 200 : 409);
+          if (event.action === 'input' && !((await inputs()).some(x => x.id === event.id) && session === epoch && who())) return send(409);
+          const done = await sendEvent(event);
+          if (done === 'owner') return send(409, { owner: true });
+          if (!done && /volume|media|power|control/.test(need)) return send(409, { unsupported: true });
+          return send(done ? 200 : 409);
         } finally {
           busy = false;
         }
@@ -291,192 +545,180 @@ function create(ctx) {
       }
     };
   }
-  async function start() {
-    if (opening || server) return { error: 'The remote is already open. Close it before pairing again.' };
-    const ip = ctx.phoneTest ? '127.0.0.1' : address();
-    if (!ip) return { error: 'Connect the TV to your private home network first.' };
-    opening = true;
-    const session = ++epoch;
-    try {
-      const tls = await credentials(ip);
-      if (session !== epoch) return { error: 'Pairing cancelled.' };
-      const fp = fingerprint(tls.cert);
-      const srv = https.createServer(
-        {
-          minVersion: 'TLSv1.2',
-          secureOptions: crypto.constants.SSL_OP_NO_TLSv1 | crypto.constants.SSL_OP_NO_TLSv1_1,
-          cert: tls.cert,
-          key: tls.key,
-        },
-        makeHandler(session, ip)
+  // open the port on the private address. Resolves true, or an error for the manager
+  function listen() {
+    if (server) return Promise.resolve(true);
+    if (!opening)
+      opening = open().then(
+        r => ((opening = null), r),
+        () => ((opening = null), stop(), 'Secure pairing unavailable. Check the TV certificate, OpenSSL and port 8771.')
       );
-      server = srv;
-      srv.maxConnections = 8;
-      srv.setTimeout(12000);
-      srv.on('connection', s => {
-        sockets.add(s);
-        s.once('close', () => sockets.delete(s));
+    return opening;
+  }
+  async function open() {
+    const ip = ctx.phoneTest ? '127.0.0.1' : address();
+    if (!ip) return 'Connect the TV to your private home network first.';
+    const session = ++epoch;
+    const c = keptCertificate(ip) ? stored(P.PHONE) : await credentials(ip);
+    if (session !== epoch) return 'Pairing cancelled.';
+    const fp = fingerprint(c.cert);
+    const srv = https.createServer(
+      {
+        minVersion: 'TLSv1.2',
+        secureOptions: crypto.constants.SSL_OP_NO_TLSv1 | crypto.constants.SSL_OP_NO_TLSv1_1,
+        cert: c.cert,
+        key: c.key,
+      },
+      makeHandler(session, ip)
+    );
+    server = srv;
+    srv.maxConnections = 16;
+    srv.setTimeout(12000);
+    srv.on('connection', s => {
+      sockets.add(s);
+      s.once('close', () => sockets.delete(s));
+    });
+    await new Promise((resolve, reject) => {
+      srv.once('error', reject);
+      srv.listen(ctx.phoneTest ? ctx.phonePort || 0 : PORT, ip, () => {
+        srv.removeListener('error', reject);
+        resolve(null);
       });
-      await new Promise((resolve, reject) => {
-        srv.once('error', reject);
-        srv.listen(ctx.phoneTest ? 0 : PORT, ip, () => {
-          srv.removeListener('error', reject);
-          resolve(null);
-        });
-      });
-      srv.on('error', () => {
-        if (server === srv) stop();
-      });
-      if (session !== epoch) {
-        srv.close();
-        return { error: 'Pairing cancelled.' };
+    });
+    srv.on('error', () => {
+      if (server === srv) stop();
+    });
+    if (session !== epoch) {
+      srv.close();
+      return 'Pairing cancelled.';
+    }
+    devices.movedTo(ip);
+    const addr = /** @type {import('net').AddressInfo} */ (srv.address());
+    tls = { cert: c.cert, key: c.key, fingerprint: fp, url: 'https://' + ip + ':' + addr.port + '/' };
+    if (devices.kept()) keepCertificate();
+    arm();
+    return true;
+  }
+  // the certificate the kept devices know, while it is valid
+  function keptCertificate(ip) {
+    const key = path.join(P.PHONE, 'key.pem');
+    if (!devices.kept() || devices.address() !== ip || !fs.existsSync(key)) return false;
+    return Date.now() - fs.statSync(key).mtime.getTime() < (CERT_DAYS - 1) * 24 * 3600000;
+  }
+  async function start() {
+    if (opening || until) return { error: 'The remote is already open. Close it before pairing again.' };
+    if (devices.unread()) return { error: UNREAD };
+    if (devices.full()) return { error: 'Revoke a device first. Six can have access at the same time.' };
+    const r = await listen();
+    if (r !== true) return { error: r };
+    invite = secret();
+    until = Date.now() + PAIR_MS;
+    arm();
+    return { url: tls.url + '#' + invite, fingerprint: tls.fingerprint };
+  }
+  // the certificate stays with the devices that are kept, and goes with the last of them
+  function keepCertificate() {
+    if (devices.unread()) return;
+    const key = path.join(P.PHONE, 'key.pem'),
+      cert = path.join(P.PHONE, 'cert.pem');
+    try {
+      if (!devices.kept()) {
+        for (const f of [key, cert]) if (fs.existsSync(f)) fs.unlinkSync(f);
+      } else if (tls && !fs.existsSync(path.join(P.D, 'phone-tls'))) {
+        // the same one is not written again: its age counts from the first time
+        if (fs.existsSync(key) && fs.readFileSync(key).equals(tls.key)) return;
+        // the key goes first and comes last: when there is one, its certificate is there too
+        if (fs.existsSync(key)) fs.unlinkSync(key);
+        store.write(cert, tls.cert);
+        store.write(key, tls.key);
       }
-      invite = secret();
-      expire(PAIR_MS);
-      const addr = /** @type {import('net').AddressInfo} */ (srv.address());
-      return { url: 'https://' + ip + ':' + addr.port + '/#' + invite, fingerprint: fp };
-    } catch (_) {
-      if (session === epoch) stop();
-      return { error: 'Secure pairing unavailable. Check the TV certificate, OpenSSL and port 8771.' };
-    } finally {
-      opening = false;
+    } catch (e) {
+      console.error('phone: the certificate could not be kept: ' + (e.code || 'error'));
     }
   }
+  // after a restart, for the devices that are kept: not at once, Home comes first and the network may take a while
+  function restore(n) {
+    if (!(devices.kept() || devices.unread()) || server) return;
+    const t = setTimeout(async () => {
+      if (!(devices.kept() || devices.unread()) || server) return;
+      const r = devices.unread() ? UNREAD : await listen();
+      if (r !== true && n + 1 < RESTORE_MS.length) restore(n + 1);
+    }, RESTORE_MS[n]);
+    if (t.unref) t.unref();
+  }
+  /** @returns {any} */
+  const state = () => {
+    const on = active(),
+      list = devices.shown();
+    const s = {
+      paired: on,
+      pairing: !!until,
+      confirmation: asking ? asking.code : '',
+      kind: asking ? asking.kind : '',
+      expires: until || list.reduce((m, d) => Math.max(m, d.expires), 0),
+      devices: list,
+      permissions: deviceStore.PERMISSIONS,
+    };
+    if (devices.unread()) s.error = UNREAD;
+    // said with every answer until it is saved, not only once: the manager may be opened again before that
+    else if (devices.unsaved()) Object.assign(s, { unsaved: true, error: UNSAVED });
+    return s;
+  };
+  const done = res => web.json(res, state(), devices.unsaved() ? 500 : 200);
   async function handle(req, res, u, body) {
     if (u === '/api/phone/wait' && req.method === 'GET') return wait(req.url === '/api/phone/wait?surface=switch' ? 'switch' : 'home', res);
     if (u !== '/api/phone') return web.notFound(res);
     if (req.method === 'POST') {
-      const b = await body(req, 256);
-      if (b && (b.op === 'pair' || b.op === 'approve')) {
+      const b = (await body(req, 512)) || {},
+        op = b.op;
+      // giving access needs the owner in the manager app on the TV; taking it away never does
+      if (op === 'pair' || op === 'approve' || op === 'device') {
         const before = epoch;
         const f = await ctx.luna(APP + 'getForegroundAppInfo', {});
         if (epoch !== before || !f || f.returnValue === false || f.appId !== MANAGER)
           return web.json(res, { error: 'Open the TV manager to pair.' }, 403);
-        if (b.op === 'pair') return web.json(res, await start());
-        if (!confirmation || b.confirmation !== confirmation || Date.now() >= expires)
-          return web.json(res, { error: 'Pairing expired or code did not match.' }, 409);
-        confirmation = '';
-        expire(SESSION_MS);
-        return web.json(res, { paired: true, pairing: false, expires });
+        check();
+        if (op === 'pair') return web.json(res, await start());
+        if (op === 'device') {
+          if (!devices.change(b.id, b)) return web.json(res, { error: 'This device has no access any more.' }, 404);
+          keepCertificate();
+          arm();
+          return done(res);
+        }
+        if (!asking || b.confirmation !== asking.code) return web.json(res, { error: 'Pairing expired or code did not match.' }, 409);
+        const d = devices.add(asking.token, asking.kind);
+        endPairing();
+        arm();
+        return web.json(res, Object.assign(state(), { device: d.id }));
       }
-      if (b && b.op === 'off') stop();
-      else if (b && b.op === 'cancel') {
-        if (!active()) stop();
-      } else return web.json(res, { error: 'Unknown action.' }, 400);
+      if (op === 'off') {
+        devices.clear();
+        keepCertificate();
+        stop();
+        return done(res);
+      } else if (op === 'revoke') {
+        if (devices.unread()) return web.json(res, { error: UNREAD }, 500);
+        devices.revoke(b.id);
+        keepCertificate();
+        check();
+        return done(res);
+      } else if (op === 'cancel') endPairing();
+      else return web.json(res, { error: 'Unknown action.' }, 400);
     } else if (req.method !== 'GET') return web.notFound(res);
-    web.json(res, { paired: active(), pairing: !!invite || !!confirmation, confirmation, expires });
+    else devices.retry();
+    web.json(res, state());
   }
-  return { name: 'phone', paths: ['/api/phone', '/api/phone/wait'], active, handle };
+  devices.load();
+  return {
+    name: 'phone',
+    paths: ['/api/phone', '/api/phone/wait'],
+    active,
+    handle,
+    start: () => restore(0),
+    // for the tests: what a restart does after a while
+    restored: () => (devices.kept() ? listen() : Promise.resolve(false)),
+    close: stop,
+  };
 }
 
 module.exports = { create };
-
-// The invitation never goes in a request URL. The session cookie cannot be read by the page.
-const PAGE = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark"><title>Calm remote</title>
-<style>
-*{box-sizing:border-box}body{margin:0;color:#fbf7f2;background:linear-gradient(155deg,#24364c,#101825) fixed;
-font:17px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}main{max-width:420px;margin:auto;
-padding:24px 20px 38px;padding-bottom:calc(28px + env(safe-area-inset-bottom,0px))}
-h1{font-weight:600;letter-spacing:-1px;font-size:32px;margin:0}p{color:#cbd6df;margin:7px 0 18px}#status{font-size:16px;min-height:24px}
-input,button{color:inherit;border:none;font:inherit;border-radius:20px;background:#ffffff16;width:100%;min-height:54px}
-button{font-weight:600;padding:8px;touch-action:manipulation;-webkit-user-select:none;user-select:none}button:active{background:#ffffff3d}
-button:disabled{opacity:.5}input{padding:14px 18px;font-size:19px;margin:16px 0 10px}input::placeholder{color:#c2cedc}
-.pad{width:min(72vw,30vh,278px);height:min(72vw,30vh,278px);margin:0 auto 20px;position:relative;background:#ffffff13;border-radius:50%}
-.pad button{font-size:28px;position:absolute;left:33.33%;top:33.33%;width:33.33%;height:33.33%;min-height:0;
-background:transparent;border-radius:100%}.pad button:active{background:#ffffff29}
-#ok,#pair{font-size:19px;background:#f8f6f1;color:#142234}#ok:active,#pair:active{background:#f2be94}
-#up{top:0}#left{left:0}#right{left:66.66%}#down{top:66.66%}
-.row{display:flex}.row button{flex:1}.row button+button{margin-left:10px}
-#favs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:10px;margin-top:12px}
-#favs button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-small{display:block;color:#bbc9d8;margin-top:20px;font-size:14px}
-</style></head><body><main><h1>Calm remote</h1>
-<p role="status" id="status" aria-live="polite">Checking connection…</p>
-<section id="join" hidden><p>Use only on your private network. Check the certificate against the TV before pairing. Anyone with this code can pair once.</p>
-<button id="pair">Pair this phone</button></section>
-<section id="remote" hidden>
-<div class="pad"><button id="up" aria-label="Up">↑</button><button id="left" aria-label="Left">←</button>
-<button id="ok">OK</button><button id="right" aria-label="Right">→</button><button id="down" aria-label="Down">↓</button></div>
-<div class="row"><button id="back">Back</button><button id="home">Home</button><button id="switch">Switch</button></div>
-<div id="favs"></div>
-<input id="find" maxlength="64" type="search" aria-label="Find on TV" placeholder="Type in Find" autocapitalize="off"
-autocomplete="off" spellcheck="false" enterkeyhint="search">
-<button id="first" disabled>Open first result</button>
-<small>Controls Calm Home, Find and Switch on an awake TV. Search text appears on the TV. End the session in the TV manager.</small>
-</section></main>
-<script>
-(function(){
-  function el(i){return document.getElementById(i)}
-  var join=el('join'),remote=el('remote'),status=el('status'),q=el('find'),first=el('first'),typing,queue=[],sending=false;
-  var invitation=location.hash.slice(1);
-  if(invitation)history.replaceState(null,'','/');
-  function post(route,data,cb){
-    var req=new XMLHttpRequest();
-    req.open('POST',route);req.setRequestHeader('Content-Type','application/json');req.timeout=10000;
-    req.onerror=req.ontimeout=function(){cb(0,{})};
-    req.onload=function(){var d={};try{d=JSON.parse(req.responseText)}catch(e){}cb(req.status,d)};
-    req.send(JSON.stringify(data))
-  }
-  function expired(){
-    queue=[];clearTimeout(typing);q.value='';remote.hidden=true;join.hidden=true;
-    status.textContent='Pair again in the TV manager under Phone remote.'
-  }
-  function connected(code,r){
-    if(code===202&&r.confirmation){
-      invitation='';join.hidden=true;remote.hidden=true;
-      status.textContent='Match '+r.confirmation+' on the TV. Press OK there to approve, or Back to cancel.';
-      setTimeout(function(){post('/state',{},connected)},1000);
-      return
-    }
-    el('pair').disabled=false;
-    if(code===401||code===403)return expired();
-    if(code!==200||!r.ok){status.textContent='TV unavailable. Check Wi-Fi and try again.';return}
-    invitation='';join.hidden=true;remote.hidden=false;status.textContent='Connected · Home controls';
-    var favs=el('favs');favs.textContent='';
-    (r.favourites||[]).forEach(function(f){
-      var button=document.createElement('button');button.textContent=f.label;
-      button.onclick=function(){send({action:'favourite',index:f.index,id:f.id})};favs.appendChild(button)
-    })
-  }
-  function drain(){
-    if(sending||!queue.length)return;
-    var next=queue.shift();sending=true;
-    post('/event',next,function(code){
-      sending=false;
-      if(code===401||code===403)return expired();
-      if(code!==200){
-        queue=[];status.textContent=code===409?'Open Home or close the overlay and try again.':
-          code===429?'Slow down and try again.':'TV unavailable. Check the connection.';return
-      }
-      status.textContent='Connected · Home controls';drain()
-    })
-  }
-  function send(data){
-    clearTimeout(typing);
-    if(remote.hidden)return;
-    if(data.action==='find'&&queue.length&&queue[queue.length-1].action==='find')queue.pop();
-    if(queue.length>=3)return;
-    queue.push(data);drain()
-  }
-  if(/^[0-9a-f]{64}$/.test(invitation)){
-    status.textContent='Ready to pair';join.hidden=false;
-    el('pair').onclick=function(){this.disabled=true;post('/pair',{invite:invitation},connected)}
-  }else post('/state',{},connected);
-  ['up','down','left','right','ok','back','home','switch'].forEach(function(id){
-    el(id).onclick=function(){send({action:id})}
-  });
-  q.oninput=function(){
-    first.disabled=!q.value.trim();clearTimeout(typing);
-    typing=setTimeout(function(){send({action:'find',query:q.value,first:false})},220)
-  };
-  first.onclick=function(){if(q.value.trim()){q.blur();send({action:'find',query:q.value,first:true})}};
-  q.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();clearTimeout(typing);q.blur();send({action:'find',query:q.value,first:false})}};
-  document.addEventListener('visibilitychange',function(){
-    if(document.hidden){queue=[];clearTimeout(typing)}
-    else if(!remote.hidden)post('/state',{},connected)
-  })
-})();
-</script></body></html>`;

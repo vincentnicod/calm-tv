@@ -153,12 +153,13 @@ function create(ctx) {
   function start() {
     if (fs.existsSync(MARKER())) {
       // the last change never finished (the TV hung or lost power in it): leave zram off, and forget the size so it does not come back
-      try {
-        fs.unlinkSync(MARKER());
-      } catch (_) {}
       config.update('zram', c => {
         if (c.options) delete c.options.zram;
       });
+      // after that: when it could not be forgotten, the next start sees this again
+      try {
+        fs.unlinkSync(MARKER());
+      } catch (_) {}
       console.log('zram: the last change did not finish, so zram stays off; switch it on again in the manager (Memory and ads)');
       return;
     }
@@ -170,4 +171,4 @@ function create(ctx) {
   return { name: 'zram', paths: ['/api/zram'], handle, start, status };
 }
 
-module.exports = { create, status, apply, SIZES };
+module.exports = { create, status };

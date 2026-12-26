@@ -77,11 +77,14 @@ run(async () => {
     r.j.channel === 'test-foo-bar' && r.j.service.updateTo === '1.5.4' && r.j.release.test === true,
     'a test channel offers the test build'
   );
-  start('1.5.4');
   fs.writeFileSync(bf, 'abc1234\n');
+  start('1.5.4');
   r = await ask('check', 'POST');
   ok(r.j.service.updateTo === null && r.j.service.build === 'abc1234', 'the same build is not offered again');
   fs.writeFileSync(bf, 'def5678\n');
+  r = await ask('check', 'POST');
+  ok(r.j.service.build === 'abc1234', 'the running build does not change when its files are replaced');
+  start('1.5.4');
   r = await ask('check', 'POST');
   ok(r.j.service.updateTo === '1.5.4', 'another commit of the same version is offered');
   r = await ask('channel', 'POST', { tag: '' });

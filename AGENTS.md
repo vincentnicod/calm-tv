@@ -1,5 +1,7 @@
 # CleanYourTV for LG webOS: briefing for AI assistants
 
+**The native Home in `native/` is experimental.** It is tried on a TV only with the owner's own yes to each step, following [the guide](native/TRIAL.md). Results from a real TV and from stand-ins are never mixed.
+
 Read this first when you help someone with this project, either to find out what is wrong on their TV or to fix a bug in the code.
 The full documentation is in `docs/` (published at https://github.com/vincentnicod/calm-tv/tree/main/docs); the page for you is `docs/ai.md`.
 
@@ -16,12 +18,21 @@ disk, and a reboot without the boot scripts brings LG's Home back.
 |---|---|
 | The launcher page (home screen, menus, Live TV player) | `app/src/` (CSS and ES5 script per area), built into `app/index.html` by `tools/build-pages.js` |
 | The root service: how the parts are wired | `helper/helper.js` (port 8765, loopback only), `helper/server.js`; one module per part (`docs/development/internals.md`) |
+| Who may use the service: `Host`, origin, the key of our own pages (off with the file `page-key-off`) | `helper/server.js`, `helper/pagekey.js`, `tools/test/pagekey.test.js`, `tools/key-check.mjs` |
 | Settings (`config.json`) and who changed them | `helper/config.js`: change settings only with `config.update(source, fn)`; changes are logged |
 | Anything that differs between TVs (webOS version, firmware) | `helper/tvprofile.js`, also asked by `scripts/bootstrap.sh` |
 | Apps, icons, usage, launching, running apps (Back on Home) | `helper/apps.js`, `helper/running.js` |
+| Which Home is ours (LG's with the takeover, Classic's app, the native Home), and the native Home's settings and start requests | `helper/home.js`, `helper/native.js`, `helper/nativefolder.js` (the folder Home may write in), `native/` |
 | Downloads, programs, luna, TV paths | `helper/fetch.js`, `helper/exec.js`, `helper/luna.js`, `helper/paths.js` |
 | The manager app and its API (updates, options, keys) | `manager/src/` (built into `manager/app/index.html`), `helper/manager.js`, `helper/updates.js`, `helper/selfupdate.js` |
+| After a failed update, notes of a version, news of updates, parts that belong together | `helper/updates.js` (`recover`), `helper/updatenews.js`, `helper/matched.js`, `tools/test/recovery.test.js` |
 | The Input key, the Inputs list over the running app | `helper/inputkey.js`, `helper/inputhook.js`, `helper/picker.js`, `picker/app/`, `scripts/inputkey.sh` |
+| Taught buttons pressed twice or held, and per app | `helper/presses.js`, `scripts/presskey.sh`, `tools/test/presses.test.js` |
+| The native Home's optional dashboard and its widgets | `native/src/dashboard.rs`, `widgets.rs`, `dashboard_view.rs`, `helper/widgets.js`, `helper/widgetsources.js` (where their data comes from), `helper/calendar.js` |
+| The trial of the native Home on a TV: candidate, steps, undo, worksheet | `native/TRIAL.md`, `native/candidate.sh`, `native/trial/trial.sh`, `native/tests/trial.mjs`, `native/audit.py` |
+| What a build has passed, and whether it can be accepted | `native/accept.mjs`, `native/acceptance.json`, `native/verify.py` |
+| Named actions and Home Assistant scenes | `helper/actions.js`, `native/src/actions.rs`, `helper/answers.js` (haScenes, haRun) |
+| The Network panel and the optional shortcuts on Switch | `helper/network.js`, `picker/app/` (panel `network`), `tools/switch-check.mjs` |
 | Quick settings (picture, sound, sleep timer, screen off) and remote buttons given to apps | `helper/quick.js`, `picker/app/` (panels `quick` and `sleep`), `helper/inputkey.js` (`/api/remap`), `scripts/appkey.sh` |
 | Home takeover at boot, rollback, undo | `scripts/10-cleanyourtv-home` (log `/tmp/cleanyourtv-boot.log`), `scripts/rescan-home.sh` (no sam restart), `scripts/after-sam.sh`, `scripts/stage-home.sh`, `scripts/undo-home.sh`, `scripts/bootstrap.sh`; tests in `tools/test/boot.test.js` |
 | Slow power-on, power-off that restarts the TV | `scripts/power-report.sh` (in Share log: power-on reason, Quick Start+, crash reports, the last start second by second from `/var/log/bootd.log`) |
@@ -31,6 +42,7 @@ disk, and a reboot without the boot scripts brings LG's Home back.
 | The watchdog: restarts a stopped service, falls back to LG's Home | `scripts/watchdog.sh` (log `/tmp/cleanyourtv-boot.log`, `/tmp/cleanyourtv-helper.crash.log`) |
 | Live TV: playlist, guide, favourites | `helper/live.js` and `app/src/js/live.js` |
 | Picture notifications | `notify/app/`, `helper/notify.js`, `helper/notifyapi.js` |
+| Phone remote: paired devices and their permissions, the page they open | `helper/phone.js`, `helper/editor.js` with `helper/editorpage.js` `helper/backup.js`, `helper/gallery.js` and `helper/guest.js` (Home's settings, files and copies of them, own pictures, the guest Wi-Fi; the checks shared with Classic are in `helper/homeconfig.js`), `helper/devices.js`, `helper/remote.js` (the remote's buttons), `helper/preview.js` (the screen's picture), `helper/phonepage.js`, `manager/src/js/phone.js` |
 | Voice (Moonshine, OpenRouter, Home Assistant) | `helper/voice.js` (microphone, recogniser), `helper/answers.js` (Assist, OpenRouter, your server), `voice/` |
 | Themes | `helper/themeschema.js` (the schema), `helper/theme.js` (downloads), `themes/` (read from GitHub), `docs/themes.md` |
 | The report people attach to issues | `helper/sharelog.js` (`node sharelog.js --print` prints it) |
@@ -82,6 +94,7 @@ sh tools/check.sh --chromium       # also the pages in Chromium 68 and 79 (webOS
 npm install                        # once: TypeScript, ESLint and Prettier for check.sh (development only, nothing is shipped)
 npm run format                     # formats the code (Prettier) and rebuilds the pages
 node tools/test.js live            # one area of tests (the files in tools/test)
+node tools/test.js --as-node8      # the tests without what Node 8.12 lacks, for a Mac that cannot run that Node (tools/node8.js)
 node tools/build-pages.js          # builds app/index.html and manager/app/index.html from app/src and manager/src
 python3 ipk/build.py               # writes dist/: the package and the launcher bundle with .sha256 files
 node tools/theme-docs.js           # regenerates the settings table in docs/themes.md from helper/themeschema.js

@@ -113,7 +113,7 @@ function create(ctx) {
   return { get: () => profile, refresh };
 }
 
-module.exports = { decide, create, sdkMajor, compatMatch, compatEntries, homeKindOf };
+module.exports = { decide, create, sdkMajor };
 
 if (require.main === module) {
   const a = process.argv.slice(2);

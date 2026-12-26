@@ -17,8 +17,16 @@ function scrollList() {
   wrap.classList.toggle('mu', listY > 0);
   wrap.classList.toggle('md', listY + wh < lh - 2);
 }
+/* the focus is on a row, also when rows came or went since it was set: the one above, else the one below */
+function land() {
+  var i = Math.min(idx, rows.length - 1);
+  while (i > 0 && rows[i].sep) i--;
+  while (i >= 0 && i < rows.length - 1 && rows[i].sep) i++;
+  idx = Math.max(i, 0);
+}
 function draw() {
   var h = '';
+  land();
   rows.forEach(function (r, i) {
     h += r.sep
       ? '<div class="sep"></div>'
@@ -55,6 +63,7 @@ function draw() {
   var inf = infoFor(rows[idx]),
     ie = $('info');
   ie.textContent = '';
+  ie.className = inf && inf.small ? 'small' : '';
   $('sub').style.wordBreak = '';
   if (view === 'notifyhow' || view === 'voicehow') {
     $('sub').textContent = kText;
@@ -91,7 +100,7 @@ function draw() {
     return;
   }
   if (view === 'theme') {
-    $('sub').textContent = 'Choose how Home looks. The change shows the next time you open Home.';
+    $('sub').textContent = themeText();
     return;
   }
   if (view === 'accent') {
@@ -130,8 +139,9 @@ function draw() {
     ie.appendChild(b);
     ie.appendChild(document.createTextNode(inf.d));
   }
-  if (view === 'phone') {
-    $('sub').textContent = 'Phone remote';
+  if (view === 'phone' || view === 'phone-device') {
+    var pd = view === 'phone-device' && phoneFind();
+    $('sub').textContent = pd ? pd.name + ' · ' + phoneLeft(pd.expires) : 'Phone remote';
     return;
   }
   if (view === 'inputkey') {
@@ -142,8 +152,8 @@ function draw() {
     $('sub').textContent = view === 'preload' ? 'Apps kept ready' : view === 'zram' ? 'Compressed memory' : 'Memory and ads';
     return;
   }
-  if (view === 'confirm-home' || view === 'confirm-uninstall') {
-    $('sub').textContent = view === 'confirm-uninstall' ? 'Remove CleanYourTV?' : 'Switch Home?';
+  if (view === 'confirm-home' || view === 'confirm-uninstall' || view === 'removal') {
+    $('sub').textContent = view !== 'confirm-home' ? 'Remove CleanYourTV?' : 'Switch Home?';
     return;
   }
   if (!offline && st) {

@@ -49,5 +49,12 @@ run(async () => {
   });
   pg = await get('/t/' + info.pageUrl.split('/t/')[1]);
   ok(pg.code === 403, 'the allow list applies to the page too');
+  // what somebody wrote in config.json by hand is read for every request
+  const odd = [];
+  for (const o of [{ allow: null }, { allow: 5 }, { token: 5, allow: [] }]) {
+    conf.update('test', c => Object.assign(c.notifyApi, o) && undefined);
+    odd.push((await get('/notify')).code);
+  }
+  ok(odd.join() === '401,403,401', 'a wrong list or token in the settings refuses, it does not end the service (' + odd.join() + ')');
   napi.set({ enabled: false });
 });

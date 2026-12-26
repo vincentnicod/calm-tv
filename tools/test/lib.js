@@ -5,6 +5,7 @@
 const fs = require('fs'),
   os = require('os'),
   path = require('path'),
+  net = require('net'),
   http = require('http'),
   cp = require('child_process');
 
@@ -17,6 +18,8 @@ process.env.CYTV_SERVICE_DIR = path.join(tmp, 'svc');
 process.env.CYTV_LIVE_DIR = path.join(tmp, 'live', 'deep'); // exercises mkdir -p as well
 process.env.CYTV_RUNFILE = path.join(tmp, 'run.json');
 process.env.CYTV_PROC = path.join(tmp, 'proc');
+process.env.CYTV_HOOK_LOG = path.join(tmp, 'hook.log');
+process.env.CYTV_HOOK_CFG = path.join(tmp, 'hookcfg');
 for (const d of [process.env.CYTV_DIR, process.env.CYTV_SERVICE_DIR, process.env.CYTV_PROC]) fs.mkdirSync(d);
 
 let failed = 0;
@@ -58,6 +61,75 @@ function serve(handler) {
   const s = http.createServer(handler);
   return new Promise(r => s.listen(0, '127.0.0.1', () => r({ server: s, url: 'http://127.0.0.1:' + s.address().port })));
 }
+/**
+ * The end of a setup page (web.js setupPage), on connections that are kept open. open() starts it and gives {url, code}, path takes the
+ * form, good is a form that would be taken, taken() says whether one was, and closed() whether the TV still shows a code.
+ */
+async function pageEnds(what, { open, path: to, good, taken, closed }) {
+  const { URL } = require('../../helper/netcompat');
+  const post = form => 'POST ' + to + ' HTTP/1.1\r\nHost: tv\r\nContent-Length: ' + form.length + '\r\n\r\n' + form;
+  const visit = async () => {
+    const p = await open(),
+      c = { code: p.code, got: '', gone: false, s: net.connect(Number(new URL(p.url).port), '127.0.0.1') };
+    c.s.on('data', d => (c.got += d));
+    c.s.on('error', () => {});
+    c.s.on('close', () => (c.gone = true));
+    await new Promise(r => c.s.on('connect', r));
+    return c;
+  };
+  const until = async fn => {
+    for (let i = 0; i < 400 && !fn(); i++) await sleep(10);
+    return fn();
+  };
+  const answers = c => (c.got.match(/HTTP\/1\.1 \d+/g) || []).map(x => x.slice(9));
+  const ask = async (c, form) => {
+    const n = answers(c).length;
+    c.s.write(post(form));
+    await until(() => c.gone || answers(c).length > n);
+    return answers(c)[n] || 'none';
+  };
+  const right = c => 'code=' + c.code + '&' + good;
+  let c = await visit();
+  for (let i = 0; i < 5; i++) await ask(c, 'code=x' + i);
+  ok(answers(c).join() === '403,403,403,403,403' && closed(), what + ': the fifth wrong code ends it');
+  const late = await ask(c, right(c));
+  ok(late !== '200' && !taken(), what + ': the right code on the connection that is still open is refused then');
+  ok(await until(() => c.gone), what + ': and that connection is cut');
+  c = await visit();
+  c.s.write([1, 2, 3, 4, 5].map(i => post('code=x' + i)).join('') + post(right(c)));
+  await until(() => c.gone);
+  ok(!answers(c).some(a => a !== '403') && !taken(), what + ': the same when all of it comes in one piece');
+  // ten minutes, by the timer of the page and by the clock of a TV that slept
+  const setT = global.setTimeout,
+    now = Date.now;
+  let ring = null;
+  global.setTimeout = /** @type {any} */ ((fn, ms, ...a) => (ms === 600000 ? setT((ring = fn), ms) : setT(fn, ms, ...a)));
+  c = await visit();
+  global.setTimeout = setT;
+  ok(!!ring && !closed(), what + ': it is there for ten minutes');
+  if (ring) ring();
+  ok((await until(() => c.gone)) && closed(), what + ': after them an open connection is cut');
+  c = await visit();
+  // half of the request before the end, the rest after it
+  const whole = post(right(c));
+  c.s.write(whole.slice(0, -3));
+  await sleep(50);
+  Date.now = () => now() + 600001;
+  c.s.write(whole.slice(-3));
+  await until(() => c.gone);
+  Date.now = now;
+  ok(c.gone && !/HTTP\/1\.1 200/.test(c.got) && !taken() && closed(), what + ': nor is a form taken that was begun before');
+  // closed on the TV, or opened again there
+  c = await visit();
+  const second = await visit();
+  ok(await until(() => c.gone), what + ': a new code cuts the connections of the one before');
+  // done: the answer arrives, and that was the last one
+  const other = await visit();
+  const done = await visit();
+  ok(await until(() => second.gone && other.gone), what + ': only the last code counts');
+  ok((await ask(done, right(done))) === '200' && taken() && closed(), what + ': the right code is taken once');
+  ok((await ask(done, right(done))) !== '200' && (await until(() => done.gone)), what + ': and nothing after it');
+}
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const req = name => require(path.join(helper, name));
 // a settings store in memory, as the service's config.js gives it
@@ -76,4 +148,4 @@ function run(body) {
     });
 }
 
-module.exports = { root, helper, tmp, ok, fake, call, serve, sleep, req, memoryConfig, run };
+module.exports = { root, helper, tmp, ok, fake, call, serve, sleep, pageEnds, req, memoryConfig, run };

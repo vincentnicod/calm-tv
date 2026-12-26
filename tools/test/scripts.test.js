@@ -1,7 +1,8 @@
 // The shell side: the scripts parse, and the setup keeps the options the user chose (issues 6 and 7).
 const fs = require('fs'),
   path = require('path'),
-  cp = require('child_process');
+  cp = require('child_process'),
+  crypto = require('crypto');
 const { root, tmp, ok, run } = require('./lib');
 
 run(async () => {
@@ -13,6 +14,120 @@ run(async () => {
   for (const f of scripts) {
     const r = cp.spawnSync('sh', ['-n', path.join(root, f)], { encoding: 'utf8' });
     ok(r.status === 0, 'shell syntax ' + f + (r.status ? ': ' + r.stderr : ''));
+  }
+  // tools/check.sh: only the pinned Node 8.12.0 counts. Where it cannot run or is not there, the rest runs and the end is incomplete;
+  // another program in its place stops everything before a single test
+  {
+    const dir = path.join(tmp, 'check'),
+      bin = path.join(dir, 'bin'),
+      cache = path.join(dir, 'cache', 'cleanyourtv'),
+      name = 'node-v8.12.0-darwin-x64',
+      kept = path.join(cache, name + '.tar.gz');
+    cp.spawnSync('mkdir', ['-p', bin, path.join(dir, 'tools')]);
+    const source = fs.readFileSync(path.join(root, 'tools', 'check.sh'), 'utf8'),
+      pin = (/P=darwin-x64; +H=([0-9a-f]{64})/.exec(source) || [])[1];
+    ok(!!pin, 'check.sh pins the archive of Node 8.12.0');
+    const put = (f, text) => fs.writeFileSync(f, '#!/bin/sh\n' + text + '\n', { mode: 0o755 });
+    put(path.join(bin, 'uname'), 'case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; *) echo Darwin arm64 ;; esac');
+    put(path.join(bin, 'curl'), 'echo DOWNLOAD; exit 1');
+    put(path.join(bin, 'node'), '[ "$1" = --version ] && echo v24.0.0 || echo "modern $*"');
+    // a program that says a version and with which word it ran something; the old browsers end with $BROWSERS
+    const program = (into, version, word) => {
+      const at = path.join(into, name, 'bin');
+      cp.spawnSync('mkdir', ['-p', at]);
+      put(
+        path.join(at, 'node'),
+        '[ "$1" = --version ] && { ' +
+          (version ? 'echo ' + version : ':') +
+          '; exit; }\necho "' +
+          word +
+          ' $*"\ncase "$1" in *oldchrome.js) exit ${BROWSERS:-0} ;; esac'
+      );
+    };
+    // the cache holds an archive with this program (null: none), and what else the case puts there
+    const check = (version, more) => {
+      const o = Object.assign({ rosetta: true, pinned: true, args: ['--chromium'] }, more);
+      cp.spawnSync('rm', ['-rf', cache, path.join(dir, 'made')]);
+      cp.spawnSync('mkdir', ['-p', cache]);
+      if (version !== null) {
+        program(path.join(dir, 'made'), version, 'eight');
+        cp.spawnSync('tar', ['-czf', kept, '-C', path.join(dir, 'made'), name]);
+      }
+      if (o.unpacked) program(cache, o.unpacked, 'exchanged');
+      const sum = version === null ? '' : crypto.createHash('sha256').update(fs.readFileSync(kept)).digest('hex');
+      fs.writeFileSync(path.join(dir, 'tools', 'check.sh'), o.pinned && sum ? source.replace(pin, sum) : source);
+      put(path.join(bin, 'arch'), 'exit ' + (o.rosetta ? 0 : 1));
+      const r = cp.spawnSync('sh', [path.join(dir, 'tools', 'check.sh')].concat(o.args), {
+        env: Object.assign({}, process.env, {
+          PATH: bin + ':' + process.env.PATH,
+          XDG_CACHE_HOME: path.join(dir, 'cache'),
+          BROWSERS: String(o.browsers || 0),
+          CYTV_OFFLINE: o.offline ? '1' : '',
+        }),
+        encoding: 'utf8',
+      });
+      return { code: r.status, out: r.stdout + r.stderr };
+    };
+    const expect = (r, code, yes, no, text) =>
+      ok(r.code === code && yes.every(x => x.test(r.out)) && !no.test(r.out), text + (r.code === code ? '' : ': ' + r.code + ' ' + r.out));
+    const passed = /all checks passed/,
+      anyTest = /tools\/test\.js|oldchrome|all checks passed/;
+    expect(
+      check('v8.12.0', { rosetta: false }),
+      3,
+      [
+        /NOT RUN: Node 8\.12\.0/,
+        /INCOMPLETE.*Node 8\.12\.0, Chromium 68 and Chromium 79 did not run/,
+        /modern tools\/test\.js --as-node8 --quiet/,
+        /modern tools\/test\.js --quiet/,
+      ],
+      /all checks passed|DOWNLOAD|eight|oldchrome/,
+      'check.sh without a Node 8 that runs is incomplete, not passed'
+    );
+    expect(
+      check('v8.12.0', { unpacked: 'v8.12.0' }),
+      0,
+      [/eight tools\/test\.js --quiet/, /eight tools\/oldchrome\.js/, passed],
+      /as-node8|NOT RUN|exchanged|DOWNLOAD/,
+      'with one it runs the tests and the old browsers, from the archive and not from what lies unpacked in the cache'
+    );
+    expect(
+      check(null, { unpacked: 'v8.12.0' }),
+      3,
+      [/DOWNLOAD/, /NOT RUN: Node 8\.12\.0 is not in the cache and could not be downloaded/, /INCOMPLETE/],
+      /exchanged|all checks passed/,
+      'a program in the cache without its archive is nobody known: not started, incomplete'
+    );
+    expect(
+      check(null, { offline: true }),
+      3,
+      [/NOT RUN: Node 8\.12\.0 is not in the cache, and CYTV_OFFLINE forbids a download/, /INCOMPLETE/],
+      /DOWNLOAD|all checks passed/,
+      'with CYTV_OFFLINE it does not even try'
+    );
+    for (const [version, says] of [
+      ['v8.11.4', 'v8.11.4'],
+      ['v24.0.0', 'v24.0.0'],
+      ['', 'nothing'],
+    ])
+      expect(
+        check(version, { args: [] }),
+        1,
+        [new RegExp('FAIL this is not Node 8\\.12\\.0, it says: ' + says)],
+        anyTest,
+        'a program that says ' + says + ' stops it before the first test'
+      );
+    const other = check('v8.12.0', { pinned: false });
+    expect(other, 1, [/FAIL .* was not the pinned Node 8\.12\.0/], anyTest, 'so does another archive, whatever its program says');
+    ok(!fs.existsSync(kept), 'which is deleted, so that the next run gets the right one');
+    expect(
+      check('v8.12.0', { browsers: 3 }),
+      3,
+      [/eight tools\/test\.js/, /INCOMPLETE: what ran has passed\. Chromium 68 and Chromium 79 did not run/],
+      passed,
+      'old browsers that did not run make it incomplete'
+    );
+    expect(check('v8.12.0', { browsers: 1 }), 1, [/eight tools\/oldchrome/], /all checks passed|INCOMPLETE/, 'and failed ones a failure');
   }
   // the boot watchdog falls back to LG's Home after 6 missed checks: it must ask something the service answers without luna, or a
   // busy app manager (slower than curl's 3 s) would look like a dead service
@@ -205,6 +320,109 @@ run(async () => {
   opts('', '');
   c = JSON.parse(fs.readFileSync(cfg, 'utf8'));
   ok(c.options.inputKey === true && c.options.debloat === true, 'a first install without values defaults both to on');
+  fs.chmodSync(cfg, 0o600);
+  const ino = fs.statSync(cfg).ino;
+  opts('', '');
+  ok(fs.statSync(cfg).ino === ino, 'an update that changes no option does not write the file');
+  opts('0', '');
+  ok(
+    fs.statSync(cfg).ino !== ino && (fs.statSync(cfg).mode & 0o777) === 0o600 && !fs.existsSync(cfg + '.part'),
+    'a change is a new file with the access of the one before'
+  );
+  for (const bad of ['', '{"dock": ["fi', '[1]', 'null']) {
+    fs.writeFileSync(cfg, bad);
+    r = opts('1', '1');
+    r = opts('1', '1');
+    ok(
+      r.status === 0 &&
+        fs.readFileSync(cfg + '.damaged', 'utf8') === bad &&
+        !fs.existsSync(cfg + '.damaged-2') &&
+        JSON.parse(fs.readFileSync(cfg, 'utf8')).options.debloat,
+      'a damaged file is kept beside the new one, once: ' + JSON.stringify(bad)
+    );
+    fs.unlinkSync(cfg + '.damaged');
+  }
+  fs.unlinkSync(cfg);
+  ok(opts('', '').status === 0 && JSON.parse(fs.readFileSync(cfg, 'utf8')).options.debloat === true, 'only a missing one is none yet');
+  // the uninstall takes out our binds and no other, also one that opens an app of ours
+  const binds = path.join(tmp, 'keybinds.json'),
+    others = { 5: { command: 'luna-send com.cleanyourtv.calm' }, 6: { command: 'sh /home/root/own.sh' }, 7: {} };
+  const ours = {
+    241: { command: 'sh /media/developer/cleanyourtv/inputkey.sh' },
+    8: { command: 'sh /media/developer/cleanyourtv/appkey.sh x' },
+  };
+  const rmbind = () => cp.spawnSync(process.execPath, [jt, 'rmbind', binds], { encoding: 'utf8' }).status;
+  fs.writeFileSync(binds, JSON.stringify(Object.assign({}, ours, others)));
+  ok(rmbind() === 0 && fs.readFileSync(binds, 'utf8') === JSON.stringify(others), 'only the binds that run a script of ours are removed');
+  const at = fs.statSync(binds).ino;
+  ok(rmbind() === 0 && fs.statSync(binds).ino === at && !fs.existsSync(binds + '.tmp'), 'without one the file is not written');
+  fs.writeFileSync(binds, '{"5": ');
+  ok(rmbind() === 0 && fs.readFileSync(binds, 'utf8') === '{"5": ', 'nor one that cannot be read');
+  const half = '{"241": {"command": "sh /media/developer/cleanyourtv/inp';
+  fs.writeFileSync(binds, half);
+  ok(rmbind() === 1 && fs.readFileSync(binds, 'utf8') === half, 'but one that names our folder is reported: a bind of ours can be in it');
+  fs.unlinkSync(binds);
+  ok(rmbind() === 0 && !fs.existsSync(binds), 'without the file there is no bind');
+  // debloat-undo.sh check: is anything of the debloat left? It only reads
+  {
+    const text = fs.readFileSync(path.join(root, 'scripts', 'debloat-undo.sh'), 'utf8'),
+      only = text.slice(0, text.indexOf('\nfi\n') + 4),
+      mounts = path.join(tmp, 'check-mounts'),
+      hosts = path.join(tmp, 'check-hosts');
+    const left = (m, h) => {
+      for (const f of [mounts, hosts]) if (fs.existsSync(f)) fs.unlinkSync(f);
+      if (m !== null) fs.writeFileSync(mounts, m);
+      if (h !== null) fs.writeFileSync(hosts, h);
+      const here = only.replace(/\/proc\/mounts/g, mounts).replace(/\/etc\/hosts/g, hosts);
+      return cp.spawnSync('sh', ['-c', here + 'echo changed', 'x', 'check'], { encoding: 'utf8' });
+    };
+    const clean = 'proc /proc proc rw 0 0\n';
+    const r = left(clean, '127.0.0.1 localhost\n');
+    ok(r.status === 0 && !r.stdout, 'nothing left of the debloat, and the check stops before the undo');
+    ok(
+      left(clean + 'tmpfs /usr/sbin/adoverlay-service tmpfs ro 0 0\n', '').status === 1 &&
+        left(clean, '127.0.0.1 x # cleanyourtv-debloat\n').status === 1 &&
+        left(clean + 'tmpfs /usr/sbin/adoverlay-service2 tmpfs ro 0 0\n', '').status === 0,
+      'a stub or a line of ours is found, another mount is not one'
+    );
+    ok(left(null, '').status === 1 && left('', '').status === 1 && left(clean, null).status === 1, 'what cannot be read is not clean');
+    // the table of hosts: only our lines go, and it is not emptied when it is read while another run writes it
+    const table = text.slice(text.indexOf('if grep -q "# cleanyourtv-debloat" /etc/hosts; then')).replace(/\/etc\/hosts/g, hosts),
+      ours = '127.0.0.1 x # cleanyourtv-debloat\n',
+      own = '127.0.0.1 localhost\n10.0.0.2 nas # mine\n';
+    const undone = (h, bin) => {
+      fs.writeFileSync(hosts, h);
+      cp.spawnSync('sh', ['-c', table], {
+        encoding: 'utf8',
+        env: Object.assign({}, process.env, { PATH: (bin ? bin + ':' : '') + process.env.PATH }),
+      });
+      return fs.readFileSync(hosts, 'utf8');
+    };
+    ok(undone(own + ours) === own && undone(own) === own, 'the undo takes only our lines out of the hosts');
+    ok(undone(ours) === '127.0.0.1 localhost\n', 'a table with nothing else keeps the TV itself');
+    // the other run has just emptied it, and finishes meanwhile
+    const slow = path.join(tmp, 'slow-bin');
+    cp.spawnSync('mkdir', ['-p', slow]);
+    const real = cp.spawnSync('sh', ['-c', 'command -v grep'], { encoding: 'utf8' }).stdout.trim();
+    fs.writeFileSync(
+      slow + '/grep',
+      '#!/bin/sh\n[ "$1" = -v ] && [ ! -e ' +
+        slow +
+        '/asked ] && { touch ' +
+        slow +
+        '/asked; : > ' +
+        hosts +
+        '; exit 1; }\nexec ' +
+        real +
+        ' "$@"\n',
+      { mode: 0o755 }
+    );
+    fs.writeFileSync(slow + '/sleep', "#!/bin/sh\nprintf '127.0.0.1 localhost\\n10.0.0.2 nas # mine\\n' > " + hosts + '\n', {
+      mode: 0o755,
+    });
+    ok(undone(own + ours, slow) === own, 'two undos at once lose nothing');
+    fs.unlinkSync(hosts);
+  }
   // bootstrap.sh run for real against a folder that stands in for the TV's root (CYTV_TEST_ROOT), with stand-ins for luna-send and systemctl
   const R = path.join(tmp, 'root'),
     S = path.join(tmp, 'pkg'),
@@ -225,7 +443,7 @@ run(async () => {
   write(path.join(S, 'inputhook', 'libinputhookpp.so'), '');
   fs.copyFileSync(path.join(root, 'compat.json'), path.join(S, 'compat.json'));
   fs.copyFileSync(path.join(root, 'config.example.json'), path.join(S, 'config.example.json'));
-  write(path.join(S, 'payload', 'app', 'index.html'), '<!doctype html>');
+  write(path.join(S, 'payload', 'app', 'index.html'), '<!doctype html>\n</html>\n');
   fs.copyFileSync(path.join(root, 'app', 'version.json'), path.join(S, 'payload', 'app', 'version.json'));
   write(
     path.join(R, 'usr/palm/applications/com.webos.app.home/appinfo.json'),
@@ -247,7 +465,12 @@ run(async () => {
       timeout: 60000,
     });
   const D = path.join(R, 'media/developer/cleanyourtv');
-  let b = boot(['install', '--no-start', '--no-input-key']);
+  // a removal, as the manager starts it: also in its first second the command names the script
+  const uninstaller = cp.spawn('sh', ['-c', 'sleep 60; exit', D + '/uninstall.sh'], { detached: true, stdio: 'ignore' });
+  let b = boot(['install', '--no-start']);
+  process.kill(-uninstaller.pid, 'SIGKILL');
+  ok(b.status === 1 && /a removal is running/.test(b.stderr) && !fs.existsSync(D), 'no setup starts while a removal is running');
+  b = boot(['install', '--no-start', '--no-input-key']);
   const out1 = b.stdout + b.stderr;
   ok(b.status === 0, 'bootstrap.sh install runs to the end (' + (b.status === 0 ? 'ok' : out1.slice(-400)) + ')');
   ok(
@@ -296,6 +519,24 @@ run(async () => {
     'an update keeps the Input key switched off (issues 6 and 7)'
   );
   ok(fs.existsSync(path.join(D, 'backup', 'service-prev.tgz')), 'an update keeps the previous service files for a rollback');
+  // A partial copy of the scripts must undo the helper and BUILD already copied.
+  const previous = fs.readFileSync(path.join(D, 'helper.js'));
+  const badScript = path.join(S, 'scripts/cannot-copy');
+  fs.mkdirSync(badScript);
+  fs.appendFileSync(path.join(S, 'helper/helper.js'), '\n// next build\n');
+  fs.writeFileSync(path.join(S, 'BUILD'), 'abcdef123456\n');
+  b = boot(['update', '1.10.0', '--no-start']);
+  ok(
+    b.status === 1 &&
+      /Running service not verified/.test(b.stderr) &&
+      fs.readFileSync(path.join(D, 'helper.js')).equals(previous) &&
+      !fs.existsSync(path.join(D, 'BUILD')),
+    'a broken service copy returns to the stable helper without claiming a running process'
+  );
+  fs.rmdirSync(badScript);
+  fs.writeFileSync(path.join(S, 'helper/helper.js'), previous);
+  fs.unlinkSync(path.join(S, 'BUILD'));
+
   fs.writeFileSync(
     path.join(R, 'usr/palm/applications/com.webos.app.home/appinfo.json'),
     JSON.stringify({ id: 'com.webos.app.home', type: 'native' })
@@ -308,6 +549,231 @@ run(async () => {
   );
   b = boot(['install', '--no-start', '--force']);
   ok(b.status === 0 && /continuing because of --force/.test(b.stderr), 'with --force it continues');
+
+  // no room: a cp that writes half of a file and says so, or says nothing (the launcher and what a setup writes once are compared too).
+  // Whatever is there stays, and no start is changed
+  {
+    const poor = path.join(tmp, 'poor-bin'),
+      app = path.join(D, 'app'),
+      link = path.join(initd, '10-cleanyourtv-home'),
+      has = n => fs.existsSync(path.join(D, n)),
+      page = path.join(S, 'payload', 'app', 'index.html'),
+      text = fs.readFileSync(page, 'utf8');
+    // code: what cp says after it wrote nine letters of that file and the rest as it is
+    const without = (file, code, args) => {
+      write(
+        path.join(poor, 'cp'),
+        '#!/bin/sh\n/bin/cp "$@" || exit\nfor to; do :; done\nfor f; do case "$f" in *' +
+          file +
+          ')\n  [ ! -d "$to" ] || to=$to/${f##*/}; head -c 9 "$f" > "$to"; exit ' +
+          code +
+          ' ;; esac; done\n',
+        0o755
+      );
+      return cp.spawnSync('sh', [path.join(S, 'poor.sh')].concat(args), {
+        encoding: 'utf8',
+        env: Object.assign({}, process.env, { PATH: process.env.PATH + ':' + BIN, CYTV_TEST_ROOT: R }),
+        timeout: 60000,
+      });
+    };
+    // the script looks for its tools in the TV's folders first
+    const script = fs.readFileSync(path.join(S, 'bootstrap.sh'), 'utf8');
+    write(path.join(S, 'poor.sh'), script.replace('export PATH=', 'export PATH=' + poor + ':'));
+    const install = ['install', '--no-start', '--force'];
+    for (const [code, how] of [
+      [1, 'cp fails'],
+      [0, 'the copy is short'],
+    ])
+      for (const file of ['payload/app/index.html', 'payload/app/version.json', 'home/appinfo.json', 'config.example.json'].concat(
+        code ? 'helper/luna.js' : []
+      )) {
+        cp.spawnSync('rm', ['-rf', D, link]);
+        b = without(file, code, install);
+        ok(
+          b.status === 1 &&
+            /storage full/.test(b.stderr) &&
+            !/done\./.test(b.stdout) &&
+            !fs.existsSync(link) &&
+            !has('app') &&
+            !has('app.new'),
+          'a first setup stops before the boot scripts, ' + how + ': ' + file
+        );
+        if (file !== 'payload/app/index.html') continue;
+        b = boot(install);
+        ok(
+          b.status === 0 && fs.lstatSync(link).isSymbolicLink() && fs.readFileSync(path.join(app, 'index.html'), 'utf8') === text,
+          'and with room again it is set up'
+        );
+      }
+    boot(install);
+    // an update: the launcher in use stays, with the service files it had
+    fs.writeFileSync(page, text.replace('<!', '<!-- next --><!'));
+    fs.writeFileSync(path.join(S, 'payload', 'app', 'BUILD'), 'abcdef123456\n');
+    const was = fs.readFileSync(path.join(D, 'helper.js'));
+    fs.appendFileSync(path.join(S, 'helper/helper.js'), '\n// next build\n');
+    b = without('payload/app/index.html', 1, ['update', '1.10.0', '--no-start']);
+    ok(
+      b.status === 1 &&
+        /launcher could not be copied.*service files are back/.test(b.stderr) &&
+        fs.readFileSync(path.join(app, 'index.html'), 'utf8') === text &&
+        fs.readFileSync(path.join(D, 'helper.js')).equals(was),
+      'an update without room for the launcher leaves the launcher and the service of before'
+    );
+    fs.writeFileSync(path.join(S, 'helper/helper.js'), was);
+    b = boot(['update', '1.10.0', '--no-start']);
+    ok(
+      b.status === 0 && has('app/BUILD') && has('app.prev/index.html') && !has('app.new'),
+      'with room it is replaced, and kept as the one of before'
+    );
+    // the options fail when the rest is done: a write that empties the file first, or a read the disk refuses
+    {
+      const conf = path.join(D, 'config.json'),
+        mine = JSON.stringify({ dock: ['film'], voice: { token: 'made-up' }, options: { debloat: false, inputKey: false } });
+      fs.writeFileSync(conf, mine);
+      fs.unlinkSync(path.join(initd, '15-cleanyourtv-debloat'));
+      const own = path.join(S, 'poor-options.sh'),
+        jtool = path.join(poor, 'jtool.js'),
+        fail = code =>
+          write(
+            jtool,
+            "const fs = require('fs'), w = fs.writeFileSync, r = fs.readFileSync;\n" +
+              code +
+              fs.readFileSync(jt, 'utf8').replace(/^#!.*/, '')
+          );
+      write(own, script.replace('J="node $S/scripts/jtool.js"', 'J="node ' + jtool + '"'));
+      const noOptions = (code, args) => {
+        fail(code);
+        return cp.spawnSync('sh', [own].concat(args), {
+          encoding: 'utf8',
+          env: Object.assign({}, process.env, { PATH: process.env.PATH + ':' + BIN, CYTV_TEST_ROOT: R }),
+        });
+      };
+      const EMPTIES = "fs.writeFileSync = f => { w(f, ''); throw Object.assign(new Error('full'), { code: 'ENOSPC' }); };\n",
+        BLIND =
+          "fs.readFileSync = (f, o) => { if (/config\\.json$/.test(f)) throw Object.assign(new Error('io'), { code: 'EIO' }); return r(f, o); };\n";
+      for (const [what, code, args] of [
+        ['cannot be written', EMPTIES, ['update', '1.10.0', '--no-start', '--input-key']],
+        ['cannot be read', BLIND, ['update', '1.10.0', '--no-start']],
+        ['cannot be written in a setup', EMPTIES, ['install', '--no-start', '--force', '--input-key']],
+      ]) {
+        b = noOptions(code, args);
+        ok(
+          b.status === 1 &&
+            /options could not be saved/.test(b.stderr) &&
+            fs.readFileSync(conf, 'utf8') === mine &&
+            !fs.readdirSync(D).some(n => /^config\.json\./.test(n)) &&
+            !fs.existsSync(path.join(initd, '15-cleanyourtv-debloat')),
+          'settings that ' + what + ' stay as they are, and it stops there'
+        );
+      }
+      b = boot(['update', '1.10.0', '--no-start', '--input-key']);
+      const now = JSON.parse(fs.readFileSync(conf, 'utf8'));
+      ok(
+        b.status === 0 &&
+          now.options.inputKey === true &&
+          now.options.debloat === false &&
+          now.voice.token === 'made-up' &&
+          (fs.statSync(conf).mode & 0o777) === 0o600,
+        'with room only the option changes, and the file stays for root only'
+      );
+    }
+    // half a launcher of the same version, from a setup of before
+    fs.writeFileSync(path.join(app, 'index.html'), '<!do');
+    b = boot(['update', '1.10.0', '--no-start']);
+    ok(
+      b.status === 0 &&
+        /next/.test(fs.readFileSync(path.join(app, 'index.html'), 'utf8')) &&
+        !/next/.test(fs.readFileSync(path.join(D, 'app.prev/index.html'), 'utf8')),
+      'half a launcher is replaced by the one of the package, and not kept'
+    );
+    fs.unlinkSync(path.join(S, 'payload', 'app', 'BUILD'));
+    fs.writeFileSync(page, text);
+  }
+
+  // settings that uninstall.sh --keep-config kept, when the power went before they were back in their folder
+  const own = '{"dock": ["film"], "options": {"inputKey": false, "debloat": true}}';
+  const retain = require('./lib').req('retain');
+  // the real copying and the first of the two moves at the end, then the power goes
+  const removing = (config, profile) => {
+    write(path.join(D, 'config.json'), config);
+    if (profile) write(path.join(D, 'native', 'profile.json'), profile);
+    retain.keep(D);
+  };
+  removing(own, '{"kept": 1}');
+  fs.renameSync(D, D + '.removed');
+  b = boot(['install', '--no-start', '--force']);
+  ok(
+    b.status === 0 &&
+      JSON.parse(fs.readFileSync(path.join(D, 'config.json'), 'utf8')).dock.join() === 'film' &&
+      fs.readFileSync(path.join(D, 'native', 'profile.json'), 'utf8') === '{"kept": 1}',
+    'a new setup finds them'
+  );
+  ok(
+    !fs.existsSync(D + '.keep') && !fs.existsSync(D + '.removed') && fs.existsSync(path.join(D, 'helper.js')),
+    'and nothing else is left over'
+  );
+  removing('{"dock": ["old"]}');
+  write(path.join(D, 'config.json'), own);
+  b = boot(['install', '--no-start', '--force']);
+  ok(
+    b.status === 0 &&
+      JSON.parse(fs.readFileSync(path.join(D, 'config.json'), 'utf8')).dock.join() === 'film' &&
+      !fs.existsSync(D + '.keep'),
+    'an older copy never takes the place of the settings in use'
+  );
+  // the copy is lost, only the folder of before has them, with the access of others in it
+  write(path.join(D, 'config.json'), JSON.stringify(Object.assign({ notifyApi: { token: 'made-up' } }, JSON.parse(own))));
+  write(path.join(D, 'phone', 'key.pem'), 'made-up');
+  fs.renameSync(D, D + '.removed');
+  b = boot(['install', '--no-start', '--force']);
+  conf = JSON.parse(fs.readFileSync(path.join(D, 'config.json'), 'utf8'));
+  ok(
+    b.status === 0 &&
+      /your kept settings are back/.test(b.stdout) &&
+      conf.dock.join() === 'film' &&
+      !conf.notifyApi &&
+      !fs.existsSync(path.join(D, 'phone')) &&
+      !fs.existsSync(D + '.removed') &&
+      (fs.statSync(D).mode & 0o777) === 0o755,
+    'a setup takes them from the folder of before, without what gave access'
+  );
+  // it cannot know: nothing is made and nothing deleted
+  fs.renameSync(D, D + '.removed');
+  write(path.join(D + '.removed', 'config.json'), '{"dock": ["fi');
+  b = boot(['install', '--no-start', '--force']);
+  ok(
+    b.status === 1 &&
+      /need a look first.*None of them were deleted/.test(b.stderr) &&
+      !fs.existsSync(D) &&
+      fs.existsSync(path.join(D + '.removed', 'helper.js')),
+    'a setup that cannot read them stops before it makes new ones'
+  );
+  fs.renameSync(D + '.removed', D);
+  b = boot(['install', '--no-start', '--force']);
+  ok(
+    b.status === 0 &&
+      fs.readFileSync(path.join(D, 'config.json.damaged'), 'utf8') === '{"dock": ["fi' &&
+      JSON.parse(fs.readFileSync(path.join(D, 'config.json'), 'utf8')).options,
+    'a damaged config.json in use is put aside, not written over'
+  );
+  // the copy of a version before there were seals, and a file of the folder of before that cannot be deleted
+  const gone = path.join(D + '.removed', 'vpn');
+  fs.renameSync(D, D + '.removed');
+  write(path.join(D + '.removed', 'config.json'), own);
+  write(path.join(gone, 'a.conf'), 'made-up');
+  write(path.join(R, 'media/developer/cytv-keep/config.json'), own);
+  fs.chmodSync(gone, 0o500);
+  b = boot(['install', '--no-start', '--force']);
+  const trash = path.join(D + '.keep.new', 'vpn');
+  ok(
+    b.status === 0 &&
+      /WARNING: \S+\.keep\.new could not be deleted/.test(b.stdout) &&
+      JSON.parse(fs.readFileSync(path.join(D, 'config.json'), 'utf8')).dock.join() === 'film' &&
+      !fs.existsSync(D + '.removed') &&
+      !fs.existsSync(path.join(R, 'media/developer/cytv-keep')),
+    'a folder that cannot be deleted is named, and the setup goes on'
+  );
+  fs.chmodSync(trash, 0o700);
 
   // the language helpers of rescan-home.sh
   {

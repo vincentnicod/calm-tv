@@ -9,6 +9,14 @@
 | Back to CleanYourTV | Only while LG's Home is showing for now (the launcher's **LG Home** button): puts the launcher back as Home without a restart. |
 | Phone remote | Pair a phone to control Calm over the private network or revoke access. See [Phone remote](security.md#phone-remote). |
 | Launcher, Service | Installed version; offers an update when the latest release is newer. |
+| The last update failed | Only after one that did: which, and why. The previous version is running. |
+| Restart to finish the update | Only with the native Home, when new files of the service are in place and the earlier one is still running. |
+| Home needs other versions | Only when the installed native Home was made for another service or Live TV. |
+| Home and the service do not fit | Only when the two do not understand each other. Apps and inputs still open; Home keeps its settings itself. |
+| Home has parts of another build | Only for test builds: the versions are right, but the packages were not built together. |
+| Home does not say what it needs | Only when its list of matching parts is missing, damaged or newer than the service can read. |
+| What is new | The notes of the version on offer, or of the one installed last. |
+| Tell me about updates | Off, every week or every day: one card on Home for each new version. Nothing is installed by itself. |
 | Check for updates | Asks GitHub for the latest release. |
 | Update channel | Follow the stable releases or a [test build](managing.md#test-builds). |
 | Go back to launcher | Appears after a launcher update. |
@@ -20,7 +28,7 @@
 | Network notifications | Switch, address, token (also as a QR code for a phone) and an example for sending [picture notifications](notifications.md) from other devices. |
 | Memory and ads | The [debloat](debloat.md) switch, **Apps kept ready** (which apps LG starts in the background), **Compressed memory** and the **Weekly storage trim** with **Trim now**. See [Debloat](debloat.md#memory-apps-kept-ready-compressed-memory-storage-trim). |
 | Share log | A QR code that opens a masked diagnostic report on a phone, with a **Copy** button. |
-| Uninstall | Removes everything and restarts the TV. |
+| Uninstall | Shows first what stays and what goes, and which Home opens afterwards. Then choose **Keep my settings** or **Remove everything** and confirm; **Back** and **Cancel** are first, and looking changes nothing. If something of it changes before you confirm, it is shown again and nothing starts. Either way the service, this app and the two small apps that came with it go, and the TV restarts. Classic, the native Home, Live TV and Home Chooser are apps of their own and stay. It does not start while the chosen Home cannot be found. See [Uninstalling](managing.md#uninstalling). |
 
 ## When the service is not running
 

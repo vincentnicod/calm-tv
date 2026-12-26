@@ -161,6 +161,18 @@ function create(ctx) {
     await open('sleep');
   }
 
+  const isOffered = async (kind, v) => (await one(kind)).values.indexOf(v) >= 0;
+  async function put(kind, v) {
+    if (kind === 'sleep') await setSleep(v);
+    else await write(kind, v);
+    console.log('quick settings: ' + kind + ' ' + v);
+  }
+  // for a named action (actions.js)
+  async function set(kind, v) {
+    if (!(await isOffered(kind, v))) throw new Error('not offered');
+    await put(kind, v);
+  }
+
   async function handle(req, res, u, body) {
     if (req.method !== 'POST') return web.json(res, await state());
     const b = (await body(req)) || {};
@@ -184,11 +196,8 @@ function create(ctx) {
       }
       for (const kind of Object.keys(KINDS)) {
         if (typeof b[kind] !== 'string') continue;
-        const s = await one(kind);
-        if (s.values.indexOf(b[kind]) < 0) return web.json(res, { error: 'not offered: ' + kind + ' ' + b[kind].slice(0, 40) }, 400);
-        if (kind === 'sleep') await setSleep(b[kind]);
-        else await write(kind, b[kind]);
-        console.log('quick settings: ' + kind + ' ' + b[kind]);
+        if (!(await isOffered(kind, b[kind]))) return web.json(res, { error: 'not offered: ' + kind + ' ' + b[kind].slice(0, 40) }, 400);
+        await put(kind, b[kind]);
         return web.json(res, await state());
       }
     } catch (e) {
@@ -202,9 +211,13 @@ function create(ctx) {
     name: 'quick',
     paths: ['/api/quick'],
     handle,
+    open,
+    state,
+    set,
+    screenOff,
     start: () => setInterval(() => tick().catch(e => console.error('sleep timer: ' + e.message)), 5000),
     tick,
   };
 }
 
-module.exports = { create, pictureChoices, plainChoices };
+module.exports = { create, pictureChoices };

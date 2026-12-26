@@ -1,5 +1,8 @@
 // Voice answers (voice.js): Home Assistant (Assist) and a language model, against local stand-ins for both.
-const { ok, call, serve, req, memoryConfig, run } = require('./lib');
+const fs = require('fs'),
+  net = require('net'),
+  path = require('path');
+const { ok, call, serve, sleep, req, memoryConfig, tmp, run } = require('./lib');
 
 run(async () => {
   const haLog = [],
@@ -43,7 +46,8 @@ run(async () => {
   });
   process.env.CYTV_OPENROUTER = ai.url;
   const cards = [];
-  const v = req('voice').create({ config: memoryConfig(), notify: { show: async o => cards.push(o) } });
+  const conf = memoryConfig();
+  const v = req('voice').create({ config: conf, notify: { show: async o => cards.push(o) } });
   const vask = (act, body, method) => call(v, '/api/voice/' + act, method || 'POST', body);
 
   let r = await vask('set', { ha: { url: 'ftp://x' } });
@@ -109,20 +113,103 @@ run(async () => {
   // the setup page for a phone (port 8769): it starts, answers with the token only, and stops
   r = await vask('pair');
   ok(r.code === 200 && /^http:\/\/.*:8769\//.test(r.j.url || ''), 'the phone setup page starts (' + JSON.stringify(r.j) + ')');
-  if (r.j && r.j.url) {
-    const page = await new Promise(res => {
-      require('http')
-        .get('http://127.0.0.1:8769' + r.j.url.replace(/^http:\/\/[^/]+/, ''), rs => {
+  const at = r.j.url.replace(/^http:\/\/[^/]+/, ''),
+    form = 'url=http://127.0.0.1:9/after';
+  /** @param {any} [half] what to do when half of the form was sent */
+  const page = half =>
+    new Promise(res => {
+      const headers = half ? { 'content-length': form.length } : {};
+      const q = require('http').request(
+        { port: 8769, host: '127.0.0.1', path: at + (half ? '/save' : ''), method: half ? 'POST' : 'GET', headers },
+        rs => {
           let b = '';
           rs.on('data', c => (b += c));
           rs.on('end', () => res({ code: rs.statusCode, body: b }));
-        })
-        .on('error', e => res({ code: 0, body: String(e) }));
+        }
+      );
+      q.on('error', e => res({ code: 0, body: String(e) }));
+      if (!half) return q.end();
+      q.write(form.slice(0, 9));
+      setTimeout(() => half().then(() => q.end(form.slice(9))), 100);
     });
-    ok(page.code === 200 && /Voice setup/.test(page.body), 'the setup page answers at its address');
-  }
-  r = await vask('pair-stop');
-  ok(r.code === 200, 'the setup page stops');
+  let p = await page();
+  ok(p.code === 200 && /Voice setup/.test(p.body), 'the setup page answers at its address');
+  const save = text =>
+    new Promise(res => {
+      const rq = require('http').request(
+        { host: '127.0.0.1', port: 8769, method: 'POST', path: r.j.url.replace(/^http:\/\/[^/]+/, '') + '/save' },
+        rs => {
+          let b = '';
+          rs.on('data', c => (b += c));
+          rs.on('end', () => res({ code: rs.statusCode, body: b }));
+        }
+      );
+      rq.on('error', e => res({ code: 0, body: String(e) }));
+      // in two pieces, the second begins inside the last letter
+      const b = Buffer.from(text || 'url=');
+      rq.setNoDelay(true);
+      rq.write(b.slice(0, -1));
+      setTimeout(() => rq.end(b.slice(-1)), 50);
+    });
+  await save('system=Antworte auf Französisch, à côté');
+  ok(conf.get().voice.llm.system === 'Antworte auf Französisch, à côté', 'letters stay whole when a request comes in pieces');
+  const update = conf.update;
+  conf.update = () => {
+    throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+  };
+  const full = await save();
+  conf.update = update;
+  ok(full.code === 500 && /could not save/.test(full.body), 'settings that cannot be saved: the page says so (' + full.code + ')');
+  // a connection outlives the closing of its server, on Node 16 and before also one that waits
+  p = await page(async () => ok((await vask('pair-stop')).code === 200, 'the setup page stops'));
+  r = await vask('status', null, 'GET');
+  ok(p.code !== 200 && !/after/.test(r.j.url), 'and takes nothing more over a connection that is still open (' + p.code + ')');
   ha.server.close();
   ai.server.close();
+
+  // the microphone's stream opens and stays silent, or stops in the middle of a word
+  {
+    const P = req('paths'),
+      dir = path.join(process.env.CYTV_DIR, 'voice'),
+      bin = path.join(tmp, 'bin'),
+      pid = path.join(tmp, 'luna.pid');
+    fs.mkdirSync(dir);
+    fs.mkdirSync(bin);
+    for (const f of ['installed', 'cytv-asr']) fs.writeFileSync(path.join(dir, f), '');
+    fs.writeFileSync(path.join(bin, 'luna-send'), '#!/bin/sh\necho $$ > "' + pid + '"\nexec sleep 60\n', { mode: 0o755 });
+    P.ENV.PATH = bin + ':' + P.ENV.PATH;
+    let sound = null;
+    const mic = net.createServer(s => {
+      s.on('error', () => {});
+      if (sound) s.write(sound);
+    });
+    await new Promise(res => mic.listen(0, '127.0.0.1', () => res(null)));
+    const real = net.connect;
+    net.connect = /** @type {any} */ (() => real(/** @type {any} */ (mic.address()).port, '127.0.0.1'));
+    const deaf = req('voice').create({ config: memoryConfig(), notify: { show: async () => {} }, listenMs: 1500 });
+    const listened = async () => {
+      const r = await deaf.listen();
+      for (let i = 0; i < 60 && deaf.status().listening; i++) await sleep(50);
+      // the end of a program is known a moment after it was told to end
+      let runs = true;
+      for (let i = 0; i < 40 && runs; i++)
+        try {
+          process.kill(+fs.readFileSync(pid, 'utf8'), 0);
+          await sleep(50);
+        } catch (_) {
+          runs = false;
+        }
+      return [r.started, deaf.status().listening, deaf.status().last.error || deaf.status().last.state, runs].join();
+    };
+    let how = await listened();
+    ok(
+      how === 'true,false,the microphone sent no sound,false',
+      'a microphone that sends nothing ends, and its program with it (' + how + ')'
+    );
+    sound = Buffer.alloc(3200 * 4);
+    how = await listened();
+    ok(how === 'true,false,nothing heard,false', 'so does one that stops, and voice can be used again (' + how + ')');
+    net.connect = real;
+    mic.close();
+  }
 });

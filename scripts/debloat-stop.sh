@@ -26,7 +26,11 @@ add_hosts() {
 # lines of an earlier version without this country's servers: replaced (written in place, as debloat-undo.sh does: $HOSTS may be a
 # file mounted over it)
 if grep -q "# cleanyourtv-debloat" $HOSTS && ! grep "# cleanyourtv-debloat" $HOSTS | grep -q " ${ad_hosts##* } "; then
-  grep -v "# cleanyourtv-debloat" $HOSTS > /tmp/hosts.new && cat /tmp/hosts.new > $HOSTS; rm -f /tmp/hosts.new
+  # empty means that another run is writing it right now, or that there is nothing but our lines. It is never left empty
+  grep -v "# cleanyourtv-debloat" $HOSTS > /tmp/hosts.new.$$ || { sleep 1; grep -v "# cleanyourtv-debloat" $HOSTS > /tmp/hosts.new.$$; }
+  [ -s /tmp/hosts.new.$$ ] || echo "127.0.0.1 localhost" > /tmp/hosts.new.$$
+  [ -s /tmp/hosts.new.$$ ] && cat /tmp/hosts.new.$$ > $HOSTS
+  rm -f /tmp/hosts.new.$$
 fi
 if ! grep -q "# cleanyourtv-debloat" $HOSTS; then
   if [ -w $HOSTS ] && add_hosts >> $HOSTS 2>/dev/null; then

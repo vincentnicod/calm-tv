@@ -41,4 +41,10 @@ const randomInt = (min, max) => {
   return min + (x % range);
 };
 
-module.exports = { URL, URLSearchParams, get, request, mkdirp, randomInt };
+// milliseconds for measuring how long something takes: they only go forward, also when the clock of the TV is set meanwhile
+function steady() {
+  const t = process.hrtime();
+  return t[0] * 1000 + t[1] / 1e6;
+}
+
+module.exports = { URL, URLSearchParams, get, request, mkdirp, randomInt, steady };

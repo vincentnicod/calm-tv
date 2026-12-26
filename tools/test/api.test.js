@@ -4,7 +4,7 @@
 //   node tools/test/contract.js                  compare with the golden file
 //   node tools/test/contract.js --record         write the golden file (only when a change of the API is intended)
 //   node tools/test/contract.js --helper <dir>   run another copy of the service, e.g. an older version to record from
-// Runs on Node 8.12 and newer. Uses port 8765, like the service on the TV: stop anything else that listens there.
+// Runs on Node 8.12 and newer. The service gets a free port of its own (CYTV_PORT), so runs at the same time do not meet.
 'use strict';
 const fs = require('fs'),
   os = require('os'),
@@ -133,12 +133,13 @@ const gh = http.createServer((q, r) => {
   r.end('{}');
 });
 
+let port = 0;
 function request(method, p, body, origin) {
   return new Promise(resolve => {
     const data = body === undefined ? '' : JSON.stringify(body),
       headers = { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) };
     if (origin !== undefined) headers.origin = origin;
-    const q = http.request({ host: '127.0.0.1', port: 8765, method, path: p, headers }, r => {
+    const q = http.request({ host: '127.0.0.1', port, method, path: p, headers }, r => {
       const b = [];
       r.on('data', c => b.push(c));
       r.on('end', () =>
@@ -214,14 +215,20 @@ const CALLS = [
   ['icon of an unknown app', 'GET', '/icon/nope'],
   ['log line', 'GET', '/api/log?m=contract%20test'],
   ['unknown route', 'GET', '/nope'],
+  ['what a removal would leave', 'GET', '/api/manager/removal'],
 ];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   await new Promise(r => gh.listen(0, '127.0.0.1', r));
   const ghUrl = 'http://127.0.0.1:' + gh.address().port;
+  const free = http.createServer();
+  await new Promise(r => free.listen(0, '127.0.0.1', r));
+  port = free.address().port;
+  await new Promise(r => free.close(r));
   const env = Object.assign({}, process.env, {
     PATH: BIN + ':' + process.env.PATH,
+    CYTV_PORT: String(port),
     CYTV_DIR: D,
     CYTV_SERVICE_DIR: path.join(tmp, 'svc'),
     CYTV_LIVE_DIR: path.join(D, 'live'),
@@ -232,6 +239,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     CYTV_PROC: PROC,
   });
   const log = fs.openSync(path.join(tmp, 'service.log'), 'w');
+  fs.writeFileSync(path.join(D, 'BUILD'), '0123456789ab\n');
   const svc = cp.spawn(process.execPath, [path.join(helperDir, 'helper.js')], { env, cwd: helperDir, stdio: ['ignore', log, log] });
   let up = false;
   for (let i = 0; i < 60 && !up; i++) {
@@ -248,12 +256,23 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     else cp.spawnSync('rm', ['-rf', tmp]);
     process.exit(code);
   };
-  if (!up) {
+  // an answer counts only while our own service runs: with the port taken it ends, and somebody else would be answering
+  if (!up || svc.exitCode !== null) {
     console.error('FAIL the service did not start:\n' + fs.readFileSync(path.join(tmp, 'service.log'), 'utf8').slice(-2000));
     return finish(1);
   }
   await sleep(1500); // let the start-up work (system info, theme catalogue) settle
   const version = JSON.parse((await request('GET', '/api/version')).body).version;
+  // new files under a process that is still running: it goes on saying what it is itself
+  const about = async u => JSON.parse(String((await request('GET', u)).body));
+  const told = [(await about('/api/version')).build, (await about('/api/native')).build];
+  fs.writeFileSync(path.join(D, 'BUILD'), 'fedcba987654\n');
+  told.push((await about('/api/version')).build, (await about('/api/native')).build);
+  fs.unlinkSync(path.join(D, 'BUILD'));
+  if (told.join() !== Array(4).fill('0123456789ab').join()) {
+    console.error('FAIL the running service says which build it is, whatever the files say by now: ' + told);
+    failed++;
+  } else console.log('ok   the running service says which build it is, whatever the files say by now');
   const out = {};
   for (const [name, method, p, body, origin] of CALLS) {
     const r = await request(method, p, body, origin === undefined ? 'null' : origin);
@@ -303,6 +322,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       'notifyapi',
       'manager',
       'apps',
+      'native',
       'phone',
       'running',
       'weather',
@@ -310,9 +330,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       'oled',
       'system',
       'vpn',
+      'presses',
+      'network',
+      'widgets',
+      'actions',
       'preload',
       'zram',
       'fstrim',
+      'pagekey',
     ];
     const okTv = tv.sdk === '10.2.2' && tv.pickerMode === 'overlay' && tv.notifyWindow === 'topui';
     const okSv = JSON.stringify(sv.features) === JSON.stringify(want) && !Object.keys(sv.failed).length;

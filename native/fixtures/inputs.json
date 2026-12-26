@@ -1,0 +1,8 @@
+{
+  "devices": [
+    { "appId": "com.webos.app.hdmi1", "port": 1, "label": "Game console", "hdmiPlugIn": false, "hdmiSignalExist": false, "activate": false },
+    { "appId": "com.webos.app.hdmi2", "port": 2, "label": "Film player /Disc", "hdmiPlugIn": true, "hdmiSignalExist": true, "activate": false },
+    { "appId": "com.webos.app.hdmi3", "port": 3, "label": "Cable box", "hdmiPlugIn": true, "hdmiSignalExist": true, "activate": false },
+    { "appId": "com.webos.app.hdmi4", "port": 4, "label": "HDMI 4", "hdmiPlugIn": false, "hdmiSignalExist": false, "activate": false }
+  ]
+}

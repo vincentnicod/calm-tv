@@ -14,5 +14,6 @@ GOTOOLCHAIN=go1.27.3 GOFLAGS=-mod=readonly CGO_ENABLED=0 GOOS=linux GOARCH=arm G
   go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o "$OLDPWD/wireguard-go" .
 cp LICENSE "$OLDPWD/LICENSE-wireguard-go-MIT.txt"
 cd "$OLDPWD"
-shasum -a 256 wireguard-go LICENSE-wireguard-go-MIT.txt > SHA256SUMS
+# LICENSE-go-BSD-3-Clause.txt is the licence of Go and golang.org/x, which are compiled into it
+shasum -a 256 wireguard-go LICENSE-wireguard-go-MIT.txt LICENSE-go-BSD-3-Clause.txt > SHA256SUMS
 ls -l wireguard-go

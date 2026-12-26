@@ -130,11 +130,24 @@ function openTheme() {
     }
   );
 }
+/* The native Home has a Style list of its own. It follows the theme chosen here only until it has settings of its own (helper/native.js) */
+function ownDesigns() {
+  return !!(st && st.home && st.home.chooser === 'com.cleanyourtv.calm.native');
+}
+function themeText() {
+  return ownDesigns()
+    ? 'Your Home, Calm (native), has its own designs: on Home, Customise > Style. It follows the theme chosen here only until you change a first setting there.'
+    : 'Choose how Home looks. The change shows the next time you open Home.';
+}
 function setTheme(b) {
   var n = b.name;
   delete b.name;
   banner('Getting ' + n + '\u2026', 'work');
-  themeCall('/api/theme/set', b, n + ' applied. Open Home to see it.');
+  themeCall(
+    '/api/theme/set',
+    b,
+    n + (ownDesigns() ? ' chosen. Calm (native) shows it only while it has no settings of its own.' : ' applied. Open Home to see it.')
+  );
 }
 function themeCall(path, b, msg, back) {
   api(path, b, 60000).then(

@@ -2,6 +2,7 @@ function build() {
   rows = [];
   if (phoneRows()) return;
   if (memoryRows()) return;
+  if (removalRows()) return;
   if (view === 'share') {
     rows.push({ label: 'Close', fn: closeShare });
     return;
@@ -483,21 +484,22 @@ function build() {
     rows.push({ label: 'Share log', sub: 'QR code for your phone', fn: openShare });
     return;
   }
-  if (view === 'confirm-home' || view === 'confirm-uninstall') {
-    var un = view === 'confirm-uninstall',
-      on = !(st.home && st.home.enabled);
+  if (view === 'confirm-home') {
+    var on = !(st.home && st.home.enabled);
     rows.push({ label: 'Cancel', fn: pop });
     rows.push({
-      label: un ? 'Yes, remove CleanYourTV' : on ? 'Yes, use CleanYourTV as Home' : 'Yes, use LG’s Home',
-      sub: un ? 'settings and apps are deleted; the TV restarts' : 'the TV restarts',
+      label: on ? 'Yes, use CleanYourTV as Home' : 'Yes, use LG’s Home',
+      sub: 'the TV restarts',
       fn: function () {
-        api(un ? '/api/manager/uninstall' : '/api/manager/home', un ? {} : { enabled: on }).catch(function () {});
+        api('/api/manager/home', { enabled: on })
+          .then(function (answer) {
+            if (answer.error) banner(answer.error, 'err');
+          })
+          .catch(function () {
+            banner('The service did not answer', 'err');
+          });
         banner(
-          un
-            ? 'Removing CleanYourTV… the TV restarts in a moment and LG’s Home comes back.'
-            : on
-              ? 'Switching to CleanYourTV… the TV restarts in a moment.'
-              : 'Switching to LG’s Home… the TV restarts in a moment.',
+          on ? 'Switching to CleanYourTV… the TV restarts in a moment.' : 'Switching to LG’s Home… the TV restarts in a moment.',
           'work'
         );
       },
@@ -583,9 +585,13 @@ function build() {
       sub: 'the address, the channel list, the guide and your favourites are deleted',
       fn: function () {
         api('/api/live/reset', {}).then(
-          function () {
-            banner('Playlist removed', 'ok');
-            pop();
+          function (r) {
+            // the TV's disk may refuse it: then the playlist is still there
+            if (r.error) banner(r.error.charAt(0).toUpperCase() + r.error.slice(1), 'err');
+            else {
+              banner('Playlist removed', 'ok');
+              pop();
+            }
             liveRefresh();
           },
           function () {
@@ -636,6 +642,13 @@ function build() {
       sub: 'optional · ' + (st.keys && st.keys.home ? 'now: ' + st.keys.home : 'not learned'),
       fn: function () {
         openKeys('home');
+      },
+    });
+    rows.push({
+      label: 'Shortcuts on Switch',
+      sub: onoff(st.options.switchMore === true),
+      fn: function () {
+        opt({ switchMore: st.options.switchMore !== true });
       },
     });
     rows.push({ sep: true });
@@ -697,6 +710,7 @@ function build() {
         }
       : null,
   });
+  updateRows(fe, sv);
   rows.push({
     label: 'Check for updates',
     dim: busy,
@@ -726,9 +740,11 @@ function build() {
       st.home && st.home.chooser
         ? st.home.chooser === 'com.cleanyourtv.calm'
           ? 'Calm'
-          : st.home.chooser === 'com.ecklf.luma'
-            ? 'Luma'
-            : st.home.chooser
+          : st.home.chooser === 'com.cleanyourtv.calm.native'
+            ? 'Calm (native)'
+            : st.home.chooser === 'com.ecklf.luma'
+              ? 'Luma'
+              : st.home.chooser
         : onoff(st.home && st.home.enabled),
     fn: function () {
       if (st.home && st.home.chooser) return launch('org.webosbrew.homechooser');
@@ -796,8 +812,116 @@ function build() {
   rows.push({ label: 'Share log', sub: 'QR code for your phone', fn: openShare });
   rows.push({
     label: 'Uninstall',
+    sub: 'compare first',
+    fn: openRemoval,
+  });
+}
+
+// what there is to say about updates: one that failed, parts that do not belong together, what is new, and whether to tell
+var NEWS = { off: 'Off', daily: 'Every day', weekly: 'Every week' };
+// what there is to say about the installed Calm Home, its Live TV and this service (helper/matched.js), null when they belong together
+function partsNews(m) {
+  var name = function (part) {
+      return part === 'live' ? 'Live TV' : 'service';
+    },
+    needs = m.needs || [],
+    home = 'The installed Calm Home' + (m.home ? ' ' + m.home : ''),
+    same = 'Install the packages of the same version.',
+    lacks = needs
+      .map(function (n) {
+        return name(n.part) + ' ' + n.want + ' (here: ' + (n.have || 'none') + ')';
+      })
+      .join(' and ');
+  // first of all: the rest is about a process that will not be there after a restart
+  if (m.service.replaced)
+    return {
+      t: 'Restart to finish the update',
+      sub: 'Service ' + m.service.version,
+      d:
+        'New files of the service are in place, but the earlier one (' +
+        m.service.version +
+        ') is still running. Restart the TV. Until then, new functions can be missing.',
+    };
+  if (m.state === 'incompatible')
+    return {
+      t: 'Home and the service do not fit',
+      sub: 'Service ' + m.service.version,
+      d:
+        home +
+        ' and the service ' +
+        m.service.version +
+        ' do not understand each other. Apps and inputs still open, and Home keeps its settings itself. Named actions, the dashboard and changes ' +
+        'from a paired device do not reach it. ' +
+        (lacks ? 'It was made for ' + lacks + '. ' : '') +
+        same,
+    };
+  if (needs.length)
+    return {
+      t: 'Home needs other versions',
+      sub: needs
+        .map(function (n) {
+          return (n.part === 'live' ? 'Live TV ' : 'Service ') + n.want;
+        })
+        .join(' \u00B7 '),
+      d: home + ' was made for ' + lacks + '. It works, but some functions can be missing. ' + same,
+    };
+  if (m.state === 'mixed')
+    return {
+      t: 'Home has parts of another build',
+      sub: m.mixed.map(name).join(' \u00B7 '),
+      d:
+        home +
+        ' is of build ' +
+        m.build.slice(0, 7) +
+        '. Of another build: ' +
+        m.mixed
+          .map(function (p) {
+            return name(p) + ' (' + (p === 'live' ? m.liveBuild : m.service.build).slice(0, 7) + ')';
+          })
+          .join(' and ') +
+        '. The versions are the same, so it should work. For a trial, install all packages of one build.',
+    };
+  if (m.state === 'unknown')
+    return {
+      t: 'Home does not say what it needs',
+      sub: m.home || 'Version unknown',
+      d:
+        home +
+        {
+          home: ' does not say its version.',
+          absent: ' does not say which service and Live TV it was made for.',
+          damaged: ' has a damaged list of what it was made for.',
+          incomplete: ' has an incomplete list of what it was made for, as the first test builds do.',
+          newer: ' is newer than this service can read.',
+        }[m.why] +
+        ' Nobody can tell whether the parts belong together. ' +
+        same,
+    };
+  return null;
+}
+function updateRows(fe, sv) {
+  var last = st.last,
+    parts = st.matched ? partsNews(st.matched) : null,
+    offered = st.release && (fe.updateTo || sv.updateTo) ? st.release : null,
+    notes = offered ? offered.notes : last && last.ok ? last.notes : '',
+    version = offered ? sv.updateTo || fe.updateTo : last && last.to,
+    news = NEWS[st.options.updateNews] ? st.options.updateNews : 'off';
+  if (last && !last.ok)
+    rows.push({
+      label: 'The last update failed',
+      sub: (last.what === 'service' ? 'Service ' : 'Launcher ') + last.to,
+      info: {
+        t: 'The last update failed',
+        d: 'Reason: ' + last.why + '. Your settings are unchanged. You can try again with the row above.',
+      },
+    });
+  if (parts) rows.push({ label: parts.t, sub: parts.sub, info: { t: parts.t, d: parts.d } });
+  if (notes) rows.push({ label: 'What is new', sub: version || '', info: { t: 'What is new in ' + version, d: notes, small: true } });
+  rows.push({
+    label: 'Tell me about updates',
+    sub: NEWS[news],
     fn: function () {
-      push('confirm-uninstall');
+      opt({ updateNews: { off: 'weekly', weekly: 'daily', daily: 'off' }[news] });
     },
   });
 }

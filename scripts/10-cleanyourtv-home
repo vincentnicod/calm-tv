@@ -97,6 +97,23 @@ case "$0" in
 esac
 say "boot script started${1:+ ($1)}"
 
+# The power went while an update put its files in place (bootstrap.sh, copy_files): old and new ones do not go together. Only at boot: the
+# manager runs this script too, and an update can be copying just then
+PACKAGE=${CYTV_SERVICE_DIR:-/media/developer/apps/usr/palm/services/com.cleanyourtv.manager.service}
+case "$0" in
+  "$INITD"/*)
+    if [ -e $L/backup/unfinished ]; then
+      said=$(sh $PACKAGE/bootstrap.sh restore 2>&1 </dev/null)
+      did=$?
+      say "$(echo "$said" | tail -n 1)"
+      # still old and new files together: none of them is started, and nothing of Home is changed. Every boot tries again
+      if [ $did != 0 ] || [ -e $L/backup/unfinished ]; then
+        say "the service is not started: the update that was cut off could not be undone. Update or set up again in the manager app"
+        exit 1
+      fi
+    fi ;;
+esac
+
 # Both process scans traverse the entire process table. The overlay can be prepared in parallel at boot.
 services() {
   pgrep -f cleanyourtv/helper.js >/dev/null || (nohup node $L/helper.js >/tmp/cleanyourtv-helper.log 2>&1 </dev/null &)
@@ -113,7 +130,7 @@ stamp() { : > $STAMP; }
 # trying in the background when settingsservice is not ready yet
 [ -s $L/locale-ui.restore ] && { stamp; sh $L/rescan-home.sh restore </dev/null; }
 # A chosen launcher owns Home even if an old installer cleared the mount switch.
-[ -s /var/lib/webosbrew/homechooser/home ] && exit 0
+[ -s "${CYTV_CHOICE:-/var/lib/webosbrew/homechooser/home}" ] && exit 0
 [ -e $L/DISABLE ] && exit 0   # LG's Home is selected: only the service runs (manager, Input key picker)
 [ -n "$SKIP" ] && exit 0
 
@@ -123,8 +140,7 @@ if [ -f $L/home-overlay/appinfo.json ] && [ -f $L/home-overlay.staged ] &&
   [ -z "$(find $L/app $L/stage-home.sh $L/jtool.js $ORIG -newer $L/home-overlay.staged 2>/dev/null | head -n 1)" ]; then
   say "the launcher is staged as it is"
 else
-  sh $L/stage-home.sh
-  say "the launcher was staged"
+  if sh $L/stage-home.sh; then say "the launcher was staged"; else say "the launcher could not be staged: is the storage full?"; fi
 fi
 # Precompute the TV profile and locale requests on updates, even when Home is already mounted.
 WAY=$L/home-way
@@ -144,6 +160,13 @@ if grep -q " $H " $MOUNTS; then
   sh $L/reload-home.sh
   exit 0
 fi
+# Half a launcher (no room while it was copied) would be a Home that shows nothing: its page must be there to the end, and what the app
+# manager reads about it
+O=$L/home-overlay
+if ! grep -q '</html>' $O/index.html || [ ! -s $O/version.json ] || ! grep -q '"id": *"[^"]' $O/appinfo.json || ! grep -q '^}' $O/appinfo.json; then
+  say "the launcher in $O is not whole: LG's Home stays. Make room, then set up again in the manager app"
+  exit 0
+fi 2>/dev/null
 mount --bind $L/home-overlay $H || { say "the mount over $H failed"; exit 1; }
 
 say "Home overlay mounted"

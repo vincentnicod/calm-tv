@@ -9,12 +9,10 @@ const fs = require('fs'),
   path = require('path');
 const P = require('./paths'),
   web = require('./web'),
-  { LAUNCHER_KEYS } = require('./config');
+  { LAUNCHER_KEYS } = require('./config'),
+  { APP_ID, clean } = require('./homeconfig');
 
 const HALF_LIFE = 30 * 24 * 3600 * 1000; // usage counts halve every 30 days
-// the drawn icons the launcher has (app/src/js/calm.js, GLYPHS); '' is the app's own icon
-const GLYPHS = ['', 'youtube', 'iptv', 'spotify', 'tv', 'hdmi', 'film', 'music', 'sport'];
-const APP_ID = /^[\w.\-]{1,120}$/;
 const home = require('./home'),
   PICKER = 'com.cleanyourtv.picker',
   HDMI = /^com\.webos\.app\.hdmi[1-9]\d*$/,
@@ -87,8 +85,9 @@ function create(ctx) {
     return inputCache || [];
   }
   // the inputs on Home, with the name and state the TV reports now, else what was saved when pinned. Nothing is asked when there are none
+  const pins = c => (Array.isArray(c.pinnedInputs) ? c.pinnedInputs : []).filter(p => p && typeof p.id === 'string');
   function pinned() {
-    const list = (config.get().pinnedInputs || []).filter(p => p && typeof p.id === 'string');
+    const list = pins(config.get());
     if (!list.length) return [];
     const now = {};
     for (const d of knownInputs()) if (d.appId) now[d.appId] = d;
@@ -112,7 +111,7 @@ function create(ctx) {
       d = (r.devices || inputCache || []).find(x => x.appId === id);
     if (on && !d) return [{ error: 'not an input of this TV' }, 404];
     config.update('launcher', c => {
-      const list = (c.pinnedInputs || []).filter(p => p && p.id !== id);
+      const list = pins(c).filter(p => p.id !== id);
       if (on) list.push({ id, label: d.label || '', port: d.port });
       c.pinnedInputs = list.slice(0, 20);
       if (!on && Array.isArray(c.dock)) c.dock = c.dock.filter(i => i !== id);
@@ -123,7 +122,8 @@ function create(ctx) {
   // ---- usage: which apps get used (foreground changes), with a 30-day half-life ----
   let usage = {};
   try {
-    usage = JSON.parse(fs.readFileSync(P.USAGE, 'utf8'));
+    const kept = JSON.parse(fs.readFileSync(P.USAGE, 'utf8'));
+    for (const id of Object.keys(kept)) if (kept[id] && kept[id].s >= 0 && kept[id].t > 0) usage[id] = { s: +kept[id].s, t: +kept[id].t };
   } catch (_) {}
   const decayed = (u, now) => u.s * Math.pow(0.5, (now - u.t) / HALF_LIFE);
   function usageScores() {
@@ -178,13 +178,30 @@ function create(ctx) {
       !APP_ID.test(id) ||
       KEEP.test(id) ||
       /^(__|org\.webosbrew\.)|(^|\.)(settings|devmode|developer|shell|terminal|hbchannel|safeupdate|appupdateblocker)(\.|$)/i.test(id) ||
-      (c.hidden || []).includes(id)
+      (Array.isArray(c.hidden) && c.hidden.includes(id))
     )
       return false;
     return HDMI.test(id) || (!SYSTEM.test(id) && !systemApps.has(id));
   }
   function canPhoneLaunch(id) {
     return typeof id === 'string' && !HDMI.test(id) && eligible(id, config.get()) && !!appCache && appCache.some(a => a.id === id);
+  }
+  // the connected inputs a phone may be offered, by the name Home shows
+  async function phoneInputs() {
+    const r = await askInputs(),
+      c = config.get();
+    return (Array.isArray(r.devices) ? r.devices : [])
+      .filter(d => d.hdmiPlugIn === true && HDMI.test(d.appId || '') && eligible(d.appId, c))
+      .slice(0, 8)
+      .map(d => ({ id: d.appId, label: String(((c.tiles || {})[d.appId] || {}).label || d.label || 'HDMI ' + d.port).slice(0, 40) }));
+  }
+  async function openInput(id) {
+    const r = await luna('luna://com.webos.applicationManager/launch', { id, params: {} });
+    if (r.returnValue === true) {
+      launchVersion++;
+      remember(id);
+    }
+    return r;
   }
   async function canFindLaunch(id) {
     if (HDMI.test(id)) {
@@ -293,48 +310,16 @@ function create(ctx) {
     }
     const items = recent.map(destination).filter(Boolean);
     const active = destination(current);
-    return Object.assign({ items, current: active ? active.title : '', home: home.isHome(current) }, phoneFlag());
+    return Object.assign(
+      { items, current: active ? active.title : '', home: home.isHome(current) },
+      config.options().switchMore === true ? { more: true } : {},
+      phoneFlag()
+    );
   }
 
   // ---- the launcher's settings: only its own keys are replaced; options, keys, theme and the rest stay as they are ----
   function saveLauncherConfig(b) {
-    const strs = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 200) : undefined);
-    const out = {};
-    if (strs(b.dock)) out.dock = strs(b.dock).slice(0, 8);
-    if (strs(b.hidden)) out.hidden = strs(b.hidden);
-    if (b.sort === 'usage' || b.sort === 'alpha') out.sort = b.sort;
-    if (['auto', '24', '12'].includes(b.clock)) out.clock = b.clock;
-    if (Array.isArray(b.topbar))
-      out.topbar = b.topbar
-        .slice(0, 12)
-        .filter(o => o && typeof o.label === 'string')
-        .map(o => {
-          const t = { label: o.label.slice(0, 40), icon: String(o.icon || 'grid').slice(0, 20) };
-          if (typeof o.action === 'string') t.action = o.action;
-          if (typeof o.app === 'string') t.app = o.app;
-          if (o.params && typeof o.params === 'object') t.params = o.params;
-          return t;
-        });
-    // how an app looks: {<app id>: {label, icon}}, a name and a drawn icon chosen in the launcher
-    if (b.tiles && typeof b.tiles === 'object' && !Array.isArray(b.tiles)) {
-      const tiles = {};
-      for (const id of Object.keys(b.tiles).slice(0, 100)) {
-        const v = b.tiles[id],
-          o = {};
-        if (!APP_ID.test(id) || !v || typeof v !== 'object') continue;
-        if (typeof v.label === 'string' && v.label.trim()) o.label = v.label.trim().slice(0, 40);
-        if (typeof v.icon === 'string' && GLYPHS.indexOf(v.icon) >= 0) o.icon = v.icon;
-        if (Object.keys(o).length) tiles[id] = o;
-      }
-      out.tiles = tiles;
-    }
-    // the HDMI card: 'auto' (the device that is on) or always one port
-    if (b.hdmi === 'auto' || /^[1-8]$/.test(String(b.hdmi))) out.hdmi = String(b.hdmi);
-    // the idle screen after 3 or 10 minutes, or off; night mode on or off; the weather's city, or off; the city for the sun's times, or none
-    if (['3', '10', 'off'].indexOf(b.idle) >= 0) out.idle = b.idle;
-    if (b.night === 'on' || b.night === 'off') out.night = b.night;
-    if (b.weather === 'off' || Object.prototype.hasOwnProperty.call(require('./weather').CITIES, b.weather)) out.weather = b.weather;
-    if (b.place === 'none' || Object.prototype.hasOwnProperty.call(require('./weather').CITIES, b.place)) out.place = b.place;
+    const out = clean(b);
     config.update('launcher', c => {
       for (const k of LAUNCHER_KEYS) delete c[k];
       return Object.assign(c, out);
@@ -368,6 +353,15 @@ function create(ctx) {
     return [{ returnValue: true }, 200];
   }
 
+  // an app of this TV, for a named action (actions.js)
+  async function openApp(id) {
+    if (id === home.STOCK || !(await apps()).some(a => a.id === id)) throw new Error('not installed');
+    const r = await luna('luna://com.webos.applicationManager/launch', { id, params: {} });
+    if (r.returnValue !== true) throw new Error('did not open');
+    launchVersion++;
+    remember(id);
+  }
+
   async function handle(req, res, u, body) {
     if (u === '/api/apps') {
       const data = { apps: await apps(), config: launcherConfig(), usage: usageScores(), version: ctx.version };
@@ -397,11 +391,17 @@ function create(ctx) {
       const p = b.params || {};
       const target = b.id === home.STOCK && !b.fromFind && !b.fromSwitch && (p.calmFind || p.live || p.inputs) ? home.target() : b.id;
       // Stock Home needs LG services. Lift only our own optional blocks before visiting it.
-      if (target === home.STOCK && home.target() === home.CALM) await require('./debloat').visitStock();
-      const r = await luna('luna://com.webos.applicationManager/launch', {
-        id: target,
-        params: b.fromSwitch || b.fromFind ? {} : b.params || {},
-      });
+      if (target === home.STOCK && home.standalone()) await require('./debloat').visitStock();
+      // The native Home cannot read what it is started with, and its Live TV is a separate app.
+      const calm = target === home.NATIVE && b.id === home.STOCK && ctx.feature('native');
+      const live = calm && p.live && fs.existsSync(P.LIVE_INFO);
+      const r =
+        calm && !live
+          ? await calm.open(p)
+          : await luna('luna://com.webos.applicationManager/launch', {
+              id: live ? home.LIVE : target,
+              params: live ? Object.assign({ clock: config.get().clock }, p) : b.fromSwitch || b.fromFind ? {} : b.params || {},
+            });
       if (r.returnValue === true) {
         launchVersion++;
         remember(target);
@@ -417,9 +417,12 @@ function create(ctx) {
     if (m) {
       const a = (await apps()).find(x => x.id === m[1]);
       const f = a && a.icon && path.join(a.folder, a.icon);
-      if (!f || !path.resolve(f).startsWith(path.resolve(a.folder)) || !fs.existsSync(f)) return web.notFound(res);
+      if (!f || !path.resolve(f).startsWith(path.resolve(a.folder))) return web.notFound(res);
+      // read whole first: a stream into the answer stays open when its reader goes away (Home closes), and has nobody to hear its error
+      const icon = await new Promise(done => fs.readFile(f, (e, b) => done(e ? null : b)));
+      if (!icon) return web.notFound(res);
       res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=3600' });
-      return fs.createReadStream(f).pipe(res);
+      return res.end(icon);
     }
     web.notFound(res);
   }
@@ -442,9 +445,13 @@ function create(ctx) {
     handle,
     start: () => setInterval(pollForeground, 4000),
     watchForeground: fn => watchers.push(fn),
+    front: foreground,
     apps: installed,
     openSwitch,
     canPhoneLaunch,
+    phoneInputs,
+    openInput,
+    openApp,
   };
 }
 

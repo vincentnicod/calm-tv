@@ -1,0 +1,15 @@
+{
+  "id": "com.cleanyourtv.live",
+  "version": "0.1.0",
+  "vendor": "Calm TV",
+  "type": "web",
+  "main": "index.html",
+  "title": "Live TV",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "resolution": "1920x1080",
+  "bgColor": "#000000",
+  "visible": false,
+  "noSplashOnLaunch": true,
+  "disableBackHistoryAPI": true
+}

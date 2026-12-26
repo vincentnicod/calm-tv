@@ -1,0 +1,66 @@
+{
+  "version": "1.10.0",
+  "switchAvailable": true,
+  "apps": [
+    {
+      "id": "example.cable",
+      "title": "Sunrise TV"
+    },
+    {
+      "id": "youtube.leanback.v4",
+      "title": "YouTube AdFree"
+    },
+    {
+      "id": "example.stream",
+      "title": "Example IPTV"
+    },
+    {
+      "id": "example.hidden",
+      "title": "Hidden"
+    },
+    {
+      "id": "example.music",
+      "title": "Spotify Music"
+    },
+    {
+      "id": "example.news",
+      "title": "News"
+    },
+    {
+      "id": "com.webos.app.hdmi3",
+      "title": "Cable box",
+      "input": 3,
+      "off": false
+    }
+  ],
+  "config": {
+    "theme": {
+      "dockN": 5
+    },
+    "dock": [
+      "__hdmi",
+      "youtube.leanback.v4",
+      "example.cable",
+      "__live",
+      "example.stream"
+    ],
+    "tiles": {},
+    "hidden": [
+      "example.hidden"
+    ],
+    "options": {
+      "liveTv": true
+    },
+    "pinnedInputs": [
+      {
+        "id": "com.webos.app.hdmi3",
+        "label": "Cable box",
+        "port": 3
+      }
+    ]
+  },
+  "usage": {
+    "example.music": 6.5,
+    "example.news": 3
+  }
+}

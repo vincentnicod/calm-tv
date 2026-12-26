@@ -22,6 +22,7 @@ const execFile = (cmd, args, opts, cb) => diag.execFile(cmd, args, Object.assign
 function detached(script) {
   diag.note('exec', 'detached ' + script.slice(0, 100));
   const c = cp.spawn('/bin/sh', ['-c', script], { env: P.ENV, detached: true, stdio: 'ignore' });
+  c.on('error', (/** @type {any} */ e) => console.error('a program could not be started: ' + e.code)); // unheard, it would end the service
   c.unref();
   return c;
 }

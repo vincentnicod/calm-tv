@@ -103,13 +103,18 @@ function execFile(cmd, args, opts, cb) {
     fin(e);
     return null;
   }
+  child.on('error', fin);
+  // with too many files open there is no child and it has no pipes: only its error comes, a moment later
+  if (!child.stdout) return child;
+  // a piece can end inside a letter
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
   child.stdout.on('data', d => {
     if (out.length < max) out += d;
   });
   child.stderr.on('data', d => {
     if (err.length < max) err += d;
   });
-  child.on('error', fin);
   child.on('close', (code, sig) =>
     fin(code === 0 ? null : Object.assign(new Error('exit ' + (code !== null ? code : sig)), { code, killed: !!sig }))
   );

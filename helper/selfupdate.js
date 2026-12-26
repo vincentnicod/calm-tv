@@ -55,6 +55,9 @@ async function install() {
     } catch (e) {
       throw new Error(e.message === 'checksum mismatch' ? 'the package does not match its checksum; nothing was installed' : e.message);
     }
+    const got = updates.packageInfo(TMP);
+    if (got.name !== 'com.cleanyourtv.manager' || got.version !== l.service)
+      throw new Error('the download is not package ' + l.service + '; nothing was installed');
     say('installing ' + l.service);
     const r = await luna(
       'luna://com.webos.appInstallService/dev/install',

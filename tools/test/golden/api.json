@@ -1,6 +1,7 @@
 {
  "version": {
   "body": {
+   "build": "0123456789ab",
    "version": "<version>"
   },
   "cors": "null",
@@ -228,6 +229,7 @@
  },
  "webOS 6 app origin": {
   "body": {
+   "build": "0123456789ab",
    "version": "<version>"
   },
   "cors": "*",
@@ -643,7 +645,7 @@
    },
    "repo": "vincentnicod/calm-tv",
    "service": {
-    "build": "",
+    "build": "0123456789ab",
     "updateTo": "99.1.0",
     "version": "<version>"
    },
@@ -718,7 +720,7 @@
    },
    "repo": "vincentnicod/calm-tv",
    "service": {
-    "build": "",
+    "build": "0123456789ab",
     "updateTo": "99.1.0",
     "version": "<version>"
    },
@@ -811,7 +813,7 @@
    },
    "repo": "vincentnicod/calm-tv",
    "service": {
-    "build": "",
+    "build": "0123456789ab",
     "updateTo": "99.1.0",
     "version": "<version>"
    },
@@ -1087,6 +1089,90 @@
   "cors": "null",
   "status": 404,
   "type": ""
+ },
+ "what a removal would leave": {
+  "body": {
+   "apps": [],
+   "home": "unknown",
+   "id": "7d3b185c8f89f4a3",
+   "issue": "Could not verify LG Home. Removal stopped.",
+   "keepIssue": null,
+   "kinds": [
+    {
+     "id": "settings",
+     "stays": true,
+     "there": true
+    },
+    {
+     "id": "voiceKeys",
+     "stays": true,
+     "there": false
+    },
+    {
+     "id": "usage",
+     "stays": true,
+     "there": false
+    },
+    {
+     "id": "native",
+     "stays": true,
+     "there": false
+    },
+    {
+     "id": "actions",
+     "stays": true,
+     "there": false
+    },
+    {
+     "id": "pictures",
+     "stays": true,
+     "there": false
+    },
+    {
+     "id": "devices",
+     "stays": false,
+     "there": false
+    },
+    {
+     "id": "guest",
+     "stays": false,
+     "there": false
+    },
+    {
+     "id": "calendar",
+     "stays": false,
+     "there": false
+    },
+    {
+     "id": "fetched",
+     "stays": false,
+     "there": false
+    },
+    {
+     "id": "notifyToken",
+     "stays": false,
+     "there": false
+    },
+    {
+     "id": "live",
+     "stays": false,
+     "there": false
+    },
+    {
+     "id": "vpn",
+     "stays": false,
+     "there": false
+    },
+    {
+     "id": "voice",
+     "stays": false,
+     "there": false
+    }
+   ]
+  },
+  "cors": "null",
+  "status": 200,
+  "type": "application/json"
  },
  "config.json afterwards": {
   "dock": [

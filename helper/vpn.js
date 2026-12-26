@@ -12,12 +12,12 @@
 const fs = require('fs'),
   net = require('net'),
   dns = require('dns'),
-  http = require('http'),
   path = require('path');
-const nc = require('./netcompat'),
-  { URLSearchParams } = nc;
+const nc = require('./netcompat');
 const P = require('./paths'),
+  home = require('./home'),
   exec = require('./exec'),
+  store = require('./store'),
   web = require('./web');
 
 const DIR = P.VPN,
@@ -25,7 +25,6 @@ const DIR = P.VPN,
   SCRIPT = process.env.CYTV_VPN_SH || P.D + '/vpn.sh',
   SOCK = process.env.CYTV_VPN_SOCK || '/var/run/wireguard/cytv0.sock';
 const PAIR_PORT = 8770,
-  PAIR_MS = 10 * 60 * 1000,
   CHECK_MS = 30 * 1000,
   FRESH_S = 180; // WireGuard renews its session every 2 minutes while traffic flows: a handshake older than this means no answer
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/,
@@ -177,17 +176,19 @@ function create(ctx) {
       pauseFor: Array.isArray(v.pauseFor) ? v.pauseFor.filter(a => typeof a === 'string' && APP.test(a)).slice(0, 20) : [],
     };
   };
-  const servers = () => {
+  // throws while the disk does not let us read it: that is not "no servers". change: it is read to be written again
+  const UNREAD = 'the TV cannot read the saved servers at the moment, try again';
+  const servers = change => (store.read(LIST, Array.isArray, change) || []).filter(s => s && ID.test(s.id));
+  // a server that was removed is not the chosen one any more, so without the list the chosen one counts
+  const listed = id => {
     try {
-      const l = JSON.parse(fs.readFileSync(LIST, 'utf8'));
-      return Array.isArray(l) ? l.filter(s => s && ID.test(s.id)) : [];
+      return servers().some(x => x.id === id);
     } catch (_) {
-      return [];
+      return true;
     }
   };
   const saveList = l => {
-    fs.writeFileSync(LIST + '.tmp', JSON.stringify(l), { mode: 0o600 });
-    fs.renameSync(LIST + '.tmp', LIST);
+    store.write(LIST, JSON.stringify(l));
   };
   const confFile = id => path.join(DIR, id + '.conf');
 
@@ -198,6 +199,7 @@ function create(ctx) {
     starting = false,
     clean = false, // down was run since the last start: nothing to take down
     blocked = false, // the kill switch is holding the traffic while the tunnel is down
+    held = null, // {id, ip, port}: the server that was up last, for the kill switch while its file cannot be read
     last = null, // {host, ip}: the last address a server's name gave, for the kill switch when names cannot be asked
     busy = Promise.resolve(),
     timer = null;
@@ -211,8 +213,20 @@ function create(ctx) {
       ? Promise.resolve(h)
       : new Promise((ok, no) => lookup(h, (e, a) => (e || !ip4(a) ? no(new Error('the server ' + h + ' was not found')) : ok(a))));
 
+  // a server's file. One that cannot be read now (unread) is not one that is gone
+  function conf(id) {
+    let text = '';
+    try {
+      text = fs.readFileSync(confFile(id), 'utf8');
+    } catch (e) {
+      throw e.code === 'ENOENT'
+        ? new Error('the file of this server is gone, add it again')
+        : Object.assign(new Error(UNREAD), { unread: true });
+    }
+    return parse(text);
+  }
   async function bringUp(id) {
-    const c = parse(fs.readFileSync(confFile(id), 'utf8'));
+    const c = conf(id);
     const ip = await resolveHost(c.host);
     last = { host: c.host, ip };
     const k = settings().kill ? '1' : '0';
@@ -221,6 +235,7 @@ function create(ctx) {
     await uapi(setRequest(c, ip), sock);
     await script(['net', c.address, ip, String(c.port), c.dns, String(c.mtu), k]);
     up = { id, ip, port: c.port, kill: k };
+    held = { id, ip, port: c.port };
   }
   // block: the VPN is meant to be on with the kill switch and could not be (a failure, a stopped tunnel): the tunnel goes, the kill
   // switch stays, so nothing leaves the normal way while it is tried again
@@ -231,15 +246,18 @@ function create(ctx) {
     clean = !block;
     blocked = !!block;
   }
-  // the server's address for the kill switch when the tunnel could not start: the one in use, or the file's when it is an address
+  // the server's address for the kill switch when the tunnel could not start: the one in use, or the file's when it is an address.
+  // Throws when nobody can say now: then what holds the traffic stays as it is
   function blockFor(s) {
     if (!s.kill || !s.on || paused) return null;
     if (up) return { ip: up.ip, port: up.port };
     try {
-      const c = parse(fs.readFileSync(confFile(s.server), 'utf8'));
+      const c = conf(s.server);
       return ip4(c.host) ? { ip: c.host, port: c.port } : last && last.host === c.host ? { ip: last.ip, port: c.port } : null;
-    } catch (_) {
-      return null;
+    } catch (e) {
+      if (!e.unread) return null;
+      if (held && held.id === s.server) return held;
+      throw e;
     }
   }
   // Make the tunnel what the settings and the app in front ask for. One change at a time; a failure is kept for the launcher to show and
@@ -247,7 +265,7 @@ function create(ctx) {
   function apply() {
     busy = busy.then(async () => {
       const s = settings(),
-        want = s.on && s.server && servers().some(x => x.id === s.server) && !paused;
+        want = s.on && s.server && listed(s.server) && !paused;
       try {
         if (want && (!up || up.id !== s.server || up.kill !== (s.kill ? '1' : '0'))) {
           starting = true;
@@ -293,10 +311,18 @@ function create(ctx) {
   }
   async function status() {
     const s = settings(),
-      list = servers(),
       r = await readings();
-    let state = 'off';
-    if (!list.length) state = 'none';
+    let state = 'off',
+      list = [],
+      unread = '';
+    try {
+      list = servers();
+    } catch (_) {
+      unread = UNREAD;
+      if (s.server) list = [{ id: s.server, name: s.server, cc: '' }]; // the menus offer to turn it off only with one
+    }
+    if (unread) state = 'error';
+    else if (!list.length) state = 'none';
     else if (paused && s.on) state = 'paused';
     else if (starting) state = 'starting';
     else if (error && s.on) state = 'error';
@@ -311,7 +337,7 @@ function create(ctx) {
         pauseFor: s.pauseFor,
         state,
         blocked,
-        error,
+        error: unread || error,
         paused,
         pairing: pair ? { url: pair.url, code: pair.code } : null,
       },
@@ -322,7 +348,7 @@ function create(ctx) {
   function addServer(text, name) {
     parse(text); // refused before anything is kept
     const nm = naming(name),
-      list = servers();
+      list = servers(true);
     let base =
         nm.name
           .toLowerCase()
@@ -332,7 +358,7 @@ function create(ctx) {
       id = base,
       n = 2;
     while (list.some(x => x.id === id)) id = base + '-' + n++;
-    fs.writeFileSync(confFile(id), String(text), { mode: 0o600 });
+    store.write(confFile(id), String(text));
     list.push({ id, name: nm.name, cc: nm.cc, added: Date.now() });
     saveList(list);
     config.update('vpn', c => {
@@ -343,16 +369,17 @@ function create(ctx) {
     return id;
   }
   function removeServer(id) {
-    const list = servers();
-    if (!list.some(x => x.id === id)) return false;
-    saveList(list.filter(x => x.id !== id));
+    const list = servers(true),
+      rest = list.filter(x => x.id !== id);
+    if (rest.length === list.length) return false;
+    saveList(rest);
     try {
       fs.unlinkSync(confFile(id));
     } catch (_) {}
     config.update('vpn', c => {
       c.vpn = Object.assign({}, c.vpn);
       if (c.vpn.server === id) {
-        const next = servers()[0];
+        const next = rest[0];
         c.vpn.server = next ? next.id : '';
         if (!next) c.vpn.on = false;
       }
@@ -362,9 +389,10 @@ function create(ctx) {
   }
 
   // ---- the app in front: the VPN pauses while one of the chosen apps is open, and comes back when another one is ----
-  // our own overlays (the Inputs list, notifications, quick settings) come in front of the app for a moment: they change nothing
+  // our own overlays (the Inputs list, notifications, quick settings) come in front of the app for a moment: they change nothing.
+  // Our Homes and Live TV are places of their own: the VPN comes back there
   function foreground(id) {
-    if (!id || /^com\.cleanyourtv\./.test(id)) return;
+    if (!id || (/^com\.cleanyourtv\./.test(id) && !home.isHome(id) && id !== home.LIVE)) return;
     const s = settings();
     const next = s.on && s.pauseFor.indexOf(id) >= 0 ? id : '';
     if (next === paused) return;
@@ -391,57 +419,47 @@ then download the file. Any WireGuard file for all traffic works.</small></p>
   }`;
   function startPairing() {
     stopPairing();
-    const code = String(nc.randomInt(100000, 1000000));
-    let bad = 0;
-    const srv = http.createServer((req, res) => {
-      const send = (c, html) => {
-        res.writeHead(c, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-        res.end(html);
-      };
-      if (req.method === 'GET') return send(200, page('', false));
-      if (req.method !== 'POST' || req.url !== '/add') return send(404, page('Not found', false));
-      let b = '';
-      req.on('data', c => {
-        b += c;
-        if (b.length > 32768) req.destroy();
-      });
-      req.on('end', () => {
-        const f = new URLSearchParams(b);
-        if (f.get('code') !== code) {
-          if (++bad >= 5) stopPairing();
-          return send(403, page('Wrong code.', false));
-        }
-        try {
-          addServer(f.get('conf') || '', f.get('name') || '');
-        } catch (e) {
-          return send(400, page(String(e.message || e), false));
-        }
-        send(200, page('Added. Turn the VPN on in Customise > VPN on the TV; you can close this page.', true));
-        setTimeout(stopPairing, 2000);
-      });
+    const mine = web.setupPage({
+      port: PAIR_PORT,
+      path: '/add',
+      max: 32768,
+      page,
+      save(f) {
+        addServer(f.get('conf') || '', f.get('name') || '');
+        return 'Added. Turn the VPN on in Customise > VPN on the TV; you can close this page.';
+      },
+      ended() {
+        if (pair === mine) pair = null;
+      },
     });
-    srv.on('error', () => {
-      pair = null;
-    });
-    srv.listen(PAIR_PORT, '0.0.0.0');
-    pair = { code, srv, url: 'http://' + web.lanIp() + ':' + PAIR_PORT, timer: setTimeout(stopPairing, PAIR_MS) };
-    return { url: pair.url, code, seconds: PAIR_MS / 1000 };
+    pair = mine;
+    return { url: pair.url, code: pair.code, seconds: pair.seconds };
   }
   function stopPairing() {
-    if (!pair) return;
-    clearTimeout(pair.timer);
-    try {
-      pair.srv.close();
-    } catch (_) {}
-    pair = null;
+    if (pair) pair.close();
   }
 
+  // on or off, from the Network panel
+  async function turn(on, by) {
+    config.update('launcher', c => {
+      c.vpn = Object.assign({}, c.vpn, { on });
+    });
+    if (!on) paused = '';
+    log('vpn: turned ' + (on ? 'on' : 'off') + ' (' + by + ')');
+    await apply();
+  }
   async function handle(req, res, u, body) {
     if (u === '/api/vpn' && req.method === 'GET') return web.json(res, await status());
     if (req.method !== 'POST') return web.notFound(res);
     const b = await body(req);
     if (u === '/api/vpn') {
-      const list = servers();
+      let list = null;
+      try {
+        list = servers();
+      } catch (_) {
+        // turning it off, and the kill switch, need no list
+        if (b.server !== undefined || b.on === true) return web.json(res, { error: UNREAD }, 500);
+      }
       if (b.server !== undefined && !list.some(x => x.id === b.server)) return web.json(res, { error: 'no such server' }, 404);
       if (b.on === true && !list.length) return web.json(res, { error: 'add a server first' }, 409);
       config.update('launcher', c => {
@@ -449,7 +467,7 @@ then download the file. Any WireGuard file for all traffic works.</small></p>
         if (typeof b.on === 'boolean') c.vpn.on = b.on;
         if (typeof b.kill === 'boolean') c.vpn.kill = b.kill;
         if (typeof b.server === 'string') c.vpn.server = b.server;
-        if (!list.some(x => x.id === c.vpn.server)) c.vpn.server = list.length ? list[0].id : '';
+        if (list && !list.some(x => x.id === c.vpn.server)) c.vpn.server = list.length ? list[0].id : '';
       });
       if (typeof b.on === 'boolean') log('vpn: turned ' + (b.on ? 'on' : 'off') + ' (launcher)');
       if (b.on === false) paused = '';
@@ -467,7 +485,14 @@ then download the file. Any WireGuard file for all traffic works.</small></p>
       return web.json(res, { returnValue: true, pauseFor: settings().pauseFor });
     }
     if (u === '/api/vpn/remove') {
-      if (typeof b.id !== 'string' || !ID.test(b.id) || !removeServer(b.id)) return web.json(res, { error: 'no such server' }, 404);
+      let gone = false;
+      try {
+        gone = typeof b.id === 'string' && ID.test(b.id) && removeServer(b.id);
+      } catch (e) {
+        log('vpn: a server could not be removed: ' + (e.code || e.message));
+        return web.json(res, { error: 'the TV could not change the saved servers, try again' }, 500);
+      }
+      if (!gone) return web.json(res, { error: 'no such server' }, 404);
       await apply();
       return web.json(res, await status());
     }
@@ -494,11 +519,13 @@ then download the file. Any WireGuard file for all traffic works.</small></p>
     start,
     status,
     apply,
+    turn,
     keep,
     foreground,
     addServer,
+    secret: () => !!pair, // the setup code is on screen
     stop: () => clearInterval(timer),
   };
 }
 
-module.exports = { create, parse, naming, setRequest, uapi };
+module.exports = { create, parse, naming, setRequest };

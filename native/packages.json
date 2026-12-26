@@ -1,0 +1,549 @@
+{
+ "com.cleanyourtv.calm.native": {
+  "control": {
+   "Package": "com.cleanyourtv.calm.native",
+   "Architecture": "arm",
+   "Section": "misc",
+   "Maintainer": "Calm TV",
+   "Description": "Local native lab",
+   "webOS-Package-Format-Version": "2"
+  },
+  "apps": {
+   "com.cleanyourtv.calm.native": {
+    "id": "com.cleanyourtv.calm.native",
+    "vendor": "Calm TV",
+    "type": "native",
+    "main": "calm-home",
+    "title": "Calm Native Lab",
+    "icon": "icon.png",
+    "largeIcon": "largeIcon.png",
+    "resolution": "1920x1080",
+    "appCategory": [
+     "home"
+    ],
+    "handlesRelaunch": true,
+    "nativeLifeCycleInterfaceVersion": 2,
+    "noSplashOnLaunch": true
+   }
+  },
+  "files": {
+   "usr/palm/applications/com.cleanyourtv.calm.native": [
+    "LICENSE",
+    "SDL-LICENSE.txt",
+    "THIRD-PARTY.txt",
+    "appinfo.json",
+    "calm-home*",
+    "font-geist-OFL.txt",
+    "font-hanken-OFL.txt",
+    "font-instrument-sans-OFL.txt",
+    "font-instrument-serif-OFL.txt",
+    "font-manrope-OFL.txt",
+    "font-sora-OFL.txt",
+    "icon.png",
+    "largeIcon.png",
+    "parts.json"
+   ],
+   "usr/palm/applications/com.cleanyourtv.calm.native/lib": [
+    "libSDL2-2.0.so.0"
+   ],
+   "usr/palm/packages/com.cleanyourtv.calm.native": [
+    "packageinfo.json"
+   ]
+  },
+  "needs": {
+   "calm-home": "ARM 32-bit, EABI5, soft-float, library or program anywhere in memory, /lib/ld-linux.so.3, loads libSDL2-2.0.so.0 libc.so.6 libdl.so.2 libgcc_s.so.1 libm.so.6 libpthread.so.0 librt.so.1, looks first in $ORIGIN/lib, C library 2.12",
+   "libSDL2-2.0.so.0": "ARM 32-bit, EABI5, soft-float, library or program anywhere in memory, loads libc.so.6 libdl.so.2 libm.so.6 libpthread.so.0 librt.so.1, C library 2.9"
+  },
+  "programs": {
+   "libSDL2-2.0.so.0": "f564f7da624cec47168300d017f3ec822f41b5096f0ce1c96873eecd8614d446"
+  },
+  "licences": [
+   [
+    "this project",
+    "LICENSE",
+    "MIT License"
+   ],
+   [
+    "calm-home",
+    "THIRD-PARTY.txt",
+    "Rust standard library"
+   ],
+   [
+    "libSDL2-2.0.so.0",
+    "SDL-LICENSE.txt",
+    "Sam Lantinga"
+   ],
+   [
+    "calm-home",
+    "font-manrope-OFL.txt",
+    "The Manrope Project Authors"
+   ],
+   [
+    "calm-home",
+    "font-geist-OFL.txt",
+    "The Geist Project Authors"
+   ],
+   [
+    "calm-home",
+    "font-instrument-serif-OFL.txt",
+    "The Instrument Serif Project Authors"
+   ],
+   [
+    "calm-home",
+    "font-instrument-sans-OFL.txt",
+    "The Instrument Sans Project Authors"
+   ],
+   [
+    "calm-home",
+    "font-hanken-OFL.txt",
+    "The Hanken Grotesk Project Authors"
+   ],
+   [
+    "calm-home",
+    "font-sora-OFL.txt",
+    "The Sora Project Authors"
+   ]
+  ]
+ },
+ "com.cleanyourtv.live": {
+  "control": {
+   "Package": "com.cleanyourtv.live",
+   "Architecture": "all",
+   "Section": "misc",
+   "Maintainer": "Calm TV",
+   "Description": "Live TV for Calm",
+   "webOS-Package-Format-Version": "2"
+  },
+  "apps": {
+   "com.cleanyourtv.live": {
+    "id": "com.cleanyourtv.live",
+    "vendor": "Calm TV",
+    "type": "web",
+    "main": "index.html",
+    "title": "Live TV",
+    "icon": "icon.png",
+    "largeIcon": "largeIcon.png",
+    "resolution": "1920x1080",
+    "bgColor": "#000000",
+    "visible": false,
+    "noSplashOnLaunch": true,
+    "disableBackHistoryAPI": true
+   }
+  },
+  "files": {
+   "usr/palm/applications/com.cleanyourtv.live": [
+    "BUILD?",
+    "LICENSE",
+    "appinfo.json",
+    "icon.png",
+    "index.html",
+    "largeIcon.png"
+   ],
+   "usr/palm/packages/com.cleanyourtv.live": [
+    "packageinfo.json"
+   ]
+  },
+  "licences": [
+   [
+    "this project",
+    "LICENSE",
+    "MIT License"
+   ]
+  ]
+ },
+ "com.cleanyourtv.manager": {
+  "control": {
+   "Package": "com.cleanyourtv.manager",
+   "Section": "misc",
+   "Priority": "optional",
+   "Architecture": "all",
+   "Maintainer": "N/A <nobody@example.com>",
+   "Description": "CleanYourTV for LG webOS",
+   "webOS-Package-Format-Version": "2",
+   "webOS-Packager-Version": "x.y.x"
+  },
+  "apps": {
+   "com.cleanyourtv.manager": {
+    "id": "com.cleanyourtv.manager",
+    "vendor": "cleanyourtv",
+    "type": "web",
+    "main": "index.html",
+    "title": "CleanYourTV",
+    "icon": "icon.png",
+    "largeIcon": "largeIcon.png",
+    "visible": true,
+    "bgColor": "#07080b",
+    "disableBackHistoryAPI": true
+   },
+   "com.cleanyourtv.notify": {
+    "id": "com.cleanyourtv.notify",
+    "vendor": "cleanyourtv",
+    "type": "web",
+    "main": "index.html",
+    "title": "Notification",
+    "icon": "icon.png",
+    "largeIcon": "largeIcon.png",
+    "defaultWindowType": "topui",
+    "transparent": true,
+    "visible": false,
+    "noSplashOnLaunch": true,
+    "disableBackHistoryAPI": true,
+    "class": {
+     "hidden": true
+    },
+    "bgColor": "#00000000"
+   },
+   "com.cleanyourtv.picker": {
+    "id": "com.cleanyourtv.picker",
+    "vendor": "cleanyourtv",
+    "type": "web",
+    "main": "index.html",
+    "title": "Inputs",
+    "icon": "icon.png",
+    "largeIcon": "largeIcon.png",
+    "defaultWindowType": "overlay",
+    "transparent": true,
+    "noSplashOnLaunch": true,
+    "spinnerOnLaunch": false,
+    "disableBackHistoryAPI": true,
+    "visible": false,
+    "class": {
+     "hidden": true
+    },
+    "bgColor": "#00000000"
+   }
+  },
+  "files": {
+   "usr/palm/applications/com.cleanyourtv.manager": [
+    "appinfo.json",
+    "icon.png",
+    "index.html",
+    "largeIcon.png",
+    "qrcode.js"
+   ],
+   "usr/palm/applications/com.cleanyourtv.notify": [
+    "appinfo.json",
+    "icon.png",
+    "index.html",
+    "largeIcon.png"
+   ],
+   "usr/palm/applications/com.cleanyourtv.picker": [
+    "appinfo.json",
+    "icon.png",
+    "index.html",
+    "largeIcon.png"
+   ],
+   "usr/palm/packages/com.cleanyourtv.manager": [
+    "packageinfo.json"
+   ],
+   "usr/palm/services/com.cleanyourtv.manager.service": [
+    "BUILD?",
+    "bootstrap.sh*",
+    "compat.json",
+    "config.example.json"
+   ],
+   "usr/palm/services/com.cleanyourtv.manager.service/helper": [
+    "actions.js",
+    "answers.js",
+    "apps.js",
+    "backup.js",
+    "calendar.js",
+    "config.js",
+    "debloat.js",
+    "devices.js",
+    "diag.js",
+    "editor.js",
+    "editorpage.js",
+    "exec.js",
+    "fetch.js",
+    "fstrim.js",
+    "gallery.js",
+    "guard.js",
+    "guest.js",
+    "helper.js",
+    "home.js",
+    "homeconfig.js",
+    "inputhook.js",
+    "inputkey.js",
+    "live.js",
+    "luna.js",
+    "manager.js",
+    "masks.js",
+    "matched.js",
+    "native.js",
+    "nativefolder.js",
+    "netcompat.js",
+    "network.js",
+    "notify.js",
+    "notifyapi.js",
+    "oled.js",
+    "pagekey.js",
+    "paths.js",
+    "phone.js",
+    "phonepage.js",
+    "picker.js",
+    "preload.js",
+    "presses.js",
+    "preview.js",
+    "quick.js",
+    "remote.js",
+    "removal.js",
+    "retain.js",
+    "running.js",
+    "selfupdate.js",
+    "server.js",
+    "sharelog.js",
+    "store.js",
+    "system.js",
+    "theme.js",
+    "themeschema.js",
+    "tvprofile.js",
+    "updatenews.js",
+    "updates.js",
+    "version.js",
+    "voice.js",
+    "vpn.js",
+    "weather.js",
+    "web.js",
+    "widgets.js",
+    "widgetsources.js",
+    "zram.js"
+   ],
+   "usr/palm/services/com.cleanyourtv.manager.service/inputhook": [
+    "ezinject*",
+    "libinputhookpp.so"
+   ],
+   "usr/palm/services/com.cleanyourtv.manager.service/licenses": [
+    "LICENSE",
+    "LICENSE-ezinject-Zlib.txt",
+    "LICENSE-go-BSD-3-Clause.txt",
+    "LICENSE-inputhookpp-GPL-3.0.txt",
+    "LICENSE-lginputhook-BSD-3-Clause.txt",
+    "LICENSE-wireguard-go-MIT.txt",
+    "SHA256SUMS",
+    "THIRD-PARTY.md"
+   ],
+   "usr/palm/services/com.cleanyourtv.manager.service/payload/app": [
+    "BUILD?",
+    "font-geist-OFL.txt",
+    "font-geist.woff2",
+    "font-hanken-OFL.txt",
+    "font-hanken.woff2",
+    "font-instrument-sans-OFL.txt",
+    "font-instrument-sans.woff2",
+    "font-instrument-serif-OFL.txt",
+    "font-instrument-serif-italic.woff2",
+    "font-instrument-serif.woff2",
+    "font-manrope-OFL.txt",
+    "font-manrope.woff2",
+    "font-sora-OFL.txt",
+    "font-sora.woff2",
+    "icon.png",
+    "index.html",
+    "largeIcon.png",
+    "scene-ardoise.jpg",
+    "scene-aurore-glass.jpg",
+    "scene-aurore.jpg",
+    "scene-brume-aube-glass.jpg",
+    "scene-brume-aube.jpg",
+    "scene-brume-glass.jpg",
+    "scene-brume-jour-glass.jpg",
+    "scene-brume-jour.jpg",
+    "scene-brume-nuit-glass.jpg",
+    "scene-brume-nuit.jpg",
+    "scene-brume.jpg",
+    "scene-lac-aube.jpg",
+    "scene-lac-jour.jpg",
+    "scene-lac-nuit.jpg",
+    "scene-lac.jpg",
+    "scene-lin.jpg",
+    "version.json"
+   ],
+   "usr/palm/services/com.cleanyourtv.manager.service/scripts": [
+    "10-cleanyourtv-home*",
+    "15-cleanyourtv-debloat*",
+    "after-sam.sh*",
+    "appkey.sh*",
+    "debloat-stop.sh*",
+    "debloat-undo.sh*",
+    "guidekey.sh*",
+    "inputkey.sh*",
+    "jtool.js",
+    "power-report.sh*",
+    "presskey.sh*",
+    "reload-home.sh*",
+    "rescan-home.sh*",
+    "stage-home.sh*",
+    "undo-home.sh*",
+    "uninstall.sh*",
+    "voicekey.sh*",
+    "vpn.sh*",
+    "watchdog.sh*"
+   ],
+   "usr/palm/services/com.cleanyourtv.manager.service/voice": [
+    "cytv-asr*"
+   ],
+   "usr/palm/services/com.cleanyourtv.manager.service/vpn": [
+    "wireguard-go*"
+   ]
+  },
+  "needs": {
+   "ezinject": "ARM 32-bit, EABI5, soft-float, program, /lib/ld-linux.so.3, loads libc.so.6 libdl.so.2, C library 2.4",
+   "libinputhookpp.so": "ARM 32-bit, EABI5, soft-float, library or program anywhere in memory, loads ld-linux.so.3 libc.so.6 libgcc_s.so.1 libm.so.6 libpthread.so.0 librt.so.1, C library 2.12",
+   "cytv-asr": "ARM 64-bit, program, /lib/ld-linux-aarch64.so.1, loads libc.so.6 libmoonshine.so, C library 2.17",
+   "wireguard-go": "ARM 32-bit, EABI5, program"
+  },
+  "programs": {
+   "ezinject": "3a03f5ea162651315cdbe710f6da815c8dd2650ea733e401a6cdce06943741b5",
+   "libinputhookpp.so": "fc1cd1e207e9d0c1fadb3019e340c56ab68b031a77ed207cb3a55b2d8641c084",
+   "cytv-asr": "75790b0a80b1e55677560bd6e0c35dd836da652e252301298077a8fe18c19e70",
+   "wireguard-go": "7c1f6761d73a9d30eb132cb8db483aaf18850dd6d19d30a73682cd85f5eddc83"
+  },
+  "only": {
+   "know the folder of the boot scripts": [
+    "init\\.d|INITD",
+    [
+     "bootstrap.sh",
+     "helper/debloat.js",
+     "helper/manager.js",
+     "helper/paths.js",
+     "helper/selfupdate.js",
+     "helper/sharelog.js",
+     "scripts/10-cleanyourtv-home",
+     "scripts/debloat-stop.sh",
+     "scripts/uninstall.sh"
+    ]
+   ],
+   "know the key hook": [
+    "ezinject|libinputhook|lginput2",
+    [
+     "bootstrap.sh",
+     "helper/inputhook.js",
+     "helper/paths.js"
+    ]
+   ],
+   "start the key hook": [
+    "exec\\.execFile\\(HOOK",
+    [
+     "helper/inputhook.js"
+    ]
+   ],
+   "mount over a file of LG": [
+    "\\bmount (?:-o |--)[a-z,]*bind",
+    [
+     "scripts/10-cleanyourtv-home",
+     "scripts/debloat-stop.sh"
+    ]
+   ],
+   "restart LG's programs": [
+    "\\bsystemctl (?:re)?start|\\bsystemctl stop|\\bkillall|\\bpkill",
+    [
+     "bootstrap.sh",
+     "scripts/10-cleanyourtv-home",
+     "scripts/after-sam.sh",
+     "scripts/debloat-stop.sh",
+     "scripts/debloat-undo.sh",
+     "scripts/reload-home.sh",
+     "scripts/undo-home.sh",
+     "scripts/uninstall.sh",
+     "scripts/vpn.sh",
+     "scripts/watchdog.sh",
+     "usr/palm/applications/com.cleanyourtv.manager/index.html"
+    ]
+   ],
+   "read which Home is chosen": [
+    "P\\.CHOICE|CYTV_CHOICE|homechooser/home",
+    [
+     "bootstrap.sh",
+     "helper/home.js",
+     "helper/paths.js",
+     "helper/removal.js",
+     "scripts/10-cleanyourtv-home",
+     "scripts/guidekey.sh",
+     "scripts/inputkey.sh"
+    ]
+   ],
+   "could write which Home is chosen": [
+    ">+ *[\\\"']?(?:\\$\\{?(?:CYTV_)?CHOICE|\\S*homechooser/home)|(?:write\\w*|rename\\w*|unlink\\w*|copyFile\\w*)\\([^)\\n]*(?:CHOICE|[cC]hoice)",
+    []
+   ]
+  },
+  "licences": [
+   [
+    "this project",
+    "LICENSE",
+    "MIT License"
+   ],
+   [
+    "qrcode.js",
+    "qrcode.js",
+    "MIT license"
+   ],
+   [
+    "cytv-asr",
+    "THIRD-PARTY.md",
+    "voice/cytv-asr"
+   ],
+   [
+    "ezinject",
+    "LICENSE-ezinject-Zlib.txt",
+    "This software is provided 'as-is'"
+   ],
+   [
+    "libinputhookpp.so",
+    "LICENSE-inputhookpp-GPL-3.0.txt",
+    "GNU GENERAL PUBLIC LICENSE"
+   ],
+   [
+    "its key ids",
+    "LICENSE-lginputhook-BSD-3-Clause.txt",
+    "Redistribution and use"
+   ],
+   [
+    "wireguard-go",
+    "LICENSE-wireguard-go-MIT.txt",
+    "Permission is hereby granted"
+   ],
+   [
+    "wireguard-go",
+    "LICENSE-go-BSD-3-Clause.txt",
+    "The Go Authors"
+   ],
+   [
+    "font-manrope.woff2",
+    "font-manrope-OFL.txt",
+    "The Manrope Project Authors"
+   ],
+   [
+    "font-geist.woff2",
+    "font-geist-OFL.txt",
+    "The Geist Project Authors"
+   ],
+   [
+    "font-instrument-serif.woff2",
+    "font-instrument-serif-OFL.txt",
+    "The Instrument Serif Project Authors"
+   ],
+   [
+    "font-instrument-sans.woff2",
+    "font-instrument-sans-OFL.txt",
+    "The Instrument Sans Project Authors"
+   ],
+   [
+    "font-hanken.woff2",
+    "font-hanken-OFL.txt",
+    "The Hanken Grotesk Project Authors"
+   ],
+   [
+    "font-sora.woff2",
+    "font-sora-OFL.txt",
+    "The Sora Project Authors"
+   ],
+   [
+    "font-instrument-serif-italic.woff2",
+    "font-instrument-serif-OFL.txt",
+    "The Instrument Serif Project Authors"
+   ]
+  ]
+ }
+}

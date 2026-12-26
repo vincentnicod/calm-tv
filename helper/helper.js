@@ -7,6 +7,16 @@ const VERSION = '1.10.0';
 const fs = require('fs');
 const P = require('./paths'),
   diag = require('./diag');
+// The commit these files were made from, '' without one. Read once: a process that is still running after its files were replaced goes on
+// saying what it is itself.
+const BUILD = (() => {
+  try {
+    const b = fs.readFileSync(P.D + '/BUILD', 'utf8').trim();
+    return /^[0-9a-f]{7,40}$/.test(b) ? b : '';
+  } catch (_) {
+    return '';
+  }
+})();
 diag.start();
 // A promise that fails without a handler ends the process on Node 15 and newer (webOS 22 and later ship Node 16): log it and keep the
 // service running; the launcher depends on it.
@@ -16,11 +26,12 @@ const luna = require('./luna'),
   config = require('./config').main(),
   tvprofile = require('./tvprofile');
 
-const PORT = 8765;
+const PORT = Number(process.env.CYTV_PORT) || 8765; // another one only for the tests
 const loaded = [],
   failed = {};
 const ctx = {
   version: VERSION,
+  build: BUILD,
   config,
   luna,
   profile: tvprofile.create({ luna }),
@@ -43,7 +54,7 @@ const core = {
   name: 'core',
   paths: ['/api/version', '/api/tv', '/api/service'],
   handle(req, res, u) {
-    if (u === '/api/version') return web.json(res, { version: VERSION });
+    if (u === '/api/version') return web.json(res, { version: VERSION, build: BUILD || undefined });
     if (u === '/api/tv') return web.json(res, ctx.profile.get());
     web.json(res, { version: VERSION, node: process.version, features: loaded.map(f => f.name), failed });
   },
@@ -59,6 +70,7 @@ const inputkey = load('inputkey', () => require('./inputkey').create(ctx));
 if (notify) load('notifyapi', () => require('./notifyapi').create(ctx));
 const manager = load('manager', () => require('./manager').create(ctx));
 load('apps', () => require('./apps').create(ctx));
+load('native', () => require('./native').create(ctx));
 load('phone', () => require('./phone').create(ctx));
 load('running', () => require('./running').create(ctx));
 load('weather', () => require('./weather').create(ctx));
@@ -66,18 +78,26 @@ load('quick', () => require('./quick').create(ctx));
 load('oled', () => require('./oled').create(ctx));
 load('system', () => require('./system').create(ctx));
 load('vpn', () => require('./vpn').create(ctx));
+load('presses', () => require('./presses').create(ctx));
+load('network', () => require('./network').create(ctx));
+load('widgets', () => require('./widgets').create(ctx));
+load('actions', () => require('./actions').create(ctx));
 load('preload', () => require('./preload').create(ctx));
 load('zram', () => require('./zram').create(ctx));
 load('fstrim', () => require('./fstrim').create(ctx));
 
+const pagekey = load('pagekey', () => Object.assign({ name: 'pagekey' }, require('./pagekey').create({ port: PORT })));
+
 require('./server')
-  .create({ features: () => loaded })
+  .create({ features: () => loaded, key: pagekey })
   .listen(PORT, '127.0.0.1', () => {
     // the files that hold addresses and keys are for root only
     /** @type {Array<[string, number]>} */
     const secret = [
       [P.LIVE, 0o700],
       [P.VPN, 0o700],
+      [P.NATIVE, 0o700],
+      [P.PHONE, 0o700],
       [P.CONF, 0o600],
       [P.USAGE, 0o600],
     ];

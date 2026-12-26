@@ -1,6 +1,6 @@
 # CleanYourTV for LG webOS
 
-A fast home screen for rooted LG webOS TVs. It replaces LG's Home with a dock of four apps, a top shelf and an app grid,
+A fast home screen for rooted LG webOS TVs. It replaces LG's Home with a dock of your apps, a row of buttons and an app grid,
 and adds Live TV from your own playlist, an Inputs list on the Input key, picture notifications from your network, optional
 on-device voice recognition, and an optional debloat of LG's ads and telemetry.
 
@@ -8,8 +8,9 @@ on-device voice recognition, and an optional debloat of LG's ads and telemetry.
 
 ## What it does
 
-- **Launcher.** A dock of four apps, a top shelf with the focused app's name and an ambient glow, an app grid sorted by how often
-  you use each app, an Inputs picker, a Settings shortcut and a clock. [More](launcher.md).
+- **Launcher.** Seven styles, with a dock of four or five apps depending on the style, an app grid sorted by how often you use each app,
+  an Inputs picker, a Settings shortcut and a clock. [More](launcher.md). A second Home, a native program instead of a web page, is in the
+  sources. It is not released and has not been tried on a TV since the present work; [what it gains and loses](launcher.md#two-homes).
 - **Live TV.** Plays your M3U playlist with a channel list, a programme guide (XMLTV) and number entry. It does not use LG's
   tuner. [More](live-tv.md).
 - **Input key.** The remote's Input button opens an Inputs list over the running app. [More](input-key.md).
@@ -20,7 +21,8 @@ on-device voice recognition, and an optional debloat of LG's ads and telemetry.
 - **Debloat.** Stops LG's ad and telemetry services and blocks a few ad servers. [More](debloat.md).
 - **VPN.** The TV's internet traffic through a WireGuard server (Proton VPN and others), with a kill switch and a pause for chosen apps.
   [More](vpn.md).
-- **Manager app.** Sets up, updates and removes everything from the TV. [More](manager.md).
+- **Manager app.** Sets up, updates and removes everything from the TV. In English only, like the page on a paired phone; Home follows
+  the TV's language. [More](manager.md).
 
 LG's system files are not modified. The launcher takes over Home with a mount that exists only in RAM, so a reboot without the
 boot scripts brings LG's Home back. Everything we install is stored in `/media/developer/cleanyourtv` (plus two boot scripts and the

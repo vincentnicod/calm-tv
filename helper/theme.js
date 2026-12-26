@@ -272,6 +272,11 @@ function create(ctx) {
     const c = cur();
     return resolve(load()[c.id], c.accent);
   };
+  // what can be chosen without a download
+  const installed = () => {
+    const all = load();
+    return Object.keys(all).map(id => ({ id, name: String(all[id].name || id).slice(0, 40) }));
+  };
   const save = o =>
     ctx.config.update('theme', c => {
       c.theme = o;
@@ -488,6 +493,6 @@ function create(ctx) {
     const t = setTimeout(startup, 8000);
     if (t.unref) t.unref();
   }
-  return { name: 'theme', prefix: '/api/theme/', handle, resolved, list, install, refreshCatalogue, preview };
+  return { name: 'theme', prefix: '/api/theme/', handle, resolved, installed, list, install, refreshCatalogue, preview };
 }
 module.exports = { create, normalize, SCHEMA, DEFAULTS, imageOk, ID, resolve, BUILTINS };

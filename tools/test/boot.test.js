@@ -63,16 +63,16 @@ run(async () => {
   );
   tool('mount', 'echo "mount $*" >> ' + calls + '; cp "$2"/appinfo.json "$3"/; echo "x $3 ext4 rw 0 0" >> ' + mounts);
   tool('systemctl', 'echo "systemctl $*" >> ' + calls + '; case "$1" in cat|is-active) exit 0;; esac');
-  tool(
-    'pgrep',
-    'case "$*" in *helper.js*|*watchdog*) exit 0;; *lutter-client*) [ -f ' + path.join(state, 'lghome') + ' ];; *) exit 1;; esac'
-  );
+  const PGREP =
+    'case "$*" in *helper.js*|*watchdog*) exit 0;; *lutter-client*) [ -f ' + path.join(state, 'lghome') + ' ];; *) exit 1;; esac';
+  tool('pgrep', PGREP);
   tool('pkill', 'echo "pkill $*" >> ' + calls + '; case "$*" in *lutter-client*) rm -f ' + path.join(state, 'lghome') + ';; esac; exit 0');
   tool('sleep', 'exit 0');
   tool('usleep', 'exit 0');
   tool('node', 'echo "node $*" >> ' + calls + '; exec "' + process.execPath + '" "$@"');
   tool('nohup', 'echo "nohup $*" >> ' + calls);
 
+  const page = n => '<p>calm ' + n + '</p></body></html>\n';
   const setup = opts => {
     cp.spawnSync('rm', ['-rf', L, H, state, calls, mounts, log, rdx, initd, path.join(w, 'stamp')]);
     cp.spawnSync('mkdir', ['-p', fb, L + '/app', L + '/backup', H, state, rdx, initd]);
@@ -80,7 +80,8 @@ run(async () => {
       fs.copyFileSync(path.join(root, 'scripts', f), path.join(L, f));
     fs.copyFileSync(path.join(root, 'helper', 'tvprofile.js'), path.join(L, 'tvprofile.js'));
     fs.writeFileSync(path.join(L, 'watchdog.sh'), '');
-    fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm</p>');
+    fs.writeFileSync(path.join(L, 'app', 'index.html'), page(''));
+    fs.writeFileSync(path.join(L, 'app', 'version.json'), '{"version":"1.8.1"}');
     fs.writeFileSync(path.join(L, 'backup', 'home-appinfo.orig.json'), '{"id":"com.webos.app.home","type":"flutter","main":"x"}');
     fs.writeFileSync(path.join(H, 'appinfo.json'), '{"id":"com.webos.app.home","type":"flutter"}');
     fs.writeFileSync(mounts, '');
@@ -109,6 +110,7 @@ run(async () => {
         CYTV_RDX: rdx,
         CYTV_STAMP: path.join(w, 'stamp'),
         CYTV_TMP: w,
+        CYTV_CHOICE: path.join(state, 'choice'),
         CYTV_BOOT_BG: '1',
       },
       extra || {}
@@ -148,6 +150,88 @@ run(async () => {
   );
   b = boot({ direct: true }, decided, ['open']);
   ok(/launch-home/.test(b.calls) && !/noSplash/.test(b.calls), 'boot: normal manager launch stays unchanged');
+
+  // another Home was chosen in Home Chooser: the service and its watchdog start, and nothing else happens to the TV
+  for (const chosen of ['com.ecklf.luma', 'com.cleanyourtv.calm', 'com.cleanyourtv.calm.native']) {
+    const choose = () => {
+      fs.writeFileSync(path.join(state, 'choice'), chosen + '\n');
+      tool('pgrep', 'exit 1');
+    };
+    b = boot({ lgHome: true, front: chosen, before: choose }, () => /nohup node/.test(read(calls)));
+    ok(/^nohup node \S+\/helper\.js$/m.test(b.calls), 'boot: ' + chosen + ' is Home, and the service starts');
+    ok(
+      !/luna |mount |systemctl |pkill |launch-home/.test(b.calls) &&
+        read(mounts) === '' &&
+        read(path.join(state, 'ui')) === 'de-AT' &&
+        read(path.join(state, 'choice')) === chosen + '\n' &&
+        JSON.parse(read(path.join(H, 'appinfo.json'))).type === 'flutter' &&
+        !fs.existsSync(path.join(L, 'boot-unfinished')),
+      'boot: ' + chosen + " stays: no mount, no language change, nothing opened, closed or restarted, LG's Home as it was"
+    );
+  }
+  // an update was cut off among the service files: the earlier ones are put back before the service starts, whoever is Home
+  const pack = path.join(w, 'package'),
+    mark = path.join(L, 'backup', 'unfinished');
+  fs.mkdirSync(pack);
+  const restoring = end =>
+    fs.writeFileSync(path.join(pack, 'bootstrap.sh'), 'echo "bootstrap $*" >> ' + calls + '; echo first; ' + end + '\n');
+  restoring('rm -f ' + mark + '; echo "the earlier files are back"');
+  for (const [cut, direct] of [
+    [true, false],
+    [true, true],
+    [false, false],
+  ]) {
+    const before = () => {
+      fs.writeFileSync(path.join(state, 'choice'), 'com.ecklf.luma\n');
+      if (cut) fs.writeFileSync(mark, '');
+      tool('pgrep', 'exit 1');
+    };
+    b = boot({ before, direct, env: { CYTV_SERVICE_DIR: pack } }, () => /nohup node/.test(read(calls)));
+    ok(
+      cut && !direct
+        ? /^bootstrap restore\nnohup node/m.test(b.calls) && /home: the earlier files are back$/m.test(b.log)
+        : !/bootstrap/.test(b.calls) && /nohup node/.test(b.calls),
+      'boot: ' +
+        (direct
+          ? 'the manager using the script during an update puts nothing back'
+          : cut
+            ? 'after an update that was cut off the earlier files are back before the service starts'
+            : 'else nothing is put back')
+    );
+  }
+  // they cannot be put back: nothing of the mixture is started, nothing of Home is touched, and every boot tries again
+  for (const chosen of ['com.ecklf.luma\n', ''])
+    for (const [why, end] of [
+      ['the archive cannot be read', 'echo "could not be put back"; exit 1'],
+      ['it says done and is not', 'echo done'],
+      ['the script is gone', ''],
+    ]) {
+      if (end) restoring(end);
+      else fs.unlinkSync(path.join(pack, 'bootstrap.sh'));
+      const before = () => {
+        fs.writeFileSync(path.join(state, 'choice'), chosen);
+        fs.writeFileSync(mark, '');
+        tool('pgrep', 'exit 1');
+      };
+      boot({ before, env: { CYTV_SERVICE_DIR: pack } });
+      cp.spawnSync('sh', [path.join(initd, '10-cleanyourtv-home')], { env: env({ CYTV_SERVICE_DIR: pack }) }); // the next boot
+      ok(
+        !/nohup|watchdog|mount|launch|restart/.test(read(calls)) &&
+          read(log).split('home: the service is not started').length === 3 &&
+          fs.existsSync(mark) &&
+          !fs.existsSync(path.join(L, 'boot-unfinished')) &&
+          read(path.join(state, 'choice')) === chosen,
+        'boot: ' + why + ', ' + (chosen ? 'another Home chosen' : 'our Home') + ': two boots start nothing and change no Home'
+      );
+    }
+  restoring('rm -f ' + mark + '; echo "the earlier files are back"');
+  b = boot({ before: () => (fs.writeFileSync(mark, ''), tool('pgrep', 'exit 1')), env: { CYTV_SERVICE_DIR: pack } }, () =>
+    /nohup node/.test(read(calls))
+  );
+  ok(b.calls.split('nohup node').length === 2 && !fs.existsSync(mark), 'boot: the boot that can put them back starts the service once');
+  tool('pgrep', PGREP);
+  b = boot({ before: () => fs.writeFileSync(path.join(state, 'choice'), '') }, decided);
+  ok(/mount --bind/.test(b.calls), 'boot: an empty choice is none, and the launcher takes over as before');
 
   // Exercise the real update path. The launcher is already mounted when the service restarts.
   const prepare = () => {
@@ -201,7 +285,8 @@ run(async () => {
     !/SystemSettings|systemctl restart sam/.test(b.calls) && /launch-home/.test(b.calls) && !fs.existsSync(path.join(w, 'stamp')),
     'boot: already registered Flutter replacement needs no locale switch or restart'
   );
-  b = boot({ before: () => fs.writeFileSync(path.join(state, 'optout'), '') });
+  // nothing is logged here: wait until the script has asked what is in front, however busy this computer is
+  b = boot({ before: () => fs.writeFileSync(path.join(state, 'optout'), '') }, () => /getForegroundAppInfo/.test(read(calls)));
   ok(/getForegroundAppInfo/.test(b.calls) && !/launch-home/.test(b.calls), 'boot: respect LG Home selected during the handoff');
 
   // 2. the TV started on an input: nothing is opened over it
@@ -282,18 +367,75 @@ run(async () => {
         cp.spawnSync('sh', [path.join(L, 'stage-home.sh')], { env: env() });
         change();
         age('home-overlay.staged', 60000);
-        for (const f of ['app', 'app/index.html', 'stage-home.sh', 'jtool.js', 'backup/home-appinfo.orig.json']) age(f, 120000);
+        for (const f of ['app', 'app/index.html', 'app/version.json', 'stage-home.sh', 'jtool.js', 'backup/home-appinfo.orig.json'])
+          age(f, 120000);
         if (what.touch) for (const f of what.touch) age(f, 0);
       },
     });
+  // only a whole launcher covers LG's Home. A setup of before could leave half of one, and the storage can be full while it is staged
+  {
+    const real = fs.readFileSync(path.join(root, 'app', 'index.html')),
+      put = (f, data) => fs.writeFileSync(path.join(L, f), data),
+      drop = f => fs.unlinkSync(path.join(L, f));
+    b = boot({ before: () => put('app/index.html', real) }, decided);
+    ok(/mount --bind/.test(b.calls), "boot: the project's own launcher is whole");
+    for (const [what, before] of [
+      ['its page is half there', () => put('app/index.html', real.slice(0, 204800))],
+      ['the last line of its page is missing', () => put('app/index.html', real.slice(0, -9))],
+      ['its page is empty', () => put('app/index.html', '')],
+      ['it has no page', () => drop('app/index.html')],
+      ['it has no version', () => drop('app/version.json')],
+      ['nothing of it is there', () => cp.spawnSync('rm', ['-r', path.join(L, 'app')])],
+      ["what LG's Home says about itself was not saved", () => put('backup/home-appinfo.orig.json', '')],
+    ]) {
+      b = boot({ before });
+      ok(
+        b.r.status === 0 &&
+          !/mount --bind|systemctl|launch-home|setSystemSettings/.test(b.calls) &&
+          /is not whole: LG's Home stays/.test(b.log) &&
+          !fs.existsSync(path.join(L, 'boot-unfinished')),
+        "boot: LG's Home stays when " + what
+      );
+    }
+    // no room for the page while it is staged: cp empties the file it writes to, then fails
+    const full = path.join(w, 'full');
+    cp.spawnSync('mkdir', ['-p', full]);
+    fs.writeFileSync(path.join(full, 'cp'), '#!/bin/sh\ncase "$1" in */index.html) echo half > "$2"; exit 1 ;; esac\nexec /bin/cp "$@"\n', {
+      mode: 0o755,
+    });
+    const noRoom = { env: { CYTV_BIN: full + ':' + fb } };
+    b = boot(noRoom);
+    ok(
+      !/mount --bind/.test(b.calls) && /could not be staged/.test(b.log) && !fs.existsSync(path.join(L, 'home-overlay.staged')),
+      "boot: LG's Home stays when there is no room to stage the launcher"
+    );
+    const again = cp.spawnSync('sh', [path.join(initd, '10-cleanyourtv-home')], { env: env(), encoding: 'utf8' });
+    ok(again.status === 0 && /mount --bind/.test(read(calls)), 'boot: and the next start, with room, tries again and mounts it');
+    b = boot(
+      Object.assign(
+        {
+          before() {
+            cp.spawnSync('sh', [path.join(L, 'stage-home.sh')], { env: env() });
+            put('app/index.html', page(3));
+            const later = new Date(Date.now() + 5000);
+            fs.utimesSync(path.join(L, 'app/index.html'), later, later);
+          },
+        },
+        noRoom
+      ),
+      decided
+    );
+    ok(
+      /mount --bind/.test(b.calls) && read(path.join(L, 'home-overlay', 'index.html')) === page(''),
+      'boot: without room for a newer one the whole one of before is still there, and is mounted'
+    );
+  }
+
   // 5. the fast start: staged already, no launcher file newer: stage-home.sh is skipped; a newer file is staged
   b = restage({}, () => {});
   ok(/staged as it is/.test(b.log), 'boot: the staging is skipped when nothing changed');
-  b = restage({ touch: ['app/index.html'] }, () => fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm 2</p>'));
-  ok(
-    /was staged/.test(b.log) && read(path.join(L, 'home-overlay', 'index.html')) === '<p>calm 2</p>',
-    'boot: a newer launcher file is staged'
-  );
+  b = restage({ touch: ['app/index.html'] }, () => fs.writeFileSync(path.join(L, 'app', 'index.html'), page(2)));
+  ok(/was staged/.test(b.log) && read(path.join(L, 'home-overlay', 'index.html')) === page(2), 'boot: a newer launcher file is staged');
   b = restage({ touch: ['jtool.js'] }, () => {});
   ok(/was staged/.test(b.log), 'boot: a newer staging script stages again (a service update)');
   // only a file removed, nothing else changed: the folder's time shows it
@@ -308,12 +450,12 @@ run(async () => {
   );
   b = restage({ touch: ['app'] }, () => {
     // a tar extraction keeps the archive's older time: the content still counts
-    fs.writeFileSync(path.join(L, 'app', 'index.html'), '<p>calm 4</p>');
+    fs.writeFileSync(path.join(L, 'app', 'index.html'), page(4));
     const old = new Date(Date.now() - 600000);
     fs.utimesSync(path.join(L, 'app', 'index.html'), old, old);
     cp.spawnSync('sh', [path.join(L, 'stage-home.sh')], { env: env() });
   });
-  ok(read(path.join(L, 'home-overlay', 'index.html')) === '<p>calm 4</p>', 'boot: a changed file with an older time is still copied');
+  ok(read(path.join(L, 'home-overlay', 'index.html')) === page(4), 'boot: a changed file with an older time is still copied');
 
   // 6. the AirPlay crash report the language change caused is removed; any other crash report stays
   {

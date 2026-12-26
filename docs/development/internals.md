@@ -18,14 +18,18 @@
 | Module | What it is |
 |---|---|
 | `paths.js` | Every place on the TV the service reads or writes; the tests move them with environment variables. |
-| `config.js` | The settings in `config.json`. `config.update(source, fn)` reads, changes and writes in one step, so two parts never overwrite each other's settings; every change of an option, a learned key or the Input-key mode is logged with its source (`config: options.inputKey true -> false (manager)`), which shows up in Share log. |
+| `config.js` | The settings in `config.json`. `config.update(source, fn)` reads, changes and writes in one step, so two parts never overwrite each other's settings. Only a missing file means that there are none yet: while the file cannot be read, a change is refused and reading gives what was read last, or the defaults. A damaged file is kept once as `config.json.damaged` before a change writes a new one. Every change of an option, a learned key or the Input-key mode is logged with its source (`config: options.inputKey true -> false (manager)`), which shows up in Share log. |
 | `tvprofile.js` | Everything that differs between TVs: the Input key's default mode, the notification window type, whether the firmware is in `compat.json`, whether LG's Home is a supported kind. The service saves it in `tv.json` (`GET /api/tv`); the setup script asks the same rules (`node tvprofile.js get notifyWindow --sdk 10.2.2`). |
 | `exec.js`, `luna.js`, `fetch.js` | The one way to start a program (time limits without Node's own `timeout` option, which can abort Node 8), to call `luna-send`, and to download (redirects, gzip, size and time limits, dropped connections). |
-| `server.js`, `web.js` | The HTTP server with the origin rules, and small reply helpers. |
+| `store.js` | The files a part keeps for itself. A file that cannot be read for a moment is never replaced, a damaged one is set aside as `<file>.damaged` before the next change, and a new one is flushed before it takes the place of the old one. |
+| `server.js`, `web.js` | The HTTP server with the rules about `Host` and origin, and small reply helpers. |
+| `pagekey.js` | The key that tells our pages from a sandboxed frame of a web page: puts `key.js` and one line into the installed pages (never into `app/`, only its staged copy), notices when one was replaced, and says when a page without the key can be refused ([Security](../security.md#which-pages-may-use-the-service)). |
 | `apps.js`, `running.js` | The app list, icons, usage, launching and the launcher's own settings; the running apps to close (Back on Home). |
 | `inputkey.js`, `inputhook.js`, `picker.js` | The Input key: the hook in LG's input processes, the key binds, the Inputs picker. |
 | `quick.js` | Quick settings: LG's picture mode, sound mode and sleep timer through LG's settings service, screen off, and the sleep timer's warning a minute before. The panel is the picker app's (`picker/app`, launch parameter `panel`). |
 | `system.js`, `oled.js` | The hidden System panel's readings from `/proc`, LG's own `/proc/lg/pm/temperature`, the flash chip's wear and, read only, the OLED panel's counters (`/mnt/lg/cmn_data/pnwash`, `panelcontroller/getPanelUsageTime` in 10-minute units). Each reading is left out where a TV does not have its source. |
+| `retain.js` | What `uninstall.sh --keep-config` keeps: a fixed list, copied beside the folder with a seal and read back before anything is removed. Its last step puts the copy in the folder's place, and `bootstrap.sh` asks it to settle what an interrupted removal left |
+| `removal.js` | What `uninstall.sh` looks at: the app opened after a restart (changed only when it is exactly one of the manager package), whether an app is still there (a no counts only when the TV says the same about an app that never existed, and yes about LG's Home), the full removal of the settings with what interrupted removals left, and what the manager shows before a removal (`preview`, by the lists of `retain.js`). `native/tests/removal.mjs` runs the script on made-up TVs |
 | `preload.js`, `zram.js`, `fstrim.js` | From cleanyourtv-WebOS: LG's preload policy per app (set again after each start, wake and every 5 minutes), compressed memory in RAM (zram, set at each start), the weekly `fstrim` of the writable partitions. The manager's Memory and ads screen (`manager/src/js/memory.js`). |
 | `vpn.js` | The VPN: WireGuard files (checked, kept root-only in `vpn/`), the keys given to `wireguard-go` over its control socket, a check every 30 seconds, the pause while a chosen app is in front (`apps.watchForeground`), the setup page on port 8770. `scripts/vpn.sh` sets the routes, the DNS redirect, the kill switch and blocks IPv6, all in RAM. |
 | `manager.js`, `updates.js`, `debloat.js` | The manager's API, updates from GitHub releases with rollback, switching the debloat. |
@@ -79,9 +83,23 @@ mounting Home, and requests launch without another splash after the foreground a
 - **Launcher.** The manager downloads `frontend-<version>.tgz` and its `.sha256`, checks the list of files in the archive (only
   `app/...`), unpacks, checks `version.json`, swaps it in (the old one becomes `app.prev`), reloads Home and waits up to 40 seconds
   for the new launcher to report that it started. If it does not, the previous launcher is swapped back.
-- **Service.** The manager downloads the package, installs it with the system's app installer and runs `bootstrap.sh update`,
-  which keeps the running files in `backup/service-prev.tgz`, copies the new ones, restarts the service and waits for it to answer
-  with the new version. If it does not, the previous files are restored.
+- **Service.** The manager downloads the package, installs it with the system's app installer and runs `bootstrap.sh update`. It keeps the
+  running version in `backup/service-prev.tgz` (every file an update can replace, and a list of those it adds), copies the new files beside
+  the ones in use, compares them, renames them over, changes the launcher when the package has another one, restarts the service and waits
+  for it to answer with the new version. `backup/unfinished` is there from the copy of the earlier version until that answer. While it is
+  there, the way back is the whole earlier version, service and launcher: when a step fails, when the service does not answer, at the
+  next boot after a power cut, and when somebody starts an update or a setup again. The manager reports a failed update.
+  A boot that cannot put it back starts neither the service nor the launcher: LG's Home, or the Home chosen in Home Chooser, stays, and
+  every boot tries again. The note also says which launcher is the one of before, by a checksum: when neither the kept one nor the one in
+  use is that one, nothing is put back by halves. When the copy itself is damaged, the next update or setup goes in without a way back and says so. Only one setup or
+  update runs at a time. `helper.js` (with the version) and `BUILD` come last. The manager's job looks at how the script ends: when it ends
+  while the earlier service still runs, the job fails with its last line and the next try can start.
+  What does not go back: the package itself (the manager, picker and notification apps stay the newer ones, which work with an
+  older service), the settings (kept as they are), the native Home and the choice in Home Chooser (never touched). A copy made by a version
+  before 2.0 has no list of added files: those stay in the folder, and nothing of the earlier version loads them.
+- **Setup.** The launcher is copied to `app.new`, compared and renamed. When a file, the launcher or the options cannot be written, the
+  setup stops before the boot scripts are linked. The boot script mounts only a whole launcher: a page that ends in `</html>`, a
+  `version.json` and an `appinfo.json`. Otherwise LG's Home stays, and `/tmp/cleanyourtv-boot.log` says so.
 - **Test builds.** Same flows, from a pre-release; the commit in a `BUILD` file is how two builds with one version number are told apart.
 
 ## Older webOS versions

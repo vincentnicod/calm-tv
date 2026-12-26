@@ -1,7 +1,7 @@
 // Renders the launcher (app/index.html, as built) at 1920 x 1080 in headless Chrome or Brave, against a stand-in for the TV's service with a
 // made-up but realistic set of apps and HDMI inputs, and saves one screenshot per state. For looking at the Calm layout without a TV.
 //   node tools/render-calm.mjs [--out <folder>] [--theme <id>]     (Node 22+; CHROME=<path> when Chrome or Brave is not found)
-// The icons are plain drawings, not the apps' real icons. Nothing is installed; port 8765 must be free.
+// The icons are plain drawings, not the apps' real icons. Nothing is installed; port 8765 must be free, or CYTV_CHECK_PORT=<port>.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,8 +9,13 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { overlay } from '../native/tools/corrections.mjs';
 const require = createRequire(import.meta.url),
   ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+// the pages call the service on 8765; another port is written into the pages served here, so several can run at once
+const PORT = +process.env.CYTV_CHECK_PORT || 8765,
+  BASE = 'http://127.0.0.1:' + PORT;
+const toPort = html => html.split('http://127.0.0.1:8765').join(BASE);
 const args = process.argv.slice(2),
   opt = n => (args.includes(n) ? args[args.indexOf(n) + 1] : '');
 const out = path.resolve(opt('--out') || path.join(os.tmpdir(), 'cytv-render')),
@@ -103,9 +108,18 @@ const INPUTS = [
   { id: 'HDMI_4', appId: 'com.webos.app.hdmi4', port: 4, label: 'HDMI 4', hdmiPlugIn: true, activate: false },
 ];
 const usage = Object.fromEntries(APPS.map((a, i) => [a[0], 100 - i]));
+// Desktop Linux has no LG or Helvetica face: the reference then uses the one the native preview reads.
+const linuxFont =
+  args.includes('--native-reference') && process.platform === 'linux'
+    ? '<style>@font-face{font-family:"LG Smart UI";font-weight:400;src:local("Liberation Sans")}' +
+      '@font-face{font-family:"LG Smart UI";font-weight:700;src:local("Liberation Sans Bold")}</style>'
+    : '';
 const page = fs
   .readFileSync(path.join(ROOT, 'app', 'index.html'), 'utf8')
-  .replace('<script>', '<script>window.webOSSystem={launchParams:"{}",locale:"' + (opt('--locale') || 'fr-CH') + '"};', 1);
+  .replace('<script>', linuxFont + '<script>')
+  .replace('<script>', '<script>window.webOSSystem={launchParams:"{}",locale:"' + (opt('--locale') || 'fr-CH') + '"};', 1)
+  // The native Home corrects some of Classic's words: it is compared with the page that has them too
+  .replace(/<\/script>(?=<\/body>)/, end => (args.includes('--native-reference') ? overlay(opt('--locale') || 'fr-CH') : '') + end);
 const body = req =>
   new Promise(res => {
     let b = '';
@@ -118,10 +132,14 @@ const body = req =>
       }
     });
   });
+const reference =
+  args.includes('--native-reference') &&
+  JSON.parse(fs.readFileSync(path.join(ROOT, 'native/fixtures/' + (opt('--fixture') || 'home') + '.json'), 'utf8'));
 let conf = { theme: theme.resolved(), options: { liveTv: false } };
 // Quick settings: the service's own module, over a stand-in for LG's settings with the lists an LG C4 (webOS 25) answers
 const tvSet = { pictureMode: 'filmMaker', soundMode: 'aiSoundPlus', sleepTimer: 'off' };
-const offer = (vis, hid) => vis.map(value => ({ visible: true, active: true, value })).concat(hid.map(value => ({ visible: false, active: true, value })));
+const offer = (vis, hid) =>
+  vis.map(value => ({ visible: true, active: true, value })).concat(hid.map(value => ({ visible: false, active: true, value })));
 const OFFER = {
   pictureMode: offer(['personalized', 'vivid', 'normal', 'eco', 'cinema', 'sports', 'game', 'filmMaker'], ['hdrCinema', 'hdrStandard']),
   soundMode: offer(['aiSoundPlus', 'aiSound', 'standard', 'movie', 'news', 'sports', 'music', 'game'], []),
@@ -143,7 +161,7 @@ const srv = http.createServer(async (q, r) => {
   r.setHeader('Access-Control-Allow-Headers', 'content-type');
   if (q.method === 'OPTIONS') return r.writeHead(204), r.end();
   const j = o => (r.writeHead(200, { 'content-type': 'application/json' }), r.end(JSON.stringify(o)));
-  if (u === '/home.html') return r.writeHead(200, { 'content-type': 'text/html' }), r.end(page);
+  if (u === '/home.html') return r.writeHead(200, { 'content-type': 'text/html' }), r.end(toPort(page));
   // the files that ship next to the page on the TV: the built-in background and the font
   const shipped = /^\/(scene-[a-z-]+\.jpg|font-[a-z-]+\.woff2)$/.exec(u);
   if (shipped)
@@ -170,6 +188,7 @@ const srv = http.createServer(async (q, r) => {
     );
   if (u.startsWith('/api/theme/')) return theme.handle(q, r, u, body);
   if (u === '/api/quick') return quick.handle(q, r, u, body);
+  if (reference && u === '/api/apps') return j({ ...reference, config: { ...reference.config, theme: theme.resolved() } });
   if (u === '/api/apps') return j({ apps: APPS.map(a => ({ id: a[0], title: a[1] })), config: conf, usage, version: '1.9.0' });
   if (u === '/api/inputs') return j({ returnValue: true, devices: INPUTS });
   if (u === '/api/weather') return j({ city: 'lausanne', temp: 12, code: 2, day: true });
@@ -193,13 +212,13 @@ const srv = http.createServer(async (q, r) => {
 });
 await new Promise((res, rej) => {
   srv.on('error', rej);
-  srv.listen(8765, '127.0.0.1', res);
+  srv.listen(PORT, '127.0.0.1', res);
 }).catch(e => {
-  console.error('port 8765 is in use: ' + e.message);
+  console.error('port ' + PORT + ' is in use: ' + e.message);
   process.exit(2);
 });
 
-const port = 9700 + Math.floor(Math.random() * 200),
+const port = PORT === 8765 ? 9700 + Math.floor(Math.random() * 200) : PORT + 1000,
   sleep = ms => new Promise(r => setTimeout(r, ms));
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'cytv-chrome-'));
 const chrome = spawn(
@@ -256,12 +275,27 @@ try {
   const js = async e => (await send('Runtime.evaluate', { expression: e, returnByValue: true })).result?.result?.value;
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: 'http://127.0.0.1:8765/home.html' });
+  await send('Page.navigate', { url: BASE + '/home.html' });
   await sleep(500);
   await js("localStorage.clear(); localStorage.setItem('cytv.hdmi.last','1'); location.reload(); 0");
   await sleep(3000);
+  for (let i = 0; !(await js("document.readyState === 'complete' && !!document.querySelector('#dock .tile')")); i++) {
+    if (i === 80) throw Error('no dock in 20 seconds');
+    await sleep(250);
+  }
+  // Every movement that has an end is over, every picture and typeface is there, and two pictures were painted since. On a busy computer
+  // that takes longer than the pause
+  const still = `(async () => {
+    const moving = () => document.getAnimations().some(a => a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime));
+    const loading = () => document.fonts.status !== 'loaded' || Array.from(document.images).some(i => !i.complete);
+    const painted = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    do await painted(); while (moving() || loading());
+    return 1;
+  })()`;
   const shot = async name => {
     await sleep(800);
+    const calm = send('Runtime.evaluate', { expression: still, awaitPromise: true, returnByValue: true });
+    if ((await Promise.race([calm, sleep(15000)]))?.result?.result?.value !== 1) throw Error(name + ': the page never came to rest');
     const r = await send('Page.captureScreenshot', { format: 'png' });
     const f = path.join(out, name + '.png');
     fs.writeFileSync(f, Buffer.from(r.result.data, 'base64'));
@@ -272,6 +306,36 @@ try {
     await send('Input.dispatchKeyEvent', { type: 'keyUp', windowsVirtualKeyCode: code, key: name });
     await sleep(300);
   };
+  if (reference) {
+    await js(`dayPeriod=function(){return ''}; sceneApply();
+      const FIXED=new Date(2026,11,22,19,42), put=(id,text)=>{const e=document.getElementById(id);if(e.textContent!==text)e.textContent=text};
+      function freezeClock(){put('time',FIXED.toLocaleTimeString(LOC,clockOpts()));put('date',FIXED.toLocaleDateString(LOC,{weekday:'long',day:'numeric',month:'long'}))}
+      // the page writes the real time now and then: this comes right after it, before anything is painted
+      for(const id of ['time','date'])new MutationObserver(freezeClock).observe(document.getElementById(id),{childList:true,characterData:true,subtree:true});
+      freezeClock(); 0`);
+    await shot('home');
+    const geometry = await js(`Array.from(document.querySelectorAll('#time,#date,#bar .pill,#dock .tile,#dock .tile.f .cap')).map(el=>{
+       const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+       return [el.innerText,Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height),s.color,s.fontSize,s.fontWeight];
+    })`);
+    console.log(JSON.stringify(geometry));
+    await key(39, 'ArrowRight');
+    await shot('right');
+    await key(40, 'ArrowDown');
+    await shot('grid');
+    await key(38, 'ArrowUp');
+    await key(38, 'ArrowUp');
+    await shot('bar');
+    // Menus: the rows that open other panels are not opened here.
+    await js('closeMenus(); customizeMenu(); 0');
+    await shot('customise');
+    await js("closeMenus(); appMenu(tiles['example.cable']._a); 0"); // both fixtures have it
+    await shot('options');
+    ws.close();
+    if (errors.length) console.error(errors);
+    done(errors.length ? 1 : 0);
+    await new Promise(() => {});
+  }
   await shot('1-home');
   await key(39, 'ArrowRight');
   await key(39, 'ArrowRight');
@@ -309,7 +373,7 @@ try {
   await shot('15-weather');
   await js("cfg.place = 'lausanne'; closeMenus(); customizeMenu(); stack[0].idx = 4; drawMenu(); 0");
   await shot('20-city');
-  await js("closeMenus(); cfg.place = undefined; 0");
+  await js('closeMenus(); cfg.place = undefined; 0');
   await js('idleAt = Date.now() - 4 * 60000; idleCheck(); 0');
   await sleep(2800);
   await shot('16-idle');
@@ -319,10 +383,10 @@ try {
     "JSON.stringify({dock: dockIds(), caps: [].map.call(document.querySelectorAll('#dock .cap'), function (e) { return e.textContent; })})"
   );
   console.log('state ' + state);
-  await send('Page.navigate', { url: 'http://127.0.0.1:8765/picker.html' });
+  await send('Page.navigate', { url: BASE + '/picker.html' });
   await sleep(2500);
   await shot('10-input-key-picker');
-  await send('Page.navigate', { url: 'http://127.0.0.1:8765/picker.html?panel=quick' });
+  await send('Page.navigate', { url: BASE + '/picker.html?panel=quick' });
   await sleep(1500);
   await shot('17-quick-settings');
   await key(40, 'ArrowDown');
@@ -334,7 +398,7 @@ try {
   await shot('18-quick-sleep-timer');
   const quickState = await js("JSON.stringify({sent: q.data && q.data.sleep, focus: q.i, text: document.getElementById('qs').innerText})");
   console.log('quick ' + quickState);
-  await send('Page.navigate', { url: 'http://127.0.0.1:8765/picker.html?panel=sleep' });
+  await send('Page.navigate', { url: BASE + '/picker.html?panel=sleep' });
   await sleep(1200);
   await shot('19-sleep-warning');
   if (errors.length) console.log('page errors:\n  ' + errors.join('\n  '));

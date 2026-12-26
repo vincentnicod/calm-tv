@@ -32,8 +32,9 @@ function visitStock() {
   return sync(false);
 }
 function follow(id, config) {
-  if (id === home.STOCK || home.choice() !== home.CALM || home.target() !== home.CALM) return visitStock();
-  if (id === home.CALM) armed = true;
+  const mine = home.target();
+  if (id === home.STOCK || mine === home.STOCK || home.choice() !== mine) return visitStock();
+  if (id === mine) armed = true;
   return sync(
     armed &&
       os.uptime() >= 60 &&
@@ -44,7 +45,7 @@ function follow(id, config) {
 }
 async function apply(on) {
   const link = P.INITD + '/15-cleanyourtv-debloat';
-  if (home.target() === home.CALM) {
+  if (home.standalone()) {
     await exec.sh(on ? 'ln -sf ' + P.D + '/15-cleanyourtv-debloat ' + link : 'rm -f ' + link);
     if (!on) await sync(false);
     return;

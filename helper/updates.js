@@ -1,7 +1,8 @@
 // Updates from GitHub releases: which release is on offer (the latest stable one, or the test build of a branch), downloading with a
 // SHA-256 check, installing the launcher with a rollback when it does not start, and installing the service package. Used by the
 // manager (manager.js) and, without the service, by selfupdate.js.
-const fs = require('fs');
+const fs = require('fs'),
+  zlib = require('zlib');
 const P = require('./paths'),
   fetch = require('./fetch'),
   exec = require('./exec'),
@@ -58,6 +59,53 @@ const buildInBody = body => {
   const m = /^build:\s*([0-9a-f]{7,40})\s*$/m.exec(String(body || ''));
   return m ? m[1] : '';
 };
+// what a release says about itself, as plain lines: no markup, no addresses, not the line for the updater
+function plainNotes(body) {
+  return String(body || '')
+    .replace(/\r/g, '')
+    .replace(/<[^>\n]{0,300}>/g, '')
+    .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
+    .split('\n')
+    .filter(l => !/^(build|branch):\s/.test(l) && !/^\s*([-*_]\s*){3,}$/.test(l))
+    .map(l =>
+      l
+        .replace(/^\s*#{1,6}\s*/, '')
+        .replace(/^\s*[-*+]\s+/, '\u2022 ')
+        .replace(/\*\*|__|`/g, '')
+        .replace(/https?:\/\/\S+/g, '')
+        .replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, '')
+        .trim()
+    )
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 900);
+}
+// the name and version in a package (an ar archive with control.tar.gz), {} when it is none. Read before the system is asked to install it
+function packageInfo(file) {
+  try {
+    const b = fs.readFileSync(file);
+    if (b.toString('latin1', 0, 8) !== '!<arch>\n') return {};
+    for (let at = 8; at + 60 <= b.length; ) {
+      const name = b
+          .toString('latin1', at, at + 16)
+          .trim()
+          .replace(/\/$/, ''),
+        size = parseInt(b.toString('latin1', at + 48, at + 58), 10);
+      if (!(size >= 0)) return {};
+      if (name === 'control.tar.gz') {
+        const tar = zlib.gunzipSync(b.slice(at + 60, at + 60 + size), { maxOutputLength: 1 << 20 });
+        const n = parseInt(tar.toString('latin1', 124, 136), 8);
+        if (!/^(\.\/)?control\0/.test(tar.toString('latin1', 0, 100)) || !(n > 0 && n < 65536)) return {};
+        const text = tar.toString('utf8', 512, 512 + n),
+          field = k => (new RegExp('^' + k + ':\\s*(\\S+)\\s*$', 'm').exec(text) || [])[1] || '';
+        return { name: field('Package'), version: field('Version') };
+      }
+      at += 60 + size + (size % 2);
+    }
+  } catch (_) {}
+  return {};
+}
 // the files of a release: the launcher and the service package are versioned separately, each needs its .sha256
 function parseRelease(j) {
   const assets = {};
@@ -77,7 +125,7 @@ function parseRelease(j) {
     assets,
     build: buildInBody(j.body),
     test: !!channel(),
-    notes: String(j.body || '').slice(0, 600),
+    notes: plainNotes(j.body),
   };
 }
 async function latest(conf) {
@@ -111,9 +159,21 @@ function differs(offered, installed, offeredBuild, installedBuild) {
   return !!installedBuild;
 }
 
+// A stable package omits BUILD. A damaged or unreadable file is never a match.
+function installedBuild(file, expected) {
+  try {
+    const build = fs.readFileSync(file, 'utf8').trim();
+    return /^[0-9a-f]{7,40}$/.test(build) && build === expected;
+  } catch (e) {
+    return e.code === 'ENOENT' && expected === '';
+  }
+}
+
 function create(ctx) {
   const { luna, config, version } = ctx;
   const D = P.D;
+  // Capture once, as /api/version does. The package on disk can change under us.
+  const runningBuild = typeof ctx.build === 'string' ? ctx.build : buildOf(D + '/BUILD');
   let job = { state: 'idle', message: '', at: 0 },
     release = null,
     releaseAt = 0,
@@ -124,8 +184,66 @@ function create(ctx) {
     job = { state, message, at: Date.now() };
   };
   const busy = () => job.state === 'working';
-  const serviceBuild = () => buildOf(D + '/BUILD'),
-    frontendBuild = () => buildOf(D + '/app/BUILD');
+  // ---- an update that ended badly, or that the power cut short ----
+  // D/update.json is there while an update runs: {what, from, to, notes, at}. The start after it (a new service, or the previous one put
+  // back by bootstrap.sh) reads how it ended and keeps that as D/update-last.json: {what, from, to, notes, at, ok, why}.
+  const NOW = D + '/update.json',
+    LAST = D + '/update-last.json';
+  const write = (f, o) => {
+    try {
+      fs.writeFileSync(f + '.tmp', JSON.stringify(o));
+      fs.renameSync(f + '.tmp', f);
+    } catch (_) {}
+  };
+  const begin = (what, from, to, offered) => {
+    const source = offered || release;
+    const entry = { what, from, to, notes: (source && source.notes) || '', at: Date.now() };
+    if (what === 'service') Object.assign(entry, { fromBuild: runningBuild, toBuild: source.build });
+    write(NOW, entry);
+  };
+  function ended(ok, why) {
+    const n = readJson(NOW, null);
+    if (n) write(LAST, Object.assign({}, n, { ok, why: ok ? '' : String(why || '').slice(0, 200) }));
+    try {
+      fs.unlinkSync(NOW);
+    } catch (_) {}
+  }
+  const last = () => {
+    const l = readJson(LAST, null);
+    return l && typeof l === 'object' && l.to ? l : null;
+  };
+  // the power went, or a move failed, between the two of swapIn or swapBack: a Home without files. The complete copy goes back
+  async function makeWhole() {
+    // after a power cut a file can be there without anything in it
+    const whole = n => ['/index.html', '/version.json'].every(f => readText(D + n + f));
+    const from = whole('/app') ? '' : ['/app.prev', '/app.next'].find(whole);
+    if (!from) return false;
+    const r = await exec.sh('rm -rf ' + D + '/app && mv ' + D + from + ' ' + D + '/app && sh ' + D + '/stage-home.sh');
+    console.log('updates: the launcher was incomplete, ' + (whole('/app') ? 'the copy is back' : 'and could not be put back'));
+    return r.ok;
+  }
+  async function recover() {
+    const back = await makeWhole(),
+      l = last();
+    // it started, said so, and bootstrap.sh still had to go back
+    const matches = record => version === record.to && (record.toBuild === undefined || record.toBuild === runningBuild);
+    if (
+      l &&
+      l.what === 'service' &&
+      l.ok &&
+      !matches(l) &&
+      (l.fromBuild === undefined ? cmp(version, l.to) < 0 : version === l.from && runningBuild === l.fromBuild)
+    )
+      write(LAST, Object.assign({}, l, { ok: false, why: 'the new service did not stay up; the previous one is running' }));
+    const n = readJson(NOW, null);
+    if (!n) return;
+    if (n.what === 'service') ended(matches(n), 'the running service does not match the requested update');
+    else ended(!back && frontendInfo().version === n.to, 'it was interrupted; the previous launcher is there');
+    await exec.sh('rm -rf ' + D + '/tmp-frontend ' + D + '/tmp-service.ipk');
+    const e = last();
+    if (e) console.log('updates: ' + e.what + ' ' + e.to + (e.ok ? ' installed' : ' failed: ' + e.why));
+  }
+  const frontendBuild = () => buildOf(D + '/app/BUILD');
   const frontendInfo = () => readJson(D + '/app/version.json', {});
   const prevInfo = () => readJson(D + '/app.prev/version.json', null);
 
@@ -146,11 +264,11 @@ function create(ctx) {
   function status() {
     const fe = frontendInfo(),
       lat = release;
-    return {
+    const out = {
       service: {
         version,
-        build: serviceBuild(),
-        updateTo: lat && differs(lat.service, version, lat.build, serviceBuild()) ? lat.service : null,
+        build: runningBuild,
+        updateTo: lat && differs(lat.service, version, lat.build, runningBuild) ? lat.service : null,
       },
       frontend: {
         version: fe.version || '?',
@@ -166,6 +284,8 @@ function create(ctx) {
       checking,
       checkError: releaseErr,
     };
+    if (last()) Object.assign(out, { last: last() });
+    return out;
   }
   const stale = () => !checking && Date.now() - releaseAt > 300000;
 
@@ -223,8 +343,13 @@ function create(ctx) {
       if (nv.minService && cmp(version, nv.minService) < 0)
         throw new Error('needs service ' + nv.minService + ' or newer; update the service first');
       setJob('working', 'Installing launcher ' + ver);
+      begin('launcher', frontendInfo().version || '', ver);
       frontendOk = null;
       await swapIn(T + '/app');
+      if (frontendInfo().version !== ver) {
+        await makeWhole();
+        throw new Error('the new launcher could not be put in place; the previous version is back');
+      }
       await reloadHome();
       setJob('working', 'Checking that the new launcher starts');
       if (!(await waitFrontend(ver, 40000))) {
@@ -232,8 +357,10 @@ function create(ctx) {
         await swapBack();
         throw new Error('the new launcher did not start; the previous version is back');
       }
+      ended(true, '');
       setJob('done', 'Launcher ' + ver + ' installed');
     } catch (e) {
+      ended(false, e.message || e);
       setJob('error', String(e.message || e));
     }
     await exec.sh('rm -rf ' + T);
@@ -250,6 +377,32 @@ function create(ctx) {
   }
 
   // ---- the service: the system installs the package, then bootstrap.sh update restarts the service (and undoes a failed start) ----
+  /**
+   * Runs bootstrap.sh, which stops this service on its way. So this ends only when that did not happen: it throws the last thing the script
+   * said, which goes where a setup writes too.
+   */
+  async function restart(ver) {
+    const size = () => {
+      try {
+        return fs.statSync(P.SETUP_LOG).size;
+      } catch (_) {
+        return 0;
+      }
+    };
+    const before = size();
+    const child = exec.detached('sleep 1; sh ' + P.SERVICE_DIR + '/bootstrap.sh update ' + ver + ' >>' + P.SETUP_LOG + ' 2>&1');
+    const code = await new Promise(resolve => {
+      child.on('exit', c => resolve(c === null ? 1 : c)).on('error', () => resolve(1));
+    });
+    // The files are there. The next start says how it ended (recover)
+    if (code === 0)
+      throw Object.assign(new Error('the earlier service is still running. Restart the TV to finish the update'), { waits: true });
+    let said = '';
+    try {
+      said = fs.readFileSync(P.SETUP_LOG).slice(before).toString().trim().split('\n').pop();
+    } catch (_) {}
+    throw new Error(said.replace(/^\[cleanyourtv\] (ERROR: )?/, '') || 'the setup of the new service did not run');
+  }
   async function updateService(ver) {
     setJob('working', 'Downloading service ' + ver);
     const f = D + '/tmp-service.ipk',
@@ -257,33 +410,32 @@ function create(ctx) {
     try {
       if (!release || release.service !== ver) await check();
       if (!release || release.service !== ver) throw new Error('service ' + ver + ' is not in the latest release');
-      await download(release, name, f);
+      const offered = release;
+      if (offered.test && !offered.build) throw new Error('the test build has no commit');
+      await download(offered, name, f);
+      const got = packageInfo(f);
+      if (got.name !== 'com.cleanyourtv.manager' || got.version !== ver) throw new Error('the download is not service ' + ver);
       setJob('working', 'Installing service ' + ver);
+      begin('service', version, ver, offered);
       const r = await luna('luna://com.webos.appInstallService/dev/install', {
         id: 'com.cleanyourtv.manager',
         ipkUrl: f,
         subscribe: false,
       });
       if (!r.returnValue) throw new Error('the system refused the install: ' + (r.errorText || ''));
-      const until = Date.now() + 90000,
-        before = buildOf(P.SERVICE_DIR + '/BUILD');
-      let ok = false,
-        seen = 0;
+      const until = Date.now() + 90000;
+      let ok = false;
       while (Date.now() < until && !ok) {
         await new Promise(r2 => setTimeout(r2, 3000));
         const ai = await luna('luna://com.webos.applicationManager/getAppInfo', { id: 'com.cleanyourtv.manager' });
         if (!(ai.appInfo && ai.appInfo.version === ver)) continue;
-        // the same version number can be a different build: wait until the package's BUILD file is the offered one (or gone, for
-        // stable after a test build); a package that does not touch it is accepted after 30 s
-        if (!seen) seen = Date.now();
-        const now = buildOf(P.SERVICE_DIR + '/BUILD');
-        if (release.build ? now === release.build : !before || !now) ok = true;
-        if (Date.now() - seen > 30000) ok = true;
+        ok = installedBuild(P.SERVICE_DIR + '/BUILD', offered.build);
       }
       if (!ok) throw new Error('the install did not finish');
       setJob('working', 'Restarting the service');
-      exec.detached('sleep 1; sh ' + P.SERVICE_DIR + '/bootstrap.sh update ' + ver);
+      await restart(ver);
     } catch (e) {
+      if (!e.waits) ended(false, e.message || e);
       setJob('error', String(e.message || e));
       try {
         fs.unlinkSync(f);
@@ -343,6 +495,7 @@ function create(ctx) {
     updateFrontend,
     rollbackFrontend,
     updateService,
+    recover,
     frontendLoaded: v => {
       frontendOk = v;
     },
@@ -353,4 +506,14 @@ function create(ctx) {
   };
 }
 
-module.exports = { create, latest, download, parseRelease, differs, channel, repo, releaseUrl, TEST_TAG };
+module.exports = {
+  create,
+  installedBuild,
+  latest,
+  download,
+  packageInfo,
+  plainNotes,
+  differs,
+  channel,
+  repo,
+};

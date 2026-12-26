@@ -50,7 +50,13 @@ does not separate cleanly shows the app's name instead.
 - From CleanYourTV: the Inputs list on the remote's Input key, Live TV from your own playlist, picture notifications, optional voice,
   an optional debloat of LG's ads and telemetry, and a manager app that sets up, updates and removes everything.
 
-Menus follow the TV's language: English, French, German, Dutch and Spanish.
+Home's menus follow the TV's language: English, French, German, Dutch and Spanish. The manager app and the page on a paired phone are in
+English only.
+
+**Two Homes.** What you install below is a web page, called Classic. This repository also has Calm (native), a program of its own with the same
+designs. It is not released and has not been tried on a TV since the present work. It adds choices to see better, a dashboard and more uses for
+the remote's buttons; it needs Home Chooser, plays Live TV in a separate app and is updated by hand.
+[What each has](docs/launcher.md#two-homes).
 
 ## Before you install
 
@@ -80,7 +86,7 @@ pass, publishes a pre-release named `test-main`. The manager app on the TV offer
 | To | How |
 |---|---|
 | LG's Home | Manager app › **CleanYourTV as Home** off, or `sh /media/developer/cleanyourtv/undo-home.sh` |
-| LG's Home for a moment | Customise › **LG Home** in the launcher; back with the manager's **Back to CleanYourTV** or a restart |
+| LG's Home for a moment | Customise › **LG Home** (**Home** with Home Chooser) in the launcher; back with the manager's **Back to CleanYourTV** or a restart |
 | The original layout | Customise › **Style** › **Original** |
 | Nothing at all | Manager app › **Uninstall** |
 

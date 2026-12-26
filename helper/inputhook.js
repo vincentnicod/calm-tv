@@ -3,6 +3,7 @@
 // back to LG's own picker. Other binds in keybinds.json are left alone.
 const fs = require('fs'),
   nc = require('./netcompat'),
+  store = require('./store'),
   exec = require('./exec'),
   P = require('./paths');
 const D = P.D,
@@ -20,6 +21,7 @@ const DEFAULT_KEY = '241',
   COMMAND = 'sh ' + D + '/inputkey.sh',
   VOICE_COMMAND = 'sh ' + D + '/voicekey.sh',
   GUIDE_COMMAND = 'sh ' + D + '/guidekey.sh', // 241: the Input button on the remote this was written with; learned in the setup
+  PRESS_COMMAND = 'sh ' + D + '/presskey.sh ', // + the button's code and its app: one that can also be pressed twice or held (presses.js)
   APP_COMMAND = 'sh ' + D + '/appkey.sh '; // + an app id: a remote button given to an app (Customise > Remote buttons)
 // the buttons that are never given to an app: arrows, OK, the pointer, Back, mute, volume, power
 const RESERVED = [28, 103, 105, 106, 108, 113, 114, 115, 116, 272, 273, 274, 352, 412];
@@ -60,19 +62,20 @@ const hooked = pid => {
 
 // The binds we want, from the binds in the file: ours are replaced, anyone else's are kept. A remapped button never takes the place of
 // the Input, Voice or Guide key.
-function binds(cur, on, key, vkey, gkey, remap) {
+function binds(cur, on, key, vkey, gkey, remap, more) {
   const b = Object.assign({}, cur || {}),
     taken = [on ? key : '', vkey, gkey].filter(Boolean),
     want = {};
   const r = cleanRemap(remap);
-  for (const k of Object.keys(r)) if (taken.indexOf(k) < 0) want[k] = APP_COMMAND + r[k];
+  for (const k of Object.keys(r))
+    if (taken.indexOf(k) < 0) want[k] = (more || []).indexOf(k) >= 0 ? PRESS_COMMAND + k + ' ' + r[k] : APP_COMMAND + r[k];
   for (const k of Object.keys(b)) {
     const c = b[k] && typeof b[k].command === 'string' ? b[k].command : '';
     if (
       (c === COMMAND && (!on || k !== key)) ||
       (c === VOICE_COMMAND && (!vkey || k !== vkey)) ||
       (c === GUIDE_COMMAND && (!gkey || k !== gkey)) ||
-      (c.indexOf(APP_COMMAND) === 0 && want[k] !== c)
+      ((c.indexOf(APP_COMMAND) === 0 || c.indexOf(PRESS_COMMAND) === 0) && want[k] !== c)
     )
       delete b[k]; // our binds only, wherever they were
   }
@@ -82,16 +85,21 @@ function binds(cur, on, key, vkey, gkey, remap) {
   if (gkey) b[gkey] = { action: 'exec', command: GUIDE_COMMAND };
   return b;
 }
-function writeBinds(on, key, vkey, gkey, remap) {
-  let cur = {};
-  try {
-    cur = JSON.parse(fs.readFileSync(BINDS, 'utf8'));
-  } catch (_) {}
+function writeBinds(on, key, vkey, gkey, remap, more) {
+  // other programs' binds are in it too: they are not lost when it cannot be read for a moment, or is damaged
+  const cur = store.read(BINDS, store.isObject, true) || {};
   const before = JSON.stringify(cur),
-    b = binds(cur, on, key, vkey, gkey, remap);
+    b = binds(cur, on, key, vkey, gkey, remap, more);
   if (JSON.stringify(b) === before) return;
   nc.mkdirp(CFGDIR);
   fs.writeFileSync(BINDS + '.tmp', JSON.stringify(b));
+  // the hook compares whole seconds: two changes in the same one would look like one
+  let last = 0;
+  try {
+    last = Math.floor(fs.statSync(BINDS).mtimeMs / 1000);
+  } catch (_) {}
+  const second = Math.floor(Date.now() / 1000);
+  if (last && second <= last) fs.utimesSync(BINDS + '.tmp', last + 1, last + 1);
   fs.renameSync(BINDS + '.tmp', BINDS);
 }
 
@@ -109,12 +117,25 @@ let remapFn = () => ({}); // the remote buttons given to apps: {code: app id} (s
 const setRemap = f => {
   remapFn = f;
 };
+let moreFn = () => []; // the ones of them that can also be pressed twice or held
+const setMore = f => {
+  moreFn = f;
+};
+// somebody else's bind on this button (another program of the TV's owner)
+function foreign(code) {
+  try {
+    const c = JSON.parse(fs.readFileSync(BINDS, 'utf8'))[code];
+    return !!c && String(c.command || '').indexOf('sh ' + D + '/') !== 0;
+  } catch (_) {
+    return false;
+  }
+}
 function ensure(enabled, key) {
   const vkey = voiceFn(),
     gkey = guideFn(),
     remap = cleanRemap(remapFn());
   try {
-    writeBinds(enabled, String(key || DEFAULT_KEY), vkey ? String(vkey) : '', gkey ? String(gkey) : '', remap);
+    writeBinds(enabled, String(key || DEFAULT_KEY), vkey ? String(vkey) : '', gkey ? String(gkey) : '', remap, moreFn());
   } catch (e) {
     console.error('inputhook: keybinds:', e.message);
   }
@@ -215,6 +236,15 @@ function pressesSince(size) {
   while ((m = re.exec(t))) out.push(+m[1]);
   return out;
 }
+// every button event after a point of the log: [code, 1 down | 0 up | other]
+function events(size) {
+  const re = /keyid=\d+, state=(\d+) uinput_code=(\d+)/g,
+    t = logSince(size),
+    out = [];
+  let m;
+  while ((m = re.exec(t))) out.push([+m[2], +m[1]]);
+  return out;
+}
 function learnState() {
   if (!learn) return { state: 'idle' };
   if (learn.result) return Object.assign({ state: 'got', name: learn.name }, learn.result);
@@ -241,6 +271,8 @@ module.exports = {
   setVoiceKey,
   setGuideKey,
   setRemap,
+  setMore,
+  foreign,
   ensure,
   status,
   markSaved,
@@ -248,11 +280,12 @@ module.exports = {
   learnState,
   logSize,
   pressesSince,
+  events,
   hookInfo,
   procs,
   binds,
   cleanRemap,
-  DEFAULT_KEY,
   RESERVED,
   APP_COMMAND,
+  PRESS_COMMAND,
 };

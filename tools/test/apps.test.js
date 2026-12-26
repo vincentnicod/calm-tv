@@ -1,5 +1,8 @@
 // The launcher's app list (apps.js): the first answer is waited for, later ones come from memory while the list is asked again.
-const { ok, call, req, memoryConfig, run } = require('./lib');
+const fs = require('fs'),
+  net = require('net'),
+  path = require('path');
+const { ok, call, serve, sleep, req, memoryConfig, tmp, run } = require('./lib');
 
 run(async () => {
   let asked = 0,
@@ -186,4 +189,78 @@ run(async () => {
     r.j.pinned === false && conf5.get().pinnedInputs.length === 1 && conf5.get().dock.join() === 'a.one',
     'an input taken off Home leaves the dock too'
   );
+
+  // icons: one that cannot be read is a 404, and a reader who goes away leaves no file open
+  {
+    const icon = Buffer.alloc(3 << 20, 7);
+    fs.writeFileSync(path.join(tmp, 'large.png'), icon);
+    fs.mkdirSync(path.join(tmp, 'folder.png'));
+    const luna6 = async uri =>
+      /listApps/.test(uri)
+        ? {
+            returnValue: true,
+            apps: ['large', 'folder', 'none'].map(n => ({ id: 'an.' + n, title: n, folderPath: tmp, icon: n + '.png' })),
+          }
+        : { returnValue: true };
+    const a6 = req('apps').create({ config: memoryConfig({}), luna: luna6, version: '1.9.0', feature: () => null });
+    await call(a6, '/api/apps');
+    const s = await serve((q, a) => a6.handle(q, a, q.url, async () => ({}))),
+      port = +s.url.split(':')[2];
+    r = await req('fetch').read(s.url + '/icon/an.large');
+    ok(r.body.equals(icon), 'an icon is sent whole');
+    const codes = [];
+    for (const n of ['folder', 'none'])
+      codes.push(
+        await req('fetch')
+          .read(s.url + '/icon/an.' + n)
+          .then(
+            () => 200,
+            e => e.message
+          )
+      );
+    ok(
+      codes.every(c => /404/.test(c)),
+      'one that cannot be read is not there (' + codes.join(', ') + ')'
+    );
+    const files = () => fs.readdirSync('/dev/fd').length,
+      before = files();
+    for (let i = 0; i < 20; i++)
+      await new Promise(done => {
+        const c = net.connect(port, '127.0.0.1', () => c.write('GET /icon/an.large HTTP/1.1\r\nHost: x\r\n\r\n'));
+        c.once('data', () => c.destroy());
+        c.on('error', () => {});
+        c.on('close', done);
+      });
+    await sleep(300);
+    ok(files() <= before + 3, 'readers who go away leave no file open (' + before + ', ' + files() + ')');
+    s.server.close();
+  }
+
+  // files of another shape
+  {
+    const usage = req('paths').USAGE,
+      list = async () => ({ returnValue: true, apps: [{ id: 'a.one', title: 'One', folderPath: '/x', icon: 'i.png' }] }),
+      wrong = [];
+    for (const bad of [null, 5, 'x', [], {}, [null], { 'a.one': null }, { 'a.one': { s: 'x', t: {} } }, { 'a.one': { apps: null } }]) {
+      fs.writeFileSync(usage, JSON.stringify(bad));
+      const own = req('apps').create({
+        config: memoryConfig({ pinnedInputs: bad, hidden: bad }),
+        luna: list,
+        version: '1.9.0',
+        feature: () => null,
+      });
+      const now = await call(own, '/api/apps').catch(e => ({ j: null, out: e.message }));
+      try {
+        if (!own.canPhoneLaunch('a.one')) wrong.push(JSON.stringify(bad) + ' hides an app');
+      } catch (e) {
+        wrong.push(JSON.stringify(bad) + ' for the hidden ones: ' + e.message);
+      }
+      if (!now.j || now.j.apps.length !== 1 || Object.keys(now.j.usage || {}).length) wrong.push(JSON.stringify(bad) + ': ' + now.out);
+    }
+    ok(!wrong.length, 'usage and inputs of another shape are none (' + wrong.slice(0, 3).join('; ') + ')');
+    fs.writeFileSync(usage, JSON.stringify({ 'a.one': { s: 3, t: Date.now() }, 'a.two': 7 }));
+    const own = req('apps').create({ config: memoryConfig({}), luna: list, version: '1.9.0', feature: () => null });
+    ok(JSON.stringify((await call(own, '/api/apps')).j.usage) === '{"a.one":3}', 'what is right in them stays');
+    fs.unlinkSync(usage);
+  }
 });

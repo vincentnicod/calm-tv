@@ -27,7 +27,9 @@ Three more switches sit next to the debloat in the manager app's **Memory and ad
   every HDMI input, about 20 in all) and keeps them in memory. Switching one off prevents future preloads and leaves running sessions alone. To close an app explicitly,
   press Back on Home and choose it from Running apps. LG's preload manager forgets the change at every restart and sometimes resets it, so the service sets it again after the
   start, after each wake and every 5 minutes. Home, the inputs, Live TV, our own apps and the apps LG manages itself are not listed and stay as LG set them; **Back to what LG set**
-  restores LG's own values (kept in `preload-base.json`, read again after a firmware update).
+  restores LG's own values. They are written to `preload-base.json` before an app is changed for the first time, and read again after a firmware update; when the TV cannot
+  write or read that file, nothing is changed and the screen says so. When an app was changed before its value was ever written down, Reset says that LG's value is not known and
+  forgets the choice: after a restart of the TV LG sets its own again, and from then on it is known.
 - **Compressed memory.** The kernel's zram, unused by LG: memory apps are not using is kept compressed in RAM (lz4) before the TV moves it
   to its slower swap on the built-in storage. 256 MB to 1 GB; set again at each start of the service, nothing is written to disk. Off needs
   enough free memory for the pages to come back, and says so when there is not.

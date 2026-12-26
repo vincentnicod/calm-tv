@@ -8,6 +8,7 @@
 // The processor shares need two readings: a call that finds no recent one reads twice, 400 ms apart.
 const fs = require('fs');
 const P = require('./paths'),
+  home = require('./home'),
   web = require('./web');
 
 const PAGE_KB = 4; // the TV's memory page (getconf PAGESIZE: 4096)
@@ -183,7 +184,7 @@ function dfLine(text) {
 function group(procs, titles) {
   const by = {};
   for (const p of procs) {
-    const name = p.app ? titles[p.app] || (p.app === 'com.webos.app.home' ? 'Home' : p.app) : p.name,
+    const name = p.app ? titles[p.app] || (home.isHome(p.app) ? 'Home' : p.app === home.LIVE ? 'Live TV' : p.app) : p.name,
       g = by[name] || (by[name] = { name, kb: 0, cpu: 0, count: 0 });
     g.kb += p.kb;
     g.cpu += p.cpu;
@@ -262,8 +263,28 @@ function create(ctx) {
     }
     return s;
   }
+  // for the dashboard's widget: the same figures without the list of processes, which takes the time
+  async function health() {
+    const one = () => cpuTimes(read(P.PROC + '/stat')),
+      before = one();
+    await new Promise(r => setTimeout(r, 400));
+    const d = cpuDelta(before, one()),
+      m = meminfo(read(P.PROC + '/meminfo')),
+      temp = temperature(read(P.PROC + '/lg/pm/temperature')),
+      disk = dfLine((await run('df', ['-k', P.D], { timeout: 5000 })).out),
+      up = Math.round(+read(P.PROC + '/uptime').split(' ')[0] || 0);
+    /** @type {any} */
+    const o = {};
+    if (m.MemTotal && m.MemAvailable !== undefined) o.memory = Math.round((1 - m.MemAvailable / m.MemTotal) * 100);
+    if (d.total > 0) o.cpu = Math.min(100, Math.round((d.busy / d.total) * 100));
+    if (temp !== null) o.temp = temp;
+    if (disk && disk.total) o.storage = disk;
+    if (up) o.uptime = up;
+    return o;
+  }
   return {
     name: 'system',
+    health,
     paths: ['/api/system'],
     handle: async (req, res) => web.json(res, await system()),
   };
@@ -279,8 +300,5 @@ module.exports = {
   group,
   temperature,
   wireless,
-  netBytes,
-  mainIface,
   flashWear,
-  dfLine,
 };

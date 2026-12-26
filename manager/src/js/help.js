@@ -5,6 +5,8 @@ var INFO = {
   'Service':
     'The background service behind the launcher: Live TV, picture notifications, the Input key, these updates. A failed update restores the previous files.',
   'Check for updates': 'Looks for a newer release on GitHub. Nothing is installed until you choose an update.',
+  'Tell me about updates':
+    'Off: only this screen looks for updates. Every week or every day: the service asks GitHub that often and shows one card on Home for each new version. Nothing is downloaded or installed until you choose it here.',
   'Update channel':
     'Stable releases are what most people want. A test build is a change someone asks you to try, built from a branch of the repository; it can be less finished. Choose a test build here, then use the Launcher and Service rows to install it. Going back to Stable offers the latest release again.',
   'Go back to launcher': 'Swaps the previous launcher version back in. The newer one stays available as an update.',
@@ -59,8 +61,11 @@ var INFO = {
     'The remote\u2019s Input button opens our Inputs list over the running app instead of LG\u2019s picker. Open this screen to switch it off or to learn the button.',
   'Share log':
     'Shows a QR code. Scan it with a phone on the same Wi-Fi to copy a report for a bug report. Addresses and URL paths are masked; the page closes after ten minutes.',
-  'Uninstall': 'Removes the apps, the boot scripts and your settings, then restarts the TV so LG\u2019s Home comes back.',
+  'Uninstall':
+    'Shows what stays and what goes before anything is removed. You can keep your settings for a new setup. Separate apps and the Home Chooser selection stay.',
   'Input key opens our Inputs list': 'On: pressing Input shows our Inputs list. Off: LG\u2019s picker comes back at once.',
+  'Shortcuts on Switch':
+    'On: the Switch panel also has Inputs, Quick settings and Network beside Find. Off: Switch stays as small as it is. The buttons that open them now keep working either way.',
   'Learn the Input key':
     'Reads the code of your remote\u2019s Input button from the hook, then tests that our list opens. The default is 241. Clear goes back to it.',
   'Live TV': 'Settings for Live TV: switch it on or off, set up or remove your playlist, refresh the guide and learn the Guide key.',
@@ -79,7 +84,6 @@ var INFO = {
   'Learn the Home key': 'Optional. Records the Home button\u2019s code. The Home key keeps working exactly as before.',
   'Back': 'Back to the main list.',
   'Cancel': 'Nothing changes.',
-  'Yes, remove CleanYourTV': 'Deletes the apps, the boot scripts and the settings, then restarts the TV.',
   'Yes, use CleanYourTV as Home': 'Restarts the TV; this launcher is Home after it starts.',
   'Yes, use LG\u2019s Home': 'Restarts the TV; LG\u2019s own Home is Home after it starts. You can switch back here.',
   'Update to': 'A newer package is available. Install it before the setup: it may contain fixes for your firmware.',
