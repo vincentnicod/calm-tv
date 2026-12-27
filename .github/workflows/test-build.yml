@@ -6,6 +6,7 @@ on:
     paths-ignore:   # a documentation-only push does not need a test build
       - "docs/**"
       - "zensical.toml"
+  workflow_dispatch:   # by hand: a push that replaces the history does not start it
 permissions:
   contents: write
 jobs:
