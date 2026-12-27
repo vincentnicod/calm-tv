@@ -1,0 +1,479 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Inputs</title>
+<style>
+*{box-sizing:border-box;margin:0}
+:root{--ink:#f5f6f8;--ink2:rgba(245,246,248,.62);--font:"LG Smart UI","Helvetica Neue",Helvetica,Arial,sans-serif}
+html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;color:var(--ink);font-family:var(--font)}
+#dim{position:absolute;left:0;top:0;width:1920px;height:1080px;background:rgba(5,6,9,.78);opacity:0;transition:opacity .12s linear}
+#wrap{position:absolute;left:96px;right:96px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;opacity:0;transition:opacity .12s linear}
+#dim,#wrap,#qdim,#qs,#sw{pointer-events:none}
+.v-inputs #dim,.v-inputs #wrap{opacity:1;pointer-events:auto}
+.cap{font-size:30px;font-weight:600;color:var(--ink2);margin-bottom:20px;letter-spacing:.01em}
+.row{display:flex}
+.row>*+*{margin-left:32px}
+#wrap>*+*{margin-top:72px}
+#inputs>*+*{margin-left:24px}
+.tile{position:relative;flex:1 1 0;min-width:0;height:180px;border-radius:28px;overflow:hidden;background:rgba(30,33,40,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);transform:scale(.96);transition:transform .15s ease-out}
+/* an app: its icon in a small badge (in the icon's own colour) and its name, as on Home */
+.tile .bd{width:84px;height:84px;flex:none;border-radius:22px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#2c3038;box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+.tile img{width:100%;height:100%;object-fit:contain}
+.tile .nm{margin-top:14px;max-width:88%;font-size:26px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile:not(.f){opacity:.8}
+.tile.f{transform:scale(1.06);box-shadow:0 0 0 4px var(--ink),0 26px 44px rgba(0,0,0,.5)}
+.chip{position:relative;flex:1 1 auto;min-width:max(200px,fit-content);max-width:340px;height:180px;padding:0 32px;border-radius:32px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(38,41,50,.96);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);
+  transform:scale(.96);transition:transform .15s ease-out}
+.chip>*+*{margin-top:8px}
+.chip svg{width:48px;height:48px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+/* the width of the card is its own: the text lines shrink inside it and end in an ellipsis, never painted over the neighbours (issue 19) */
+.chip .tx{display:flex;flex-direction:column;align-items:center;width:100%;min-width:0;max-width:100%}
+.chip .tx>*+*{margin-top:2px}
+.chip .lb{font-size:36px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.chip .st{font-size:25px;font-weight:500;opacity:.7;text-align:center;line-height:1.2;max-width:100%;min-height:2.4em;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.chip.dim{opacity:.5}
+.chip.act::after{content:"";position:absolute;right:26px;top:24px;width:16px;height:16px;border-radius:8px;background:#3ddc84}
+.chip.f{opacity:1;background:#f5f6f8;color:#0b0c10;transform:scale(1.06);box-shadow:0 26px 44px rgba(0,0,0,.5)}
+#inputs{justify-content:center}
+/* drawn icons, as in the launcher (app/src/js/calm.js; a test keeps the drawings equal) */
+.tile svg.gl{width:50px;height:50px;overflow:visible;color:#fff}
+.tile svg.gl text{font-family:var(--font);letter-spacing:.04em}
+.tile .bd.gl-youtube{background:linear-gradient(160deg,#ff2a4f,#e8002b)}
+.tile .bd.gl-iptv{background:linear-gradient(140deg,#4b6cff,#8a4dff 60%,#b84dff)}
+.tile .bd.gl-spotify{background:linear-gradient(150deg,#2ee16f,#13a44a)}
+.tile .bd.gl-tv{background:linear-gradient(140deg,#2b95ff,#0a5be0)}
+.tile .bd.gl-hdmi{background:linear-gradient(160deg,#3b404d,#1c1f26)}
+.tile .bd.gl-film{background:linear-gradient(150deg,#ef3b57,#a3173a)}
+.tile .bd.gl-music{background:linear-gradient(150deg,#27cf78,#0d8a5a)}
+.tile .bd.gl-sport{background:linear-gradient(150deg,#ffa224,#f0571b)}
+#msg{margin-top:28px;text-align:center;font-size:28px;font-weight:500;color:var(--ink);opacity:.85}
+#msg:empty{display:none}
+/* Quick settings (panel "quick"): a sheet on the right over what is playing. The sleep timer's warning (panel "sleep"): a card at the bottom
+   right. Both are opened by the service (helper/quick.js) */
+#qdim{position:absolute;left:0;top:0;width:1920px;height:1080px;background:linear-gradient(90deg,rgba(5,6,9,0) 30%,rgba(5,6,9,.74));opacity:0;transition:opacity .15s linear}
+#qs{position:absolute;right:64px;top:64px;width:640px;padding:44px 28px 36px;border-radius:44px;background:rgba(18,20,26,.95);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 40px 90px rgba(0,0,0,.55);display:flex;flex-direction:column;opacity:0;transform:translateX(48px);
+  transition:opacity .15s linear,transform .18s ease-out}
+.v-quick #qdim{opacity:1}
+.v-quick #qs{opacity:1;transform:none;pointer-events:auto}
+.qh{font-size:40px;font-weight:700;padding:0 24px 28px;letter-spacing:-.01em}
+.qr{display:flex;align-items:center;height:124px;padding:0 24px;border-radius:30px;color:var(--ink)}
+.qr+.qr{margin-top:8px}
+.qr>svg{width:40px;height:40px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.qt{flex:1 1 auto;min-width:0;margin-left:24px;display:flex;flex-direction:column}
+.ql{font-size:24px;font-weight:500;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qv{margin-top:4px;font-size:34px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qa{display:flex;flex:none;margin-left:16px;opacity:0}
+.qa svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.qa svg+svg{margin-left:4px}
+.qr.f{background:#f5f6f8;color:#0b0c10}
+.qr.f .ql{color:rgba(11,12,16,.58)}
+.qr.f .qa{opacity:.5}
+.qr.act .qa,.qr.na .qa{display:none}
+.qr.na:not(.f){opacity:.5}
+.qf{margin-top:28px;padding:0 24px;font-size:22px;font-weight:500;color:var(--ink2)}
+#sw{position:absolute;right:64px;bottom:64px;width:780px;padding:40px 44px 44px;border-radius:40px;background:rgba(18,20,26,.95);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 40px 90px rgba(0,0,0,.55);opacity:0;transform:translateY(32px);transition:opacity .15s linear,transform .18s ease-out}
+.v-sleep #sw{opacity:1;transform:none;pointer-events:auto}
+.swh{display:flex;align-items:center}
+.swh svg{width:52px;height:52px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.swh>div{margin-left:26px;min-width:0}
+#swH{font-size:38px;font-weight:700}
+#swIn{margin-top:4px;font-size:28px;font-weight:500;color:var(--ink2)}
+.sbs{display:flex;margin-top:36px}
+.sb{flex:1 1 0;min-width:0;height:92px;padding:0 20px;border-radius:24px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(255,255,255,.08);transform:scale(.97);transition:transform .15s ease-out}
+.sb+.sb{margin-left:20px}
+.sb.f{background:#f5f6f8;color:#0b0c10;transform:scale(1.03)}
+/* Switch uses only the lower third of the picture. */
+#switch{display:none;position:absolute;left:0;right:0;top:0;bottom:0;background:linear-gradient(0deg,rgba(2,8,20,.98),rgba(13,21,34,.8) 29%,transparent 64%)}
+.v-switch #switch{display:block}
+#deck{position:absolute;left:103px;right:103px;bottom:91px;font-size:29px;color:#c9d3e0}
+#deck .line{display:flex;align-items:center;justify-content:space-between}
+#deck h1{font-size:61px;letter-spacing:-2px;font-weight:600;color:#fff}
+#deck .line:first-child{margin-bottom:28px;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+#deck .line:last-child{margin-top:30px}
+#deck .cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#switchNow{max-width:70%}
+#strip{display:flex}
+#strip>*+*{margin-left:22px}
+[data-dest]{display:flex;align-items:center;background:rgba(22,31,47,.96);color:#fff;font-weight:600}
+#strip>*{height:136px;flex:1;min-width:0;padding:0 36px;font-size:36px;border-radius:29px}
+#strip small{display:block;font-size:27px;font-weight:400;margin-top:4px;opacity:.75}
+#strip .mark{flex:none;width:64px;height:64px;border-radius:15px;margin-right:28px}
+#strip .mark svg{width:100%;height:100%}
+#findBtn{border-radius:42px;font-size:30px;padding:16px 27px}
+#findBtn svg{width:33px;height:33px;margin-right:13px;stroke:currentColor;fill:none;stroke-width:2}
+#deck .selected{color:#101929;background:#fff}
+</style></head><body>
+<div id="dim"></div>
+<div id="wrap">
+  <div id="appsBox"><div class="cap" id="capA"></div><div class="row" id="apps"></div></div>
+  <div><div class="cap" id="capI"></div><div class="row" id="inputs"></div><div id="msg"></div></div>
+</div>
+<div id="qdim"></div><div id="qs"></div>
+<div id="sw"><div class="swh"><svg viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/></svg><div><div id="swH"></div><div id="swIn"></div></div></div>
+  <div class="sbs"><div class="sb" data-s="0"></div><div class="sb" data-s="1"></div></div></div>
+<div id="switch"><div id="deck">
+  <div class="line"><h1 id="switchTitle"></h1><span class="cut" id="switchNow"></span></div>
+  <div id="strip"></div>
+  <div class="line"><div id="findBtn" data-dest="-1"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><span id="findText"></span></div><span id="switchHint"></span></div>
+</div></div>
+<script>
+/* Inputs picker shown over whatever is playing, opened by the Input key (see the inputhook bind): the dock apps above,
+   the inputs (HDMI ports, Live TV) below. The app stays running: starting a web app takes ~8 s before it gets the
+   remote, so the service starts it once ({"prewarm":true}) and it hides itself; every later launch only fires
+   webOSRelaunch. For an instant open the page is built while hidden, the icons are kept as data in localStorage and
+   opening only toggles a class and refreshes in the background. */
+var API='http://127.0.0.1:8765', KEY='calmtv.picker.v3';
+var apps=[], inputs=[], row=1, col=[0,0], moved=false, shown=false, shownAt=0, built='';
+var cache={apps:[],inputs:[],icons:{},colors:{}};
+var ICON={
+  hdmi:'<svg viewBox="0 0 24 24"><path d="M4 8h16v7l-3 3H7l-3-3z"/><path d="M9 11v3M12 11v3M15 11v3"/></svg>',
+  tv:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 21h8M12 18v3"/></svg>'};
+var TX={
+  nl:{Apps:'Apps',Inputs:'Ingangen',Connected:'Verbonden',Live:'Live TV',LiveSub:'Je afspeellijst',Nothing:'Niets aangesloten',nohelper:'Kan de ingangen niet lezen. Live TV werkt nog.'},
+  de:{Apps:'Apps',Inputs:'Eing\u00E4nge',Connected:'Verbunden',Live:'Live-TV',LiveSub:'Deine Playlist',Nothing:'Nichts angeschlossen',nohelper:'Eing\u00E4nge nicht lesbar. Live-TV funktioniert weiter.'},
+  fr:{Apps:'Apps',Inputs:'Entr\u00E9es',Connected:'Connect\u00E9',Live:'TV en direct',LiveSub:'Votre playlist',Nothing:'Rien de connect\u00E9',nohelper:'Impossible de lire les entr\u00E9es. La TV en direct fonctionne encore.'},
+  es:{Apps:'Apps',Inputs:'Entradas',Connected:'Conectado',Live:'TV en directo',LiveSub:'Tu lista',Nothing:'Nada conectado',nohelper:'No se pueden leer las entradas. La TV en directo sigue funcionando.'}};
+var GL={"youtube":"<path fill-rule=\"evenodd\" fill=\"currentColor\" d=\"M16 14h32a11 11 0 0 1 11 11v14a11 11 0 0 1-11 11H16A11 11 0 0 1 5 39V25a11 11 0 0 1 11-11zM27 23.5v17l14.5-8.5z\"/>","iptv":"<rect x=\"4\" y=\"9\" width=\"56\" height=\"38\" rx=\"8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4\"/><path d=\"M20 56h24\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\"/><circle cx=\"32\" cy=\"28\" r=\"4.2\" fill=\"currentColor\"/><path d=\"M26.34 22.34a8 8 0 0 0 0 11.32M37.66 22.34a8 8 0 0 1 0 11.32M22.1 18.1a14 14 0 0 0 0 19.8M41.9 18.1a14 14 0 0 1 0 19.8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.6\" stroke-linecap=\"round\"/>","spotify":"<path fill-rule=\"evenodd\" fill=\"currentColor\" d=\"M32 8a24 24 0 1 1 0 48a24 24 0 1 1 0-48ZM16 22.6Q30 12.6 48.5 26.6A2.9 2.9 0 0 1 48.5 32.4Q30 18.4 16 28.4A2.9 2.9 0 0 1 16 22.6ZM18.5 32Q30.5 23.5 46 35A2.5 2.5 0 0 1 46 40Q30.5 28.5 18.5 37A2.5 2.5 0 0 1 18.5 32ZM20.5 40.4Q30.5 33.4 43 42.4A2.1 2.1 0 0 1 43 46.6Q30.5 37.6 20.5 44.6A2.1 2.1 0 0 1 20.5 40.4Z\"/>","tv":"<rect x=\"6\" y=\"11\" width=\"52\" height=\"35\" rx=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\"/><path d=\"M22 54h20\" stroke=\"currentColor\" stroke-width=\"3.2\" stroke-linecap=\"round\"/><path d=\"M28 22v13l10.5-6.5z\" fill=\"currentColor\"/>","hdmi":"<path d=\"M7 21h50v13l-8 10H15L7 34z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\" stroke-linejoin=\"round\"/><path d=\"M18 30h28\" stroke=\"currentColor\" stroke-width=\"3.6\" stroke-dasharray=\"3 4\" fill=\"none\"/>","film":"<rect x=\"8\" y=\"25\" width=\"48\" height=\"29\" rx=\"5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\"/><path d=\"M7.5 22.5l45-11.5 2.2 8-45 11.5z\" fill=\"currentColor\"/><path d=\"M27 33v13l10.5-6.5z\" fill=\"currentColor\"/>","music":"<path d=\"M26 46V16l24-5v29\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\" stroke-linejoin=\"round\"/><circle cx=\"20\" cy=\"46\" r=\"6.5\" fill=\"currentColor\"/><circle cx=\"44\" cy=\"40\" r=\"6.5\" fill=\"currentColor\"/>","sport":"<circle cx=\"32\" cy=\"32\" r=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\"/><path d=\"M32 22l9.5 6.9-3.6 11.1H26.1l-3.6-11.1z\" fill=\"currentColor\"/>"};
+var EN={Apps:'Apps',Inputs:'Inputs',Connected:'Connected',Live:'Live TV',LiveSub:'Your playlist',Nothing:'Nothing connected',nohelper:'Can\u2019t read the inputs. Live TV still works.'};
+var LANG=((window.webOSSystem&&webOSSystem.locale)||navigator.language||'en').slice(0,2);
+function t(k){return (TX[LANG]&&TX[LANG][k])||(TQ[LANG]&&TQ[LANG][k])||EN[k]||EQ[k]||k}
+function $(i){return document.getElementById(i)}
+function call(uri,p){try{var b=new PalmServiceBridge();b.onservicecallback=function(){};b.call(uri,JSON.stringify(p));return true}catch(e){return false}}
+function log(m){try{var x=new XMLHttpRequest();x.open('GET',API+'/api/log?m='+encodeURIComponent('picker '+m));x.send()}catch(e){}}
+function launch(id,params){
+  log('launch '+id+' '+JSON.stringify(params||{}));
+  var x=new XMLHttpRequest();x.open('POST',API+'/api/launch');x.timeout=4000;
+  x.onload=function(){log('launch reply '+x.responseText.slice(0,120))};
+  x.onerror=x.ontimeout=function(){log('helper did not answer; trying the system');call('luna://com.webos.applicationManager/launch',{id:id,params:params||{}})};
+  x.send(JSON.stringify({id:id,params:params||{}}))}
+/* Started on demand by the Input key ({"ondemand":true}): nothing runs hidden in the background. Dismissing closes the app (platformBack,
+   window.close, and the service asks the app manager as well); a hidden overlay can keep the remote on some TVs. Closes by itself when idle. */
+var ondemand=false,idleT=0;
+function closeSoon(){log('close');try{if(window.webOS&&webOS.platformBack)webOS.platformBack()}catch(e){}try{window.close()}catch(e){}}
+function idle(){clearTimeout(idleT);if(ondemand&&shown)idleT=setTimeout(function(){if(shown)hide()},10000)}
+function hide(){stopSwitch();log('hide');var wait=view==='quick'&&qBusy();if(wait)qFlush();shown=false;clearTimeout(idleT);clearTimeout(q.hideT);clearInterval(sw.t);
+  document.body.className='';try{webOSSystem.hide()}catch(e){}
+  if(ondemand){if(wait)setTimeout(closeSoon,2500);else closeSoon()}}   // a change still on its way is sent before the app closes
+function cur(){return row===0?apps:inputs}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(cache))}catch(e){}}
+
+/* a tile's background is the colour along its icon's edge, as in the launcher */
+function edge(img){try{var c=document.createElement('canvas');c.width=c.height=16;var g=c.getContext('2d');g.drawImage(img,0,0,16,16);
+  var d=g.getImageData(0,0,16,16).data,r=0,gg=0,b=0,n=0;
+  for(var i=0;i<16;i++)for(var j=0;j<16;j++){if(i&&j&&i<15&&j<15)continue;var k=(i*16+j)*4;if(d[k+3]<200)continue;r+=d[k];gg+=d[k+1];b+=d[k+2];n++}
+  return n>8?'rgb('+Math.round(r/n)+','+Math.round(gg/n)+','+Math.round(b/n)+')':null}catch(e){return null}}
+function keep(img,id){   // remember the icon and its colour so the next open needs no network
+  try{var c=document.createElement('canvas'),w=Math.min(256,img.naturalWidth||256),h=Math.min(256,img.naturalHeight||256);c.width=w;c.height=h;
+    c.getContext('2d').drawImage(img,0,0,w,h);cache.icons[id]=c.toDataURL('image/png')}catch(e){}
+  var col=edge(img);if(col){cache.colors[id]=col;img.parentNode.style.background=col}
+  persist()}
+
+/* build the rows once per change of data; moving the focus only changes classes */
+function render(){
+  $('capA').textContent=t('Apps');$('capI').textContent=t('Inputs');
+  var h='';apps.forEach(function(a,i){h+='<div class="tile" data-r="0" data-i="'+i+'">'+(GL[a.g]?'<i class="bd gl-'+a.g+'"><svg class="gl" viewBox="0 0 64 64">'+GL[a.g]+'</svg></i>':
+    '<i class="bd"'+(cache.colors[a.id]?' style="background:'+cache.colors[a.id]+'"':'')+'><img alt=""></i>')+'<span class="nm"></span></div>'});
+  $('apps').innerHTML=h;
+  var tl=$('apps').children;
+  apps.forEach(function(a,i){tl[i].querySelector('.nm').textContent=a.name||a.title||''});
+  apps.forEach(function(a,i){var im=tl[i].querySelector('img'),data=cache.icons[a.id];if(!im)return;im.crossOrigin='anonymous';
+    if(data)im.src=data;
+    else{im.onload=function(){keep(im,a.id)};im.src=API+'/icon/'+encodeURIComponent(a.id)}});
+  h='';inputs.forEach(function(r,i){h+='<div class="chip'+(r.dim?' dim':'')+(r.active?' act':'')+'" data-r="1" data-i="'+i+'">'+ICON[r.icon]+'<div class="tx"><span class="lb"></span><span class="st"></span></div></div>'});
+  $('inputs').innerHTML=h;
+  var el=$('inputs').children;inputs.forEach(function(r,i){el[i].querySelector('.lb').textContent=r.label;el[i].querySelector('.st').textContent=r.sub||''});
+  $('appsBox').style.display=apps.length?'':'none'}
+function paint(){
+  var a=$('apps').children,c=$('inputs').children,i;
+  for(i=0;i<a.length;i++)a[i].className='tile'+(row===0&&col[0]===i?' f':'');
+  for(i=0;i<c.length;i++)c[i].className='chip'+(inputs[i].dim?' dim':'')+(inputs[i].active?' act':'')+(row===1&&col[1]===i?' f':'')}
+function choose(){log('choose row '+row+' col '+col[row]);var r=cur()[col[row]];if(!r)return;if(row===0)launch(r.id);else launch(r.id,r.params);setTimeout(hide,200)}
+
+var liveOn=true;   /* Live TV is optional: the manager switches it off */
+function buildInputs(devs){
+  var r=(devs||[]).filter(function(v){return v.appId}).map(function(v){
+    var port='HDMI '+v.port,named=v.label&&v.label!==port;
+    // second line: what is connected (the device's own name), or that nothing is
+    var what=!v.hdmiPlugIn?t('Nothing'):(named?v.label:t('Connected'));
+    return {id:v.appId,icon:'hdmi',label:port,sub:what,dim:!v.hdmiPlugIn,active:!!v.activate}});
+  if(liveOn)r.push({id:'com.webos.app.home',params:{live:true},icon:'tv',label:t('Live'),sub:t('LiveSub')});
+  return r}
+function setData(d,fresh){
+  apps=d.apps;inputs=d.inputs;
+  var sig=JSON.stringify([apps,inputs]);
+  if(sig!==built){built=sig;render()}
+  if(fresh){row=1;col=[0,0];for(var i=0;i<inputs.length;i++)if(inputs[i].active){col[1]=i;break}}
+  col[0]=Math.min(col[0],Math.max(0,apps.length-1));col[1]=Math.min(col[1],inputs.length-1);
+  if(row===0&&!apps.length)row=1;
+  paint()}
+function get(path,cb,fail){var x=new XMLHttpRequest();x.open('GET',API+path);x.timeout=4000;
+  x.onload=function(){try{cb(JSON.parse(x.responseText))}catch(e){fail&&fail()}};x.onerror=x.ontimeout=function(){fail&&fail()};x.send()}
+function refresh(){
+  var got={apps:null,inputs:null};
+  function done(){if(!got.apps||!got.inputs)return;cache.apps=got.apps;cache.inputs=got.inputs;persist();$('msg').textContent='';setData(cache,false)}
+  get('/api/apps',function(x){liveOn=!(x.config&&x.config.options&&x.config.options.liveTv===false);var by={};(x.apps||[]).forEach(function(a){by[a.id]=a});
+    var looks=(x.config&&x.config.tiles)||{};   // a drawn icon chosen in the launcher (Icon and name)
+    got.apps=((x.config&&x.config.dock)||[]).filter(function(id){return by[id]}).map(function(id){var lk=looks[id]||{},g=lk.icon;return {id:id,title:by[id].title,name:typeof lk.label==='string'&&lk.label?lk.label:by[id].title,g:GL[g]?g:by[id].input?'hdmi':''}});done()},function(){});
+  get('/api/inputs',function(x){got.inputs=buildInputs(x.devices);done()},function(){if(shown&&inputs.length<=1)$('msg').textContent=t('nohelper')})}
+function load(){   // the last known layout, ready before the first open
+  try{var c=JSON.parse(localStorage.getItem(KEY)||'null');if(c&&c.inputs&&c.inputs.length){cache=c;cache.icons=cache.icons||{};cache.colors=cache.colors||{}}}catch(e){}
+  setData(cache.inputs.length?cache:{apps:[],inputs:buildInputs([])},true)}
+function show(){
+  stopSwitch();shown=true;moved=false;shownAt=Date.now();view='inputs';log('show');idle();
+  setData({apps:apps,inputs:inputs},true);   // focus back on the active input
+  document.body.className='on v-inputs';
+  requestAnimationFrame(function(){log('painted')});
+  refresh()}
+function params(){var p={};try{p=JSON.parse(webOSSystem.launchParams||'{}')}catch(e){}return p||{}}
+function move(dr,dc){
+  moved=true;
+  if(dr){var nr=row+dr;if(nr<0||nr>1||!(nr===0?apps:inputs).length)return;
+    var from=cur(),to=nr===0?apps:inputs;col[nr]=Math.min(to.length-1,Math.round(col[row]*(to.length-1)/Math.max(1,from.length-1)));row=nr}
+  if(dc){var n=cur().length;col[row]=(col[row]+dc+n)%n}
+  paint()}
+
+/* ---------- Quick settings (panel "quick") and the sleep timer's warning (panel "sleep"), opened by the service (helper/quick.js):
+   LG's own picture mode, sound mode and sleep timer, and the screen off, over whatever is playing. A change shows at once and is sent
+   when the arrows rest; the panel closes itself when left alone. ---------- */
+var view='inputs',QKEY='calmtv.quick.v1';
+var q={rows:['picture','sound','sleep','screen'],i:0,data:null,pend:{},sendT:{},hideT:0,msg:''};
+var sw={i:0,end:0,t:0};
+var QI={picture:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>',
+  sound:'<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
+  sleep:'<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/>',
+  screen:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8.5 20.5h7M4 3.5l16 16"/>'};
+var CHEV='<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
+var QLAB={picture:'Picture',sound:'Sound',sleep:'Sleep',screen:'Screen'};
+var EQ={Quick:'Quick settings',Picture:'Picture',Sound:'Sound',Sleep:'Sleep timer',SleepOff:'Off',OffAt:'off at %',Screen:'Screen',ScreenOff:'Turn off',
+  SoundOn:'the sound plays on',Hint:'◀ ▶ to change · Back to close',Refused:'The TV did not take it',NoService:'Quick settings are not available',
+  Soon:'The TV turns off soon',In:'in % s',InMin:'in % min',More:'20 more minutes',LetOff:'Let it turn off'};
+var TQ={
+  fr:{Quick:'Réglages rapides',Picture:'Image',Sound:'Son',Sleep:'Mise en veille',SleepOff:'Désactivée',OffAt:'s’éteint à %',Screen:'Écran',ScreenOff:'Éteindre',
+    SoundOn:'le son continue',Hint:'◀ ▶ pour changer · Retour pour fermer',Refused:'La TV n’a pas accepté',NoService:'Réglages rapides indisponibles',
+    Soon:'La TV va s’éteindre',In:'dans % s',InMin:'dans % min',More:'Encore 20 minutes',LetOff:'Laisser s’éteindre'},
+  de:{Quick:'Schnelleinstellungen',Picture:'Bild',Sound:'Ton',Sleep:'Sleep-Timer',SleepOff:'Aus',OffAt:'aus um %',Screen:'Bildschirm',ScreenOff:'Ausschalten',
+    SoundOn:'der Ton läuft weiter',Hint:'◀ ▶ zum Ändern · Zurück zum Schließen',Refused:'Der Fernseher hat es nicht übernommen',NoService:'Schnelleinstellungen nicht verfügbar',
+    Soon:'Der Fernseher schaltet sich gleich aus',In:'in % s',InMin:'in % Min.',More:'Noch 20 Minuten',LetOff:'Ausschalten lassen'},
+  nl:{Quick:'Snelle instellingen',Picture:'Beeld',Sound:'Geluid',Sleep:'Slaaptimer',SleepOff:'Uit',OffAt:'uit om %',Screen:'Scherm',ScreenOff:'Uitzetten',
+    SoundOn:'het geluid speelt door',Hint:'◀ ▶ om te wijzigen · Terug om te sluiten',Refused:'De tv nam het niet over',NoService:'Snelle instellingen niet beschikbaar',
+    Soon:'De tv gaat zo uit',In:'over % s',InMin:'over % min',More:'Nog 20 minuten',LetOff:'Laten uitgaan'},
+  es:{Quick:'Ajustes rápidos',Picture:'Imagen',Sound:'Sonido',Sleep:'Temporizador',SleepOff:'Desactivado',OffAt:'se apaga a las %',Screen:'Pantalla',ScreenOff:'Apagar',
+    SoundOn:'el sonido sigue',Hint:'◀ ▶ para cambiar · Atrás para cerrar',Refused:'El televisor no lo aceptó',NoService:'Ajustes rápidos no disponibles',
+    Soon:'El televisor se apagará pronto',In:'en % s',InMin:'en % min',More:'20 minutos más',LetOff:'Dejar que se apague'}};
+/* LG's names for its picture and sound modes (an HDR mode is named as its normal one, with HDR beside the heading) */
+var MODES={
+  en:{personalized:'Personalised',vivid:'Vivid',normal:'Standard',standard:'Standard',eco:'Eco',cinema:'Cinema',cinemaBright:'Cinema bright',sports:'Sports',
+    game:'Game',filmMaker:'Filmmaker',photo:'Photo',aiSoundPlus:'AI Sound Pro',aiSound:'AI Sound',movie:'Cinema',news:'Clear voice',music:'Music'},
+  fr:{personalized:'Personnalisé',vivid:'Éclatant',normal:'Standard',standard:'Standard',eco:'Éco',cinema:'Cinéma',cinemaBright:'Cinéma lumineux',sports:'Sport',
+    game:'Jeu',filmMaker:'Filmmaker',photo:'Photo',aiSoundPlus:'Son IA Pro',aiSound:'Son IA',movie:'Cinéma',news:'Voix claire',music:'Musique'},
+  de:{personalized:'Persönlich',vivid:'Lebhaft',normal:'Standard',standard:'Standard',eco:'Eco',cinema:'Kino',cinemaBright:'Kino hell',sports:'Sport',
+    game:'Spiel',filmMaker:'Filmmaker',photo:'Foto',aiSoundPlus:'KI-Sound Pro',aiSound:'KI-Sound',movie:'Kino',news:'Klare Stimme',music:'Musik'},
+  nl:{personalized:'Persoonlijk',vivid:'Levendig',normal:'Standaard',standard:'Standaard',eco:'Eco',cinema:'Bioscoop',cinemaBright:'Bioscoop helder',sports:'Sport',
+    game:'Game',filmMaker:'Filmmaker',photo:'Foto',aiSoundPlus:'AI Sound Pro',aiSound:'AI Sound',movie:'Bioscoop',news:'Heldere stem',music:'Muziek'},
+  es:{personalized:'Personalizado',vivid:'Vívido',normal:'Estándar',standard:'Estándar',eco:'Eco',cinema:'Cine',cinemaBright:'Cine brillante',sports:'Deportes',
+    game:'Juego',filmMaker:'Filmmaker',photo:'Foto',aiSoundPlus:'Sonido IA Pro',aiSound:'Sonido IA',movie:'Cine',news:'Voz clara',music:'Música'}};
+function fam(v){return /^dolbyHdr[A-Z]/.test(v||'')?'Dolby Vision':/^hdr[A-Z]/.test(v||'')?'HDR':''}
+function modeName(v){
+  var b=String(v).replace(/^(dolbyHdr|hdr)([A-Z])/,function(m,a,c){return c.toLowerCase()});
+  var n=(MODES[LANG]&&MODES[LANG][b])||MODES.en[b];
+  if(n)return n;
+  n=b.replace(/_/g,' ').replace(/([a-z])([A-Z0-9])/g,'$1 $2').toLowerCase();   // a mode this page does not know: its own name, readable
+  return n.charAt(0).toUpperCase()+n.slice(1)}
+function sleepName(v){if(v==='off')return t('SleepOff');var m=+v;if(!(m>0))return v;if(m<60)return m+' min';return Math.floor(m/60)+' h'+(m%60?' '+(m%60<10?'0':'')+m%60:'')}
+function hhmm(ms){var d=new Date(ms),h=d.getHours(),m=d.getMinutes();return h+':'+(m<10?'0':'')+m}
+function post(path,b,cb,fail){var x=new XMLHttpRequest();x.open('POST',API+path);x.timeout=8000;x.setRequestHeader('content-type','application/json');
+  x.onload=function(){var j=null;try{j=JSON.parse(x.responseText)}catch(e){}cb(j)};x.onerror=x.ontimeout=function(){fail&&fail()};x.send(JSON.stringify(b))}
+function qBusy(){for(var k in q.pend)return true;return false}
+function qVal(k){if(k in q.pend)return q.pend[k];var s=q.data&&q.data[k];return s?s.value:''}
+function qSet(x){q.data=x;try{localStorage.setItem(QKEY,JSON.stringify({picture:x.picture,sound:x.sound,sleep:{value:x.sleep.value,values:x.sleep.values}}))}catch(e){}}
+function qRender(){
+  var h='<div class="qh"></div>';
+  q.rows.forEach(function(k,i){h+='<div class="qr" data-q="'+i+'"><svg viewBox="0 0 24 24">'+QI[k]+'</svg><div class="qt"><span class="ql"></span><span class="qv"></span></div><i class="qa">'+CHEV+'</i></div>'});
+  $('qs').innerHTML=h+'<div class="qf"></div>';
+  $('qs').querySelector('.qh').textContent=t('Quick');
+  qPaint()}
+function qPaint(){
+  var el=$('qs').querySelectorAll('.qr');if(!el.length)return;
+  q.rows.forEach(function(k,i){
+    var s=q.data&&q.data[k],v=qVal(k),lab=t(QLAB[k]),val,few=k!=='screen'&&!(s&&s.values&&s.values.length>1);
+    if(k==='picture'){val=v?modeName(v):'—';if(fam(v))lab+=' · '+fam(v)}
+    else if(k==='sound')val=v?modeName(v):'—';
+    else if(k==='sleep'){val=v?sleepName(v):'—';if(!(k in q.pend)&&s&&s.endsAt&&v!=='off')lab+=' · '+t('OffAt').replace('%',hhmm(s.endsAt))}
+    else{val=t('ScreenOff');lab+=' · '+t('SoundOn')}
+    el[i].querySelector('.ql').textContent=lab;el[i].querySelector('.qv').textContent=val;
+    el[i].className='qr'+(i===q.i?' f':'')+(few?' na':'')+(k==='screen'?' act':'')});
+  $('qs').querySelector('.qf').textContent=q.msg||t('Hint')}
+function qLoad(keep){get('/api/quick',function(x){if(x&&x.picture&&x.sleep){qSet(x);if(!keep)q.msg=''}else q.msg=t('NoService');qPaint()},function(){q.msg=t('NoService');qPaint()})}   // keep: a message about the last change stays
+function qIdle(){clearTimeout(q.hideT);q.hideT=setTimeout(function(){if(shown&&view==='quick')hide()},20000)}
+/* Left and right step through what the TV offers (the modes go round; the sleep timer stops at its ends unless OK carries on) */
+function qStep(dir,round){
+  var k=q.rows[q.i],s=q.data&&q.data[k];if(k==='screen'||!s||!s.values||s.values.length<2)return;
+  var vs=s.values,c=vs.indexOf(qVal(k)),n;if(c<0)c=0;
+  if(k==='sleep'&&!round){n=Math.max(0,Math.min(vs.length-1,c+dir));if(n===c)return}else n=(c+dir+vs.length)%vs.length;
+  q.pend[k]=vs[n];q.msg='';qPaint();
+  clearTimeout(q.sendT[k]);q.sendT[k]=setTimeout(function(){qSend(k)},700)}
+function qSend(k){
+  clearTimeout(q.sendT[k]);if(!(k in q.pend))return;
+  var v=q.pend[k],b={};b[k]=v;log('quick '+k+' '+v);
+  post('/api/quick',b,function(x){if(q.pend[k]===v)delete q.pend[k];if(x&&x.picture&&x.sleep)qSet(x);else{q.msg=t('Refused');qLoad(true)}qPaint()},
+    function(){if(q.pend[k]===v)delete q.pend[k];q.msg=t('NoService');qPaint()})}
+function qFlush(){for(var k in q.pend)qSend(k)}
+function qScreen(){log('quick screen off');
+  post('/api/quick',{screen:'off'},function(x){if(x&&x.ok)hide();else{q.msg=t('Refused');qPaint()}},function(){q.msg=t('NoService');qPaint()})}
+function qKey(k){qIdle();
+  if(k===38){if(q.i>0){q.i--;qPaint()}}else if(k===40){if(q.i<q.rows.length-1){q.i++;qPaint()}}
+  else if(k===37)qStep(-1);else if(k===39)qStep(1);
+  else if(k===13){if(q.rows[q.i]==='screen')qScreen();else qStep(1,true)}
+  else if(k===461||k===27||k===8||k===10009)hide()}
+/* the warning a minute before the sleep timer turns the TV off: 20 more minutes, or let it */
+function swPaint(){
+  var n=Math.max(0,Math.round((sw.end-Date.now())/1000));
+  $('swIn').textContent=n<90?t('In').replace('%',n):t('InMin').replace('%',Math.round(n/60));
+  var b=$('sw').querySelectorAll('.sb');for(var i=0;i<b.length;i++)b[i].className='sb'+(i===sw.i?' f':'')}
+function swShow(){
+  sw.i=0;sw.end=Date.now()+60000;
+  $('swH').textContent=t('Soon');var b=$('sw').querySelectorAll('.sb');b[0].textContent=t('More');b[1].textContent=t('LetOff');swPaint();
+  get('/api/quick',function(x){if(x&&x.sleep&&x.sleep.endsAt){sw.end=x.sleep.endsAt;swPaint()}},function(){});
+  clearInterval(sw.t);sw.t=setInterval(function(){if(!shown||view!=='sleep')return clearInterval(sw.t);if(Date.now()>sw.end+2000)hide();else swPaint()},1000)}
+function swChoose(){log('sleep '+(sw.i?'let off':'more'));if(sw.i===0)post('/api/quick',{sleep:'more'},function(){},function(){});setTimeout(hide,sw.i?0:300)}
+function swKey(k){if(k===37||k===39){sw.i=1-sw.i;swPaint()}else if(k===13)swChoose();else if(k===461||k===27||k===8||k===10009)hide()}
+/* Switch opens only on request. No timers or history in the picker. The service owns the last three destinations. */
+var switchText={
+  en:['Switch','Previous','Recent','Find','% is open','Home','OK  Open    ·    Back  Cancel','Could not open. Try again.','No recent apps'],
+  de:['Wechseln','Zuletzt','Kürzlich','Suchen','% ist geöffnet','Startseite','OK  Öffnen    ·    Zurück  Abbrechen','Öffnen nicht möglich. Erneut versuchen.','Keine kürzlich geöffneten Apps'],
+  fr:['Basculer','Précédent','Récent','Rechercher','% est ouvert','Accueil','OK  Ouvrir    ·    Retour  Annuler','Ouverture impossible. Réessayez.','Aucune application récente'],
+  nl:['Wisselen','Vorige','Recent','Zoeken','% is geopend','Start','OK  Openen    ·    Terug  Annuleren','Openen mislukt. Probeer opnieuw.','Geen recente apps'],
+  es:['Cambiar','Anterior','Reciente','Buscar','% en uso','Inicio','OK  Abrir    ·    Atrás  Cancelar','No se pudo abrir. Inténtalo de nuevo.','Sin aplicaciones recientes']};
+var labels=switchText[LANG]||switchText.en,dest=null;
+function stopSwitch(){
+  var d=dest;dest=null;
+  if(!d)return;
+  if(d.wait)d.wait.abort();
+  $('strip').textContent='';$('switchNow').textContent=''}
+function switchFocus(i){
+  if(!dest||dest.busy)return;
+  var d=dest;
+  d.i=i;if(i!==-1)d.last=i;
+  var cards=$('strip').children;
+  for(var j=0;j<cards.length;j++)cards[j].className=j===i?'selected':'';
+  $('findBtn').className=i===-1?'selected':'';
+  $('switchHint').textContent=labels[6];idle()}
+function switchCard(a,i){
+  var card=document.createElement('div'),copy=document.createElement('div'),sub=document.createElement('small'),mark;
+  card.setAttribute('data-dest',i);
+  if(Object.prototype.hasOwnProperty.call(GL,a.icon)){
+    mark=document.createElement('div');mark.innerHTML='<svg viewBox="0 0 64 64">'+GL[a.icon]+'</svg>'}
+  else{
+    mark=document.createElement('img');mark.alt='';mark.onerror=function(){mark.style.visibility='hidden'};
+    mark.src=cache.icons[a.id]||API+'/icon/'+encodeURIComponent(a.id)}
+  mark.className='mark';card.appendChild(mark);
+  copy.className='cut';copy.textContent=a.title;sub.textContent=labels[i?2:1];copy.appendChild(sub);
+  card.appendChild(copy);$('strip').appendChild(card)}
+function switchShow(){
+  var d=dest={items:[],i:-1,last:0,busy:true,wait:null},back=params().fromFind===true;
+  $('switchTitle').textContent=labels[0];$('findText').textContent=labels[3];$('findBtn').className='';
+  $('switchHint').textContent='…';idle();
+  function ready(r){
+    if(dest!==d)return;
+    d.items=r&&Array.isArray(r.items)?r.items:[];
+    d.items.forEach(switchCard);
+    $('switchNow').textContent=!d.items.length?labels[8]:r.home?labels[5]:r.current?labels[4].replace('%',function(){return r.current}):'';
+    d.busy=false;switchFocus(back||!d.items.length?-1:0);
+    if(r&&r.phoneRemote===true)switchWait(d)}
+  get('/api/switch',ready,ready)}
+function switchChoose(){
+  var d=dest;if(!d||d.busy)return;
+  var b=d.i===-1?{id:'com.webos.app.home',params:{calmFind:true,calmFromSwitch:true}}:{id:d.items[d.i].id,fromSwitch:true};
+  d.busy=true;$('switchHint').textContent='…';
+  function reply(r){
+    if(dest!==d)return;
+    if(r&&r.returnValue===true)return hide();
+    d.busy=false;$('switchHint').textContent=labels[7];idle()}
+  post('/api/launch',b,reply,reply)}
+function switchKey(k){
+  if(k===461||k===27||k===8||k===10009)return hide();
+  var d=dest;if(!d||d.busy)return;
+  idle();
+  if(k===13)switchChoose();
+  else if(k===40)switchFocus(-1);
+  else if(k===38&&d.items.length)switchFocus(d.last);
+  else if(d.i!==-1&&(k===37||k===39))switchFocus(Math.max(0,Math.min(d.items.length-1,d.i+(k===37?-1:1))))}
+function switchWait(d){
+  if(dest!==d||d.wait)return;d.phone=true;if(document.hidden)return;
+  var x=d.wait=new XMLHttpRequest();x.open('GET',API+'/api/phone/wait?surface=switch');x.timeout=30000;
+  x.onload=function(){
+    if(dest!==d||x!==d.wait)return;
+    d.wait=null;
+    if(document.hidden||x.status!==200)return;
+    var r;try{r=JSON.parse(x.responseText)}catch(e){return}
+    if(!r||r.off){d.phone=false;return}
+    var k={left:37,up:38,right:39,down:40,back:461,ok:13}[r.action];
+    if(typeof k==='number')switchKey(k);
+    switchWait(d)};
+  x.onerror=x.ontimeout=function(){if(d.wait===x)d.wait=null};
+  x.send()}
+document.addEventListener('visibilitychange',function(){
+  var d=dest;if(!d||!d.phone)return;
+  if(document.hidden){if(d.wait)d.wait.abort();d.wait=null}else switchWait(d)});
+document.addEventListener('wheel',function(e){
+  var d=dest;if(!d)return;
+  e.preventDefault();
+  var delta=e.deltaY||e.deltaX;if(!delta||!d.items.length||d.busy)return;
+  var now=Date.now(),dir=delta>0?1:-1;
+  if(now-d.at<45&&dir===d.dir)return;
+  if(now-d.sample>200||dir!==d.dir)d.delta=0;d.sample=now;
+  d.dir=dir;d.delta+=Math.abs(delta)*(e.deltaMode?40:1);
+  if(d.delta<30)return;
+  d.delta=0;d.at=now;
+  var n=d.items.length,i=(d.i<0?n:d.i)+dir;
+  switchFocus(i>=n?-1:Math.max(0,i))},{passive:false});
+function showPanel(p){
+  stopSwitch();shown=true;shownAt=Date.now();view=p;log('show '+p);clearTimeout(idleT);clearTimeout(q.hideT);clearInterval(sw.t);
+  if(p==='quick'){q.i=0;q.pend={};q.msg='';try{q.data=JSON.parse(localStorage.getItem(QKEY)||'null')}catch(e){}qRender();qLoad();qIdle()}
+  else if(p==='switch')switchShow();
+  else swShow();
+  document.body.className='on v-'+p}
+document.addEventListener('keydown',function(e){
+  if(!shown)return;
+  var k=e.keyCode;
+  if(view==='switch'){if(k!==13||!e.repeat)switchKey(k);e.preventDefault();return}
+  if(view!=='inputs'){if(view==='quick')qKey(k);else swKey(k);e.preventDefault();return}
+  idle();
+  if(k===37)move(0,-1);else if(k===39)move(0,1);else if(k===38)move(-1,0);else if(k===40)move(1,0);
+  else if(k===13)choose();
+  else if(k===461||k===27||k===8||k===10009)hide();
+  e.preventDefault()});
+document.addEventListener('click',function(e){if(!shown)return;var c=function(s){return e.target.closest&&e.target.closest(s)};
+  if(view==='switch'){var card=c('[data-dest]');if(card){switchFocus(+card.getAttribute('data-dest'));switchChoose()}else if(!c('#deck'))hide();return}
+  if(view==='quick'){qIdle();var qr=c('[data-q]');if(qr){q.i=+qr.getAttribute('data-q');qPaint();qKey(13)}else if(!c('#qs'))hide();return}
+  if(view==='sleep'){var sb=c('[data-s]');if(sb){sw.i=+sb.getAttribute('data-s');swChoose()}return}
+  idle();var r=e.target.closest&&e.target.closest('[data-r]');if(r){row=+r.getAttribute('data-r');col[row]=+r.getAttribute('data-i');paint();choose()}else hide()});
+document.addEventListener('mousemove',function(e){if(!shown)return;
+  if(view==='switch'){var card=e.target.closest&&e.target.closest('[data-dest]');if(card&&+card.getAttribute('data-dest')!==dest.i)switchFocus(+card.getAttribute('data-dest'));return}
+  if(view==='quick'){var qr=e.target.closest&&e.target.closest('[data-q]');if(qr&&+qr.getAttribute('data-q')!==q.i){q.i=+qr.getAttribute('data-q');qPaint();qIdle()}return}
+  if(view==='sleep'){var sb=e.target.closest&&e.target.closest('[data-s]');if(sb&&+sb.getAttribute('data-s')!==sw.i){sw.i=+sb.getAttribute('data-s');swPaint()}return}
+  var r=e.target.closest&&e.target.closest('[data-r]');if(!r)return;var a=+r.getAttribute('data-r'),i=+r.getAttribute('data-i');if(a!==row||i!==col[row]){moved=true;row=a;col[row]=i;paint()}});
+document.addEventListener('webOSRelaunch',function(){
+  var p=params();
+  log('relaunch shown='+shown+' view='+view+' panel='+(p.panel||''));
+  if(p.prewarm)return;
+  if(p.ondemand)ondemand=true;
+  if(p.panel==='quick'||p.panel==='sleep'||p.panel==='switch'){
+    if(shown&&view===p.panel){if(p.panel!=='sleep'&&Date.now()-shownAt>700)hide()}   // its button pressed again closes it
+    else showPanel(p.panel);
+    return}
+  idle();
+  if(shown&&view==='inputs'){if(Date.now()-shownAt>700)hide()}   // Input pressed again closes it
+  else show()});
+ondemand=!!params().ondemand;
+load();
+if(params().prewarm){
+  refresh();   // built and filled while hidden
+  var done=false,go=function(){if(done)return;done=true;setTimeout(function(){if(!shown)hide()},150)};
+  window.addEventListener('focus',go);setTimeout(go,12000);
+}else if(params().panel==='quick'||params().panel==='sleep'||params().panel==='switch')showPanel(params().panel);
+else show();
+</script></body></html>
