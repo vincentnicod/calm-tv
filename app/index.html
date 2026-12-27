@@ -3911,8 +3911,7 @@ function appMenu(a) {
       'for now, without a restart': 'tijdelijk, zonder herstart',
       'Switch now': 'Nu wisselen',
       'about a minute': 'ongeveer een minuut',
-      'Switching to LG Home... Come back with the Calm TV app or a restart.':
-        'Naar LG Home… Terug met de app Calm TV of een herstart.',
+      'Switching to LG Home... Come back with the Calm TV app or a restart.': 'Naar LG Home… Terug met de app Calm TV of een herstart.',
       'Could not switch': 'Wisselen mislukt',
     },
     es: {
@@ -4630,7 +4629,8 @@ function glyphTile(d, face, g) {
 
 /* ---------- finding the user's apps by their names (ids differ between apps and countries) ---------- */
 var IPTV_RE = /iptv|smarters|stb ?emu|siptv|ott ?(navigator|player)|televizo|tivimate|ibo ?player|stz/i,
-  TVAPP_RE = /canal ?\+|directv|joyn|kpn|magenta ?tv|meo go|molotov|movistar|orange tv|pickx|sky go|sling|stream tv|sunrise|telenet|telia|virgin tv|vodafone|waipu|xfinity|yettel|zattoo|ziggo/i;
+  TVAPP_RE =
+    /canal ?\+|directv|joyn|kpn|magenta ?tv|meo go|molotov|movistar|orange tv|pickx|sky go|sling|stream tv|sunrise|telenet|telia|virgin tv|vodafone|waipu|xfinity|yettel|zattoo|ziggo/i;
 function findApp(re, not) {
   var m = apps
     .filter(function (a) {

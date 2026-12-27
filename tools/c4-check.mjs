@@ -60,6 +60,13 @@ run(async () => {
           return { returnValue: true, appId: front };
         case 'getAllInputStatus':
           return { devices: [] };
+        case 'getPowerState':
+          return { returnValue: true, state: 'Active' };
+        case 'executeOneShot':
+          fs.writeFileSync(p.path, await picture());
+          return { returnValue: true };
+        case 'getPointerInputSocket':
+          return { returnValue: false };
         case 'launch':
           launches.push(p);
           front = p.id;
@@ -68,6 +75,25 @@ run(async () => {
       throw new Error('Unexpected webOS action ' + uri);
     },
   };
+  // a made-up screen for the preview, drawn by the browser itself
+  let drawn = null;
+  const picture = async () =>
+    drawn ||
+    (drawn = Buffer.from(
+      await artist.evaluate(() => {
+        const c = document.createElement('canvas');
+        c.width = 640;
+        c.height = 360;
+        const g = c.getContext('2d');
+        for (let i = 0; i < 16; i++) {
+          g.fillStyle = 'hsl(' + i * 22 + ',60%,40%)';
+          g.fillRect(i * 40, 0, 40, 360);
+        }
+        return c.toDataURL('image/jpeg').split(',')[1];
+      }),
+      'base64'
+    ));
+  let artist = null;
   for (const name of ['apps', 'theme', 'phone']) f[name] = req(name).create(ctx);
   const pages = { '/home': 'app/index.html', '/manager': 'manager/app/index.html', '/picker': 'picker/app/index.html' };
   const { url, server } = await serve(async (request, res) => {
@@ -112,6 +138,7 @@ run(async () => {
       return p;
     }
     const home = await page('/home');
+    artist = home;
     await home.waitForFunction(() => window.perfReady);
     ok(!waits && !launches.length && !(await home.locator('#calm-find').count()), 'idle Home does not poll the phone, open Find or switch');
     await shot(home, 'Home');
@@ -156,6 +183,7 @@ run(async () => {
     config.update('test', c => {
       delete c.theme;
     });
+    await picture();
     await home.close();
     const manager = await page('/manager');
     await manager.getByText('Phone remote', { exact: true }).first().click();
@@ -182,11 +210,92 @@ run(async () => {
       !(await phone.evaluate(() => location.hash)) && (await phone.locator('#favs button').count()) === apps.length,
       'one paired phone gets the approved dock and discards the QR secret'
     );
+    // the paired phone has a row of its own: what it may do, for how long
+    await manager.getByText('Pair another device', { exact: true }).waitFor();
+    await manager.keyboard.press('ArrowDown');
+    await manager.keyboard.press('Enter');
+    await manager.getByText('For 30 days', { exact: true }).waitFor();
+    await shot(manager, 'Device');
+    await manager.getByText('Search from the phone', { exact: true }).first().click();
+    await manager.locator('.row', { hasText: 'Search from the phone' }).filter({ hasText: 'no' }).waitFor();
+    await phone.reload();
+    await phone.locator('#favs button').first().waitFor();
+    ok(!(await phone.locator('#find').isVisible()), 'a permission taken away in the manager disappears from the phone');
+    // everything allowed: the page fits a small phone, a phone on its side, a tablet and a computer
+    for (const name of [
+      'Change the volume',
+      'Play and pause',
+      'Change the input',
+      'Turn the TV off',
+      'Control every app, like the remote',
+      'See a picture of the screen',
+    ]) {
+      await manager.getByText(name, { exact: true }).first().click();
+      await manager.locator('.row', { hasText: name }).filter({ hasText: 'allowed' }).waitFor();
+    }
+    await manager.getByText('Search from the phone', { exact: true }).first().click();
+    await manager.locator('.row', { hasText: 'Search from the phone' }).filter({ hasText: 'allowed' }).waitFor();
+    await phone.reload();
+    await phone.locator('#find').waitFor();
+    for (const [name, width, height] of [
+      ['Small', 320, 568],
+      ['Side', 844, 390],
+      ['Tablet', 820, 1180],
+      ['Wide', 1280, 800],
+    ]) {
+      await phone.setViewportSize({ width, height });
+      const wrong = await phone.evaluate(() => {
+        const out = [];
+        if (document.documentElement.scrollWidth > innerWidth) out.push('scrolls sideways');
+        for (const b of document.querySelectorAll('#remote button')) {
+          const r = b.getBoundingClientRect();
+          if (r.width && (r.width < 44 || r.height < 44 || r.left < 0 || r.right > innerWidth)) out.push(b.id || b.textContent);
+        }
+        const all = [...document.querySelectorAll('.pad, #remote .row, #remote .grid, #find, #first, #poweroff, #leave')].map(e =>
+          e.getBoundingClientRect()
+        );
+        const over = (a, b) => a.width && b.width && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        if (all.some((a, i) => all.some((b, k) => k > i && over(a, b)))) out.push('overlaps');
+        return out;
+      });
+      ok(!wrong.length, name + ' screen: every button is there and large enough ' + wrong.join(', '));
+      await shot(phone, 'Phone ' + name);
+    }
+    await phone.setViewportSize({ width: 390, height: 844 });
+    // the picture of the screen, and why there is none
+    await phone.locator('#look').click();
+    await phone.getByText('a code or settings are on the TV').waitFor();
+    front = 'spotify-beehive';
+    await phone.locator('#shot').waitFor({ state: 'visible' });
+    ok((await phone.locator('#shot').evaluate(e => e.naturalWidth)) === 640, 'the phone shows the screen, but not the manager');
+    await phone.locator('#mtv').click();
+    await phone.locator('#more summary').click();
+    ok((await phone.locator('#menu').isVisible()) && !(await phone.locator('#switch').isVisible()), 'the whole TV has its own buttons');
+    await shot(phone, 'Phone TV');
+    await phone.locator('#ok').click();
+    await phone.getByText('The TV did not take this button').waitFor();
+    await phone.locator('#look').click();
+    await phone.locator('#shot').waitFor({ state: 'hidden' });
+    front = MANAGER;
+    await phone.locator('#mcalm').click();
+    await phone.locator('#poweroff').click();
+    ok(
+      (await phone.locator('#poweroff').innerText()).includes('again') && launches.length === 0,
+      'turning the TV off asks for a second tap'
+    );
+    await manager.keyboard.press('Escape');
+    await shot(manager, 'Devices');
     await phone.locator('#home').click();
     await until(() => front === HOME);
     const tv = await page('/home');
     await tv.waitForFunction(() => window.perfReady && window.phoneRequest);
     await phone.locator('#right').click();
+    await tv.waitForFunction(() => window.c === 1);
+    await phone.locator('h1').click();
+    await phone.keyboard.press('ArrowRight');
+    await tv.waitForFunction(() => window.c === 2);
+    ok(true, 'the arrow keys of a computer move the focus');
+    await phone.keyboard.press('ArrowLeft');
     await tv.waitForFunction(() => window.c === 1);
     await phone.locator('#find').fill('spot');
     await tv.locator('.cf-result').filter({ hasText: 'Spotify' }).waitFor();

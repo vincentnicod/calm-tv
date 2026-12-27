@@ -1,9 +1,16 @@
-/* A QR code and TV approval grant one temporary remote session. Close an unused invitation on Back or hide. */
+/* Phone remote: a QR code and an approval on the TV give a device access. Each device has its own permissions and end, changed or revoked
+   here (helper/phone.js, helper/devices.js). An unused invitation is closed on Back or hide. */
 var phoneState = null,
   phoneRound = 0,
   phoneCode = '',
   phoneApproving = false,
+  phoneDevice = '',
   phoneTimer = 0;
+var PHONE_TERMS = [
+  ['session', 'For 8 hours'],
+  ['week', 'For 7 days'],
+  ['month', 'For 30 days'],
+];
 function openPhone() {
   api('/api/phone').then(
     function (x) {
@@ -24,7 +31,8 @@ function stopPhone() {
         idx = 0;
         build();
         draw();
-        banner('Phone remote off. Access revoked.', 'ok');
+        if (x.error) banner(x.error, 'err');
+        else banner('Phone remote off. Access revoked.', 'ok');
       }
     },
     function () {
@@ -32,30 +40,159 @@ function stopPhone() {
     }
   );
 }
-function phoneRows() {
-  if (view !== 'phone') return false;
-  var on = phoneState && (phoneState.paired || phoneState.pairing);
-  rows.push(
-    on
-      ? {
-          label: 'Turn off and revoke access',
-          sub: phoneState.paired ? 'paired' : 'pairing',
-          info: {
-            t: 'End the session',
-            d: 'Disconnect the paired phone and close the network port immediately. A new QR code is required to reconnect.',
-          },
-          fn: stopPhone,
-        }
-      : {
-          label: 'Pair a phone',
-          sub: 'off · scan a QR code',
-          info: {
-            t: 'Temporary access',
-            d: 'Control Home, Switch and Find from a phone on your private network. A single phone can pair for up to eight hours. The remote is off after a service restart.',
-          },
-          fn: pairPhone,
-        }
+/* how long a device still has access: "8 h", "12 days" */
+function phoneLeft(t) {
+  var h = Math.max(1, Math.round((t - Date.now()) / 3600000));
+  return h < 48 ? h + ' h left' : Math.round(h / 24) + ' days left';
+}
+function phoneFind() {
+  return ((phoneState && phoneState.devices) || []).filter(function (d) {
+    return d.id === phoneDevice;
+  })[0];
+}
+function phoneCall(body, done) {
+  api('/api/phone', body).then(
+    function (x) {
+      if (x.error && !x.devices) return banner(x.error, 'err');
+      phoneState = x;
+      if (view === 'phone-device' && !phoneFind()) {
+        pop();
+        if (x.error) idx = 0; // what is left to do comes first
+        draw();
+      } else if (view === 'phone' || view === 'phone-device') {
+        build();
+        draw();
+      }
+      if (x.error) banner(x.error, 'err');
+      else if (done) banner(done, 'ok');
+    },
+    function () {
+      banner('Could not reach the service. Check the remote again.', 'err');
+    }
   );
+}
+function openDevice(id) {
+  phoneDevice = id;
+  push('phone-device');
+}
+function phoneDeviceRows() {
+  var d = phoneFind(),
+    all = (phoneState && phoneState.permissions) || {};
+  if (!d) {
+    rows.push({ label: 'Back', fn: pop });
+    return;
+  }
+  Object.keys(all).forEach(function (p) {
+    var on = d.permissions.indexOf(p) >= 0;
+    rows.push({
+      label: all[p],
+      sub: on ? 'allowed' : 'no',
+      info: { t: d.name, d: phoneHelp(p) },
+      fn: function () {
+        var next = d.permissions.filter(function (x) {
+          return x !== p;
+        });
+        phoneCall({ op: 'device', id: d.id, permissions: on ? next : next.concat(p) });
+      },
+    });
+  });
+  rows.push({ sep: 1 });
+  PHONE_TERMS.forEach(function (t) {
+    rows.push({
+      label: t[1],
+      sub: t[0] === 'session' ? '' : 'also after a restart',
+      info: {
+        t: 'How long',
+        d: 'The time starts now. ' + d.name + ' has ' + phoneLeft(d.expires).replace(' left', '') + ' left at the moment.',
+      },
+      fn: function () {
+        phoneCall({ op: 'device', id: d.id, term: t[0] }, t[1] + ', from now');
+      },
+    });
+  });
+  rows.push({ sep: 1 });
+  rows.push({
+    label: 'Revoke access',
+    info: { t: d.name, d: 'Its access ends at once. It needs a new QR code to come back.' },
+    fn: function () {
+      phoneCall({ op: 'revoke', id: d.id }, 'Access revoked');
+    },
+  });
+  rows.push({ label: 'Back', fn: pop });
+}
+function phoneHelp(p) {
+  return {
+    navigate: 'Arrows, OK, Back, Home and Switch, in Calm and in the Switch panel only.',
+    type: 'Text typed on the device appears in Find on the TV.',
+    open: 'The apps of the dock appear as buttons on the device.',
+    volume: 'Louder, quieter and mute.',
+    media: 'Play, pause and stop in the app on screen.',
+    inputs: 'Change to a connected HDMI device.',
+    power: 'Turns the TV off after a second tap on the device.',
+    control:
+      'The buttons of the remote in every app, also in LG’s settings. Only not in this manager and the Homebrew Channel. Allow it for people you would give the remote to.',
+    preview:
+      'A small picture of the screen, at most every two seconds. The TV shows a notice when somebody looks. No picture while codes or settings are on screen. Protected films stay black.',
+    settings: 'Dock, icons, names, theme and shortcuts of Home, with export and restore.',
+  }[p];
+}
+function phoneRows() {
+  if (view === 'phone-device') {
+    phoneDeviceRows();
+    return true;
+  }
+  if (view !== 'phone') return false;
+  var list = (phoneState && phoneState.devices) || [],
+    wrong = phoneState && phoneState.error;
+  // until the TV could save or read it, also when this screen is opened again
+  if (wrong) {
+    rows.push({
+      label: 'Try again',
+      sub: phoneState.unsaved ? 'a change is not saved' : 'the devices cannot be read',
+      info: { t: phoneState.unsaved ? 'Not saved yet' : 'Not read yet', d: wrong },
+      fn: function () {
+        phoneCall(null, phoneState.unsaved ? 'Saved' : '');
+      },
+    });
+    rows.push({ sep: 1 });
+  }
+  rows.push({
+    label: list.length ? 'Pair another device' : 'Pair a phone',
+    sub: list.length || wrong ? '' : 'off · scan a QR code',
+    info: {
+      t: 'Pair a phone or a computer',
+      d: 'It controls Home, Switch and Find from your private network. A new device has these three permissions for eight hours. Choose it here afterwards to allow more or a longer time.',
+    },
+    fn: pairPhone,
+  });
+  list.forEach(function (d) {
+    rows.push({
+      label: d.name,
+      sub: phoneLeft(d.expires),
+      info: {
+        t: d.name,
+        d:
+          'May do: ' +
+          (d.permissions
+            .map(function (p) {
+              var t = phoneState.permissions[p];
+              return t.charAt(0).toLowerCase() + t.slice(1);
+            })
+            .join(', ') || 'nothing') +
+          '. Choose it to change this or to revoke its access.',
+      },
+      fn: function () {
+        openDevice(d.id);
+      },
+    });
+  });
+  if (list.length || wrong)
+    rows.push({
+      label: 'Turn off and revoke access',
+      sub: list.length > 1 ? list.length + ' devices' : '',
+      info: { t: 'End all access', d: 'Disconnects every device and closes the network port at once.' },
+      fn: stopPhone,
+    });
   rows.push({ label: 'Back', fn: pop });
   return true;
 }
@@ -91,10 +228,10 @@ function approvePhone() {
   api('/api/phone', { op: 'approve', confirmation: phoneCode }).then(
     function (x) {
       if (n !== phoneRound) return;
-      if (x.paired) {
+      if (x.device) {
         phoneState = x;
         closeShare();
-        banner('Paired for up to eight hours. Press Home on the phone.', 'ok');
+        banner('Paired for eight hours. Press Home on the phone.', 'ok');
       } else {
         phoneApproving = false;
         $('sharemsg').textContent = x.error || 'Could not approve. Press Back and try again.';
@@ -126,21 +263,18 @@ function pairPhone() {
     api('/api/phone').then(
       function (x) {
         if (!current()) return;
-        if (x.paired || !x.pairing) {
+        if (!x.pairing) {
           phoneState = x;
           closeShare();
-          banner(
-            x.paired ? 'Paired for up to eight hours. Press Home on the phone.' : 'Pairing expired. Try again.',
-            x.paired ? 'ok' : 'err'
-          );
+          banner('Pairing expired. Try again.', 'err');
         } else {
           if (x.confirmation && !phoneCode) {
             phoneCode = x.confirmation;
             $('qr').width = 1;
             $('qrbox').style.visibility = 'hidden';
-            $('share').querySelector('h2').textContent = 'Allow this phone?';
+            $('share').querySelector('h2').textContent = 'Allow this ' + (x.kind && x.kind !== 'Phone' ? x.kind : 'phone') + '?';
             $('share').querySelector('ol').innerHTML =
-              '<li>Check that the same code appears on your phone.</li><li>Only if the codes match, press <b>OK</b> on the remote.</li><li>Press <b>Back</b> to cancel. Access lasts up to eight hours.</li>';
+              '<li>Check that the same code appears on your phone.</li><li>Only if the codes match, press <b>OK</b> on the remote.</li><li>It may then use Home, Switch, Find and the dock for eight hours. Press <b>Back</b> to cancel.</li>';
             $('sharemsg').textContent = 'Phone confirmation code';
             $('shareurl').textContent = phoneCode;
             $('shareclose').textContent = 'OK · Allow this phone';

@@ -3,13 +3,14 @@
 // drops after the headers (Node emits 'aborted' on the response, not an error), a server that never answers, a file that is too
 // large, and gzip (announced by the server or only recognisable by its first bytes, an address ending in .gz).
 //   read(url, opts)          -> {status, headers, body: Buffer, url}
-//   open(url, opts)          -> a readable stream of the body (for large files that are read line by line)
-//   toFile(url, file, opts)  -> {sha256} of what was written
+//   pieces(url, opts, take)  -> {status, headers, url} at the end of the body. take(piece) gets it as it comes, for what is too large to
+//                               keep: the next piece waits for a promise it returns, and an error it throws ends the download
+//   toFile(url, file, opts)  -> {sha256} of what was written. It has no limit of its own: neither totalMs nor maxBytes
 // Options: headers, method, body (sent as is, or JSON for an object), idleMs (no data for this long: 'timed out', default 20 s),
 // totalMs (the whole request, default none), maxBytes, redirects (how many to follow, default 5; never for a POST), allowHttp
 // (default true), insecure (accept any TLS certificate), refuseLocal (refuse addresses of the TV itself), anyStatus (resolve with
 // any status instead of rejecting what is not 200), statusText(status) for the message of a refused status, unzip: 'header'
-// (default) or 'sniff' (also unpack a body that starts like gzip). Errors carry .code: url, http, local, redirects, status (with
+// (default) or 'sniff' (also unpack a body that starts like gzip), quiet (the path is a secret: only the host is noted for the report). Errors carry .code: url, http, local, redirects, status (with
 // .status), lost, timeout, big.
 const http = require('http'),
   https = require('https'),
@@ -28,8 +29,9 @@ function fail(message, code, status) {
 }
 const LOCAL = /^(localhost|127\.|0\.0\.0\.0|\[?::1\]?$)/i;
 
-// one request with its redirects; resolves {res, url} once a response with the wanted status has its headers
-function connect(url, o, hops) {
+// one request with its redirects; resolves {res, url} once a response with the wanted status has its headers. An answer that is of no use is
+// closed: it may never end. now.req is the request that is on its way, for who gives up before that; with now.over no other one follows
+function connect(url, o, now, hops) {
   return new Promise((resolve, reject) => {
     let u;
     try {
@@ -51,20 +53,29 @@ function connect(url, o, hops) {
     }
     const opts = { method, headers, timeout: o.idleMs || 20000 };
     if (o.insecure) opts.rejectUnauthorized = false;
-    diag.note('request', method + ' ' + u.protocol + '//' + u.host + u.pathname);
+    diag.note('request', method + ' ' + u.protocol + '//' + u.host + (o.quiet ? '/...' : u.pathname));
     const req = nc.request(u.protocol === 'https:' ? https : http, u, opts, res => {
       const st = res.statusCode;
+      if (now.over) return req.destroy();
       if (st >= 300 && st < 400 && res.headers.location && method === 'GET' && o.redirects !== 0) {
-        res.resume();
+        req.destroy();
         if ((hops || 0) >= (o.redirects === undefined ? 5 : o.redirects)) return reject(fail('too many redirects', 'redirects'));
-        return resolve(connect(new URL(res.headers.location, u).toString(), o, (hops || 0) + 1));
+        // an error thrown here would be nobody's: it would end the service
+        let next;
+        try {
+          next = new URL(res.headers.location, u).toString();
+        } catch (_) {
+          return reject(fail('sent on to an address that is not valid', 'url'));
+        }
+        return resolve(connect(next, o, now, (hops || 0) + 1));
       }
       if (st !== 200 && !o.anyStatus) {
-        res.resume();
+        req.destroy();
         return reject(fail(o.statusText ? o.statusText(st) : 'HTTP ' + st, 'status', st));
       }
       resolve({ res, url: u.toString(), req });
     });
+    now.req = req;
     req.on('timeout', () => req.destroy(fail('timed out', 'timeout')));
     req.on('error', reject);
     req.end(data || undefined);
@@ -85,21 +96,28 @@ function bodyOf(res, o) {
     if (String(res.headers['content-encoding'] || '').toLowerCase() === 'gzip') return resolve(gunzip());
     res.on('aborted', () => res.emit('error', lost()));
     if (o.unzip !== 'sniff') return resolve(res);
-    // look at the first bytes: 1f 8b is gzip
+    // look at the first bytes: 1f 8b is gzip. They may come one at a time: after 1f alone the next one decides
+    let head = Buffer.alloc(0);
     const onErr = e => reject(e);
     res.once('error', onErr);
-    // an empty body ends before any data: hand on a stream that has already ended, so a reader sees its end
-    res.once('end', () => {
-      const empty = new (require('stream').PassThrough)();
-      empty.end();
-      resolve(empty);
-    });
-    res.once('data', first => {
+    // a body that ends before that: hand on a stream that has already ended, so a reader sees its end
+    const onEnd = () => {
+      const all = new (require('stream').PassThrough)();
+      all.end(head);
+      resolve(all);
+    };
+    const onData = piece => {
+      head = Buffer.concat([head, piece]);
+      if (head.length === 1 && head[0] === 0x1f) return;
       res.pause();
-      res.unshift(first);
+      res.removeListener('data', onData);
+      res.removeListener('end', onEnd);
       res.removeListener('error', onErr);
-      resolve(first.length > 1 && first[0] === 0x1f && first[1] === 0x8b ? gunzip() : res);
-    });
+      res.unshift(head);
+      resolve(head[0] === 0x1f && head[1] === 0x8b ? gunzip() : res);
+    };
+    res.on('end', onEnd);
+    res.on('data', onData);
   });
 }
 
@@ -121,55 +139,68 @@ function within(p, ms, message) {
   });
 }
 
-function read(url, opts) {
+function pieces(url, opts, take) {
   const o = opts || {};
-  let conn = null;
-  const work = connect(url, o).then(
-    c =>
-      new Promise((resolve, reject) => {
-        conn = c;
-        bodyOf(c.res, o).then(s => {
-          const b = [];
+  const now = { req: null, over: false };
+  let conn = null,
+    body = null;
+  const work = connect(url, o, now)
+    .then(c => {
+      conn = c;
+      return bodyOf(c.res, o);
+    })
+    .then(
+      s =>
+        new Promise((resolve, reject) => {
+          body = s;
           let n = 0,
             ended = false;
+          const stop = e => {
+            now.over = true;
+            reject(e);
+          };
           s.on('data', chunk => {
+            if (now.over) return;
             n += chunk.length;
-            if (o.maxBytes && n > o.maxBytes) {
-              reject(fail(o.bigText || 'the file is too large', 'big'));
-              s.destroy();
-              return c.req.destroy();
+            if (o.maxBytes && n > o.maxBytes) return stop(fail(o.bigText || 'the file is too large', 'big'));
+            let wait;
+            try {
+              wait = take(chunk);
+            } catch (e) {
+              return stop(e);
             }
-            b.push(chunk);
+            if (!wait) return;
+            s.pause();
+            wait.then(() => s.resume(), stop);
           });
           s.on('end', () => {
             ended = true;
-            resolve({ status: c.res.statusCode, headers: c.res.headers, body: Buffer.concat(b), url: c.url });
+            resolve({ status: conn.res.statusCode, headers: conn.res.headers, url: conn.url });
           });
-          s.on('error', reject);
+          s.on('error', stop);
           s.on('close', () => {
-            if (!ended) reject(fail('the connection was closed', 'lost'));
+            if (!ended) stop(fail('the connection was closed', 'lost'));
           });
-        }, reject);
-      })
-  );
+          s.resume(); // bodyOf stopped it to look at its first bytes
+        })
+    );
   return within(work, o.totalMs, o.totalText).catch(e => {
-    if (conn) {
-      try {
-        conn.req.destroy();
-      } catch (_) {}
-    }
+    now.over = true;
+    // both: what is unpacked goes on after its download has ended
+    if (body) body.destroy();
+    if (now.req) now.req.destroy();
     throw e;
   });
 }
 
-function open(url, opts) {
-  const o = opts || {};
-  return connect(url, o).then(c => bodyOf(c.res, o));
+function read(url, opts) {
+  const b = [];
+  return pieces(url, opts, chunk => void b.push(chunk)).then(r => Object.assign(r, { body: Buffer.concat(b) }));
 }
 
 function toFile(url, file, opts) {
   const o = opts || {};
-  const work = connect(url, o).then(
+  return connect(url, o, { req: null, over: false }).then(
     c =>
       new Promise((resolve, reject) => {
         bodyOf(c.res, o).then(s => {
@@ -178,23 +209,22 @@ function toFile(url, file, opts) {
           let n = 0;
           s.on('data', chunk => {
             n += chunk.length;
-            if (o.maxBytes && n > o.maxBytes) {
-              reject(fail(o.bigText || 'the file is too large', 'big'));
-              s.destroy();
-              c.req.destroy();
-            } else h.update(chunk);
+            h.update(chunk);
           });
           s.on('error', e => {
             w.destroy();
+            c.req.destroy(); // not gzip after all, for example
             reject(e);
           });
           s.pipe(w);
           w.on('finish', () => resolve({ sha256: h.digest('hex'), bytes: n }));
-          w.on('error', reject);
+          w.on('error', e => {
+            c.req.destroy(); // no room, for example: the rest is of no use
+            reject(e);
+          });
         }, reject);
       })
   );
-  return within(work, o.totalMs, o.totalText);
 }
 
-module.exports = { read, open, toFile, within, fail };
+module.exports = { read, pieces, toFile, within, fail };

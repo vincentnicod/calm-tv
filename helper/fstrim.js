@@ -154,4 +154,4 @@ function create(ctx) {
   return { name: 'fstrim', paths: ['/api/trim'], handle, start, status, check, once };
 }
 
-module.exports = { create, partitions, trimmed, discard, WEEK, DELAY };
+module.exports = { create, partitions, trimmed, discard };

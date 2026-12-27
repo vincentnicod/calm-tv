@@ -383,8 +383,7 @@ function appMenu(a) {
       'for now, without a restart': 'tijdelijk, zonder herstart',
       'Switch now': 'Nu wisselen',
       'about a minute': 'ongeveer een minuut',
-      'Switching to LG Home... Come back with the Calm TV app or a restart.':
-        'Naar LG Home… Terug met de app Calm TV of een herstart.',
+      'Switching to LG Home... Come back with the Calm TV app or a restart.': 'Naar LG Home… Terug met de app Calm TV of een herstart.',
       'Could not switch': 'Wisselen mislukt',
     },
     es: {

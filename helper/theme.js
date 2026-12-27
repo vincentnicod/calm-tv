@@ -171,7 +171,7 @@ const AURORE = {
 const ORIGINAL = {
   name: 'Original',
   author: 'lasharor',
-  description: 'The original Calm TV look: the large name of the focused app, four wide dock tiles and ten columns under them.',
+  description: 'The first look: the large name of the focused app, four wide dock tiles and ten columns under them.',
 };
 const BUILTINS = { [DEFAULT_ID]: PAYSAGE, verre: VERRE, editorial: EDITORIAL, lin: LIN, aurore: AURORE, calm: CALM, original: ORIGINAL };
 const builtin = id => Object.prototype.hasOwnProperty.call(BUILTINS, id);
@@ -271,6 +271,11 @@ function create(ctx) {
   const resolved = () => {
     const c = cur();
     return resolve(load()[c.id], c.accent);
+  };
+  // what can be chosen without a download
+  const installed = () => {
+    const all = load();
+    return Object.keys(all).map(id => ({ id, name: String(all[id].name || id).slice(0, 40) }));
   };
   const save = o =>
     ctx.config.update('theme', c => {
@@ -488,6 +493,6 @@ function create(ctx) {
     const t = setTimeout(startup, 8000);
     if (t.unref) t.unref();
   }
-  return { name: 'theme', prefix: '/api/theme/', handle, resolved, list, install, refreshCatalogue, preview };
+  return { name: 'theme', prefix: '/api/theme/', handle, resolved, installed, list, install, refreshCatalogue, preview };
 }
 module.exports = { create, normalize, SCHEMA, DEFAULTS, imageOk, ID, resolve, BUILTINS };

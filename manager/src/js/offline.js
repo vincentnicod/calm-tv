@@ -48,11 +48,11 @@ function offlineCheck() {
 function offlineUpdate() {
   if (!upd) return;
   banner('Updating to ' + upd.updateTo + '\u2026', 'work');
-  rootExec('rm -f /tmp/calmtv-selfupdate.log; nohup node ' + SVC + '/helper/selfupdate.js install > /tmp/calmtv-selfupdate.log 2>&1 &').then(
-    function () {
-      pollUpdate(0);
-    }
-  );
+  rootExec(
+    'rm -f /tmp/calmtv-selfupdate.log; nohup node ' + SVC + '/helper/selfupdate.js install > /tmp/calmtv-selfupdate.log 2>&1 &'
+  ).then(function () {
+    pollUpdate(0);
+  });
 }
 function pollUpdate(n) {
   rootExec('tail -n 3 /tmp/calmtv-selfupdate.log 2>/dev/null').then(function (m) {

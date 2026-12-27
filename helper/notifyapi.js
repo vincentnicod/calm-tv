@@ -19,7 +19,11 @@ function create(ctx) {
     tokenPage = null; // tokenPage: { path, until }, a page that shows the token, for a phone that scans the QR code in the manager
   const fails = new Map(),
     hits = new Map();
-  const cfg = () => Object.assign({}, DEFAULTS, config.get().notifyApi || {});
+  // read in the listener's callback, where nothing may throw, so also what somebody wrote in config.json by hand has the right shape
+  const cfg = () => {
+    const n = Object.assign({}, DEFAULTS, config.get().notifyApi || {});
+    return Object.assign(n, { token: String(n.token || ''), allow: [].concat(n.allow || []) });
+  };
   const save = n =>
     config.update('notifications', c => {
       c.notifyApi = n;
@@ -84,6 +88,7 @@ function create(ctx) {
     if (req.method !== 'POST' || req.url.split('?')[0] !== '/notify') return send(404, { error: 'POST /notify with a JSON body' });
     let body = '',
       big = false;
+    req.setEncoding('utf8');
     req.on('data', c => {
       body += c;
       if (body.length > MAX_BODY) {

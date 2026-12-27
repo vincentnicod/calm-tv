@@ -204,12 +204,14 @@ function transcribe(pcm) {
     let out = '',
       err = '';
     const t = setTimeout(() => ch.kill('SIGKILL'), 45000);
-    ch.stdout.on('data', d => (out += d));
-    ch.stderr.on('data', d => (err += d));
     ch.on('error', e => {
       clearTimeout(t);
       reject(e);
     });
+    if (!ch.stdout) return; // not started, see diag.js
+    ch.stdout.setEncoding('utf8');
+    ch.stdout.on('data', d => (out += d));
+    ch.stderr.on('data', d => (err += d));
     ch.on('close', code => {
       clearTimeout(t);
       code === 0
@@ -237,7 +239,8 @@ const WINDOW = (RATE / 10) * 2,
   SPEECH_LEVEL = 300,
   QUIET_AFTER = 12,
   WAIT_WINDOWS = 70,
-  MAX_WINDOWS = 150;
+  MAX_WINDOWS = 150,
+  LISTEN_MS = 30000; // twelve seconds to open, fifteen of sound, and some more
 function capture() {
   return new Promise((resolve, reject) => {
     const stream = cp.spawn(
@@ -257,6 +260,7 @@ function capture() {
       if (done) return;
       done = true;
       clearInterval(retry);
+      clearTimeout(most);
       try {
         sock && sock.destroy();
       } catch (_) {}
@@ -267,6 +271,8 @@ function capture() {
       resolve(started < 0 ? null : Buffer.concat(chunks).slice(Math.max(0, (started - 3) * WINDOW))); // a little lead-in before the first word
     };
     stream.on('error', finish);
+    // a microphone that sends nothing, or stops in the middle, never closes the stream: what is there by then counts
+    const most = setTimeout(() => finish(windows ? undefined : new Error('the microphone sent no sound')), ctx.listenMs || LISTEN_MS);
     const t0 = Date.now();
     let got = false;
     const connect = () => {
@@ -563,16 +569,21 @@ function startPair() {
       res.writeHead(c, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       res.end(html);
     };
+    // a browser keeps its connection, and that one still asks after the page was closed
+    const closed = () => !pair || pair.token !== token || Date.now() >= pair.until;
+    if (closed()) return send(403, 'This page is closed.');
     if (++hits > 120) return send(429, 'Too many requests');
     const p = req.url.split('?')[0];
     if (req.method === 'GET' && p === '/' + token) return send(200, pairPage('', false, list, token));
     if (req.method === 'POST' && p === '/' + token + '/save') {
       let b = '';
+      req.setEncoding('utf8');
       req.on('data', c => {
         b += c;
         if (b.length > 16384) req.destroy();
       });
       req.on('end', () => {
+        if (closed()) return send(403, 'This page is closed.');
         const f = new URLSearchParams(b),
           set = {
             llm: { model: f.get('model') || '', system: f.get('system') || '', enabled: f.get('enabled') === '1' },
@@ -583,7 +594,13 @@ function startPair() {
         if (f.get('key')) set.llm.key = f.get('key');
         if (f.get('token')) set.token = f.get('token');
         if (!set.url) set.url = '';
-        const err = applySet(set);
+        let err;
+        try {
+          err = applySet(set);
+        } catch (e) {
+          console.error('voice: the settings could not be saved: ' + (e.code || e.message));
+          return send(500, pairPage(web.NOT_SAVED, false, list, token));
+        }
         if (err) return send(400, pairPage(err, false, list, token));
         pairedAt = Date.now();
         send(200, pairPage('Saved. You can close this page.', true, [], token));

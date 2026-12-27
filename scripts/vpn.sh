@@ -186,7 +186,10 @@ down() {
       i=$((i + 1))
       sleep 0.1
     done
-    running && pkill -9 -f "[w]ireguard-go $IF"
+    if running; then
+      pkill -9 -f "[w]ireguard-go $IF"
+      for i in 1 2 3 4 5 6 7 8 9 10; do running || break; sleep 0.1; done
+    fi
   fi
   ip link del $IF 2>/dev/null
   rm -f "$SOCK"

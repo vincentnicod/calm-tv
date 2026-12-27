@@ -180,6 +180,20 @@ async function haAgents() {
     .map(e => ({ id: e.entity_id, name: String((e.attributes && e.attributes.friendly_name) || e.entity_id).slice(0, 80) }));
 }
 
+// ---- scenes and scripts, for the named actions (actions.js)
+async function haScenes() {
+  const all = await haCall(haCfg(), '/api/states', undefined, 8000);
+  return (Array.isArray(all) ? all : [])
+    .filter(e => e && /^(?:scene|script)\.[a-z0-9_]+$/.test(e.entity_id || ''))
+    .map(e => ({ id: e.entity_id, name: String((e.attributes && e.attributes.friendly_name) || e.entity_id).slice(0, 60) }))
+    .sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
+}
+async function haRun(id) {
+  const h = haCfg();
+  if (!haReady(h)) throw new Error('Home Assistant is not set up');
+  await haCall(h, '/api/services/' + id.split('.')[0] + '/turn_on', { entity_id: id }, 10000);
+}
+
 // ---- models of OpenRouter: a short list for the TV, everything for the phone ----
 let modelCache = null;
 const MAJOR = ['anthropic', 'openai', 'google', 'meta-llama', 'mistralai', 'deepseek', 'qwen', 'x-ai'];
@@ -246,6 +260,8 @@ module.exports = {
   askHa,
   haTest,
   haAgents,
+  haScenes,
+  haRun,
   models,
   forget,
   forgetHa,

@@ -12,4 +12,8 @@ if [ "$1" = __quick ]; then
   curl -s -m 4 -X POST -H 'content-type: application/json' -d '{"open":"quick"}' http://127.0.0.1:8765/api/quick </dev/null >/dev/null 2>&1
   exit 0
 fi
+case "$1" in __*)
+  curl -s -m 4 -X POST -H 'content-type: application/json' -d "{\"run\":\"$1\"}" http://127.0.0.1:8765/api/press </dev/null >/dev/null 2>&1
+  exit 0 ;;
+esac
 luna-send -n 1 -w 3000 luna://com.webos.applicationManager/launch "{\"id\":\"$1\"}" </dev/null >/dev/null 2>&1

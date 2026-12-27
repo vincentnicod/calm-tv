@@ -1,0 +1,18 @@
+{
+  "version": "1.10.0",
+  "switchAvailable": true,
+  "apps": [
+    {"id":"example.jp","title":"日本のテレビ"},
+    {"id":"example.kr","title":"한국 방송"},
+    {"id":"example.cn","title":"中文电视"},
+    {"id":"example.ar","title":"قناة الأخبار 24"},
+    {"id":"example.ru","title":"Новости"},
+    {"id":"example.he","title":"חדשות TV"},
+    {"id":"example.gr","title":"Ελλάδα"},
+    {"id":"example.mix","title":"Sushi 寿司 Live"}
+  ],
+  "config": {
+    "dock":["example.jp","example.kr","example.ar","example.ru","example.he"],
+    "options":{"liveTv":true}
+  }
+}

@@ -13,12 +13,13 @@
 // options.closePreloaded (older versions: app ids to close once after boot) still works: an app on it is a disabled one.
 //   GET  /api/preload                             the policy as the TV has it, with the saved choices
 //   POST /api/preload {id, enabled, mode, type}   any of the three: saved and set at once, without closing a running app
-//   POST /api/preload {id, reset: true}           back to what the TV had at its boot
-const fs = require('fs'),
-  os = require('os'),
+//   POST /api/preload {id, reset: true}           back to what LG had set; a note says so when that is not known
+const os = require('os'),
   path = require('path');
 const web = require('./web');
 const paths = require('./paths');
+const store = require('./store'),
+  guard = require('./guard');
 
 const SVC = 'luna://com.webos.service.preloadmanager/';
 const MODES = ['partial', 'semi-full', 'full', 'criu'];
@@ -72,49 +73,84 @@ function create(ctx) {
     }
   };
 
-  // what each app had before the service changed anything: the file kept by the first reading ever (or the older one of /tmp). It is
-  // marked with the firmware it was read on (the key "@firmware" is a mark, never an id); after a firmware update it is dropped, so the next reading takes
-  // LG's new policy and Reset does not go back to the old values.
+  // What each app had before the service changed anything, from its first reading. It is on the disk before that app is changed. base() gives what
+  // is on the disk, and why the rest could not be added: an app that has its entry can be changed all the same. When the file cannot be read, it
+  // throws, and nothing is changed. An app that LG adds later is added; one that is away for a while stays. The key "@firmware" says which
+  // firmware it was read on: after an update LG's values are read again, and the file is replaced by them.
+  // What the TV has may be our own value, when nobody wrote down what it had before: it is what was chosen here, or the record is from a version
+  // (no "@version") that forgot to add apps. Such values are kept under "@ours", {id: {boot, set: [values]}}, and are not called LG's until the TV
+  // has something that we did not set, or has started again: then LG has set its own, and this is read before a choice is set.
+  // (A key with an @ is never an app id, and older versions ignore it.)
+  const same = (a, w) => a.enabled === w.enabled && a.mode === w.mode && a.type === w.type;
+  const value = a => ({ enabled: a.enabled, mode: a.mode, type: a.type });
+  const refused = (what, e) =>
+    new Error('The TV cannot ' + what + " LG's own values at the moment (" + (e.code || e.message) + '). Nothing was changed, try again');
+  const boot = ctx.boot || guard.started;
+  function keep(b) {
+    try {
+      store.write(baseFile, JSON.stringify(b)); // half of it would make our values look like LG's
+    } catch (e) {
+      throw refused('write down', e);
+    }
+  }
+  const load = f => {
+    try {
+      return store.read(f, x => store.isObject(x) && Object.keys(x).length > 0) || null;
+    } catch (e) {
+      throw refused('read', e);
+    }
+  };
+  // this value is, or is about to be, ours
+  function mark(b, id, w) {
+    const ours = (b['@ours'] = b['@ours'] || {}),
+      o = ours[id] && ours[id].boot === boot() ? ours[id] : { boot: boot(), set: [] };
+    if (o.set.some(v => same(v, w))) return false;
+    ours[id] = { boot: o.boot, set: o.set.concat(value(w)) };
+    return true;
+  }
   function base(apps) {
-    const load = f => {
-      try {
-        const x = JSON.parse(fs.readFileSync(f, 'utf8'));
-        return x && typeof x === 'object' && Object.keys(x).length ? x : null;
-      } catch (_) {
-        return null;
-      }
-    };
-    const save = b => {
-      try {
-        fs.writeFileSync(baseFile, JSON.stringify(b));
-      } catch (_) {}
-    };
-    const fw = firmware();
-    let b = load(baseFile),
-      stale = false;
-    if (b && fw && b['@firmware'] && b['@firmware'] !== fw) {
-      console.log('preload: the firmware changed (' + b['@firmware'] + ' to ' + fw + "), LG's policy is read again");
-      try {
-        fs.unlinkSync(baseFile);
-      } catch (_) {}
-      b = null;
-      stale = true; // the older file of /tmp is as old as the dropped one
+    const fw = firmware(),
+      s = saved(),
+      there = load(baseFile),
+      old = !!(there && fw && there['@firmware'] && there['@firmware'] !== fw);
+    let b = there;
+    if (old) {
+      console.log('preload: the firmware changed (' + there['@firmware'] + ' to ' + fw + "), LG's policy is read again");
+      b = { '@version': 2, '@ours': there['@ours'] };
+    } else if (!b) {
+      b = load(oldFile);
+      if (!b || (fw && b['@firmware'] && b['@firmware'] !== fw)) b = { '@version': 2 };
     }
-    if (b) {
-      if (fw && !b['@firmware']) save(Object.assign({}, b, { '@firmware': fw })); // a file from before the mark: this firmware
-      return b;
+    const next = JSON.parse(JSON.stringify(b)),
+      older = next['@version'] !== 2 && !!boot();
+    if (!store.isObject(next['@ours'])) delete next['@ours'];
+    let changed = b !== there;
+    apps.forEach(a => {
+      if (next[a.id]) return;
+      const o = (next['@ours'] || {})[a.id];
+      const ours = o ? o.boot === boot() && o.set.some(v => same(a, v)) : older || (s[a.id] && same(a, want(a, s[a.id])));
+      if (ours) return void (changed = mark(next, a.id, a) || changed);
+      next[a.id] = value(a);
+      if (o) delete next['@ours'][a.id];
+      changed = true;
+    });
+    if (next['@ours'] && !Object.keys(next['@ours']).length) delete next['@ours'];
+    if (next['@version'] !== 2 || (fw && next['@firmware'] !== fw)) changed = true;
+    next['@version'] = 2;
+    if (fw) next['@firmware'] = fw; // also a file from before the mark: this firmware
+    if (!changed) return { lg: next, error: '' };
+    try {
+      keep(next);
+      return { lg: next, error: '' };
+    } catch (e) {
+      return { lg: old ? {} : there || {}, error: e.message };
     }
-    b = stale ? null : load(oldFile);
-    if (b) {
-      if (fw) b['@firmware'] = fw;
-      save(b);
-      return b;
-    }
-    b = {};
-    apps.forEach(a => (b[a.id] = { enabled: a.enabled, mode: a.mode, type: a.type }));
-    if (fw) b['@firmware'] = fw;
-    save(b);
-    return b;
+  }
+  // before this value is set for this app: what LG had is on the disk, or it is written down that nobody knows it
+  function ready(b, id, w) {
+    if (b.lg[id]) return;
+    if (b.error) throw new Error(b.error);
+    if (mark(b.lg, id, w)) keep(b.lg);
   }
 
   // the choices: options.preloadPolicy, and the ids of the older closePreloaded as disabled
@@ -135,7 +171,6 @@ function create(ctx) {
     if (c && TYPES.indexOf(c.type) >= 0) w.type = c.type;
     return w;
   }
-  const same = (a, w) => a.enabled === w.enabled && a.mode === w.mode && a.type === w.type;
 
   async function push(app, w) {
     const r = await luna(SVC + 'setPreloadPolicy', {
@@ -156,14 +191,25 @@ function create(ctx) {
       if (!Object.keys(s).length) return { changed: [], closed: [] };
       const p = await read();
       if (p.error) return { changed: [], closed: [], error: p.error };
-      base(p.apps);
+      let b;
+      try {
+        b = base(p.apps);
+      } catch (e) {
+        return { changed: [], closed: [], error: e.message };
+      }
       const changed = [];
       let error = '';
       for (const a of p.apps) {
         if (!s[a.id] || a.managed || !a.allowed) continue;
         const w = want(a, s[a.id]);
         if (!same(a, w)) {
-          const e = await push(a, w);
+          let e = '';
+          try {
+            ready(b, a.id, w);
+            e = await push(a, w);
+          } catch (x) {
+            e = x.message;
+          }
           if (e) error = e;
           else changed.push(a.id);
         }
@@ -173,11 +219,19 @@ function create(ctx) {
     });
   }
 
-  async function status(error) {
+  // done: a change that was made, so what other apps wait for is not said as if it had failed
+  async function status(error, done) {
     const p = await read();
     if (p.error) return { available: false, error: p.error, apps: [], modes: MODES, types: TYPES };
-    const b = base(p.apps),
-      s = saved();
+    const s = saved();
+    let b = {};
+    try {
+      const at = base(p.apps);
+      b = at.lg;
+      if (!done) error = error || at.error;
+    } catch (e) {
+      error = error || e.message;
+    }
     return Object.assign(
       {
         available: true,
@@ -198,6 +252,7 @@ function create(ctx) {
     if (b.mode !== undefined && MODES.indexOf(b.mode) < 0) return web.json(res, { error: 'mode must be one of ' + MODES.join(', ') }, 400);
     if (b.type !== undefined && TYPES.indexOf(b.type) < 0) return web.json(res, { error: 'type must be one of ' + TYPES.join(', ') }, 400);
     if (b.enabled !== undefined && typeof b.enabled !== 'boolean') return web.json(res, { error: 'enabled must be true or false' }, 400);
+    let info = '';
     const result = await queue(async () => {
       const p = await read();
       if (p.error) return p.error;
@@ -205,24 +260,42 @@ function create(ctx) {
       if (!app) return 'the TV has no preload policy for ' + b.id;
       if (!app.allowed) return 'LG does not allow ' + b.id + ' to be preloaded on this TV';
       if (app.managed) return 'LG manages the preloading of ' + b.id + ' itself';
-      const original = base(p.apps)[b.id]; // a first direct POST must capture the original policy before writing it
-      const w = b.reset === true ? original || want(app) : want(app, b);
-      const e = await push(app, w);
+      const back = b.reset === true;
+      let w,
+        known = true;
+      try {
+        const at = base(p.apps),
+          lg = at.lg[b.id];
+        known = !!lg;
+        w = !back ? want(app, b) : lg ? value(lg) : value(app);
+        ready(at, b.id, w);
+      } catch (e) {
+        return e.message;
+      }
+      const e = same(app, w) ? '' : await push(app, w);
       if (e) return e;
-      config.update('manager', c => {
-        c.options = c.options || {};
-        const pp = Object.assign({}, c.options.preloadPolicy);
-        if (b.reset === true) delete pp[b.id];
-        else pp[b.id] = w;
-        c.options.preloadPolicy = pp;
-        // the older list would disable it again
-        if (b.reset === true && Array.isArray(c.options.closePreloaded))
-          c.options.closePreloaded = c.options.closePreloaded.filter(x => x !== b.id);
-      });
+      try {
+        config.update('manager', c => {
+          c.options = c.options || {};
+          const pp = Object.assign({}, c.options.preloadPolicy);
+          if (back) delete pp[b.id];
+          else pp[b.id] = w;
+          c.options.preloadPolicy = pp;
+          // the older list would disable it again
+          if (back && Array.isArray(c.options.closePreloaded)) c.options.closePreloaded = c.options.closePreloaded.filter(x => x !== b.id);
+        });
+      } catch (x) {
+        if (!same(app, w)) await push(app, value(app)); // a change that is not saved would go unseen
+        return 'the choice could not be saved (' + (x.code || x.message) + '), try again';
+      }
+      if (!known && back)
+        info =
+          'What LG had set for this app was never written down. Your choice is forgotten. After a restart of the TV LG sets its own again.';
       return '';
     });
     syncTick();
-    web.json(res, await status(result));
+    const reply = await status(result, !result);
+    web.json(res, info ? Object.assign(reply, { note: info }) : reply);
   }
 
   // a failed read (the manager is not up yet) is tried again up to RETRIES times; the API (POST) is not retried. Where the manager does
@@ -280,4 +353,4 @@ function create(ctx) {
   return { name: 'preload', paths: ['/api/preload'], handle, start, apply, applyRetry, status, tick, ticking: () => !!ticker };
 }
 
-module.exports = { create, clean, MODES, TYPES };
+module.exports = { create, clean };

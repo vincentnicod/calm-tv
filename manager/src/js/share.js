@@ -24,9 +24,11 @@ function openShare() {
   $('shareurl').textContent = '';
   $('qrbox').style.visibility = 'hidden';
   $('sharemsg').textContent = 'Preparing the report\u2026';
-  rootExec('rm -f /tmp/calmtv-sharelog.json; nohup node ' + SVC + '/helper/sharelog.js > /tmp/calmtv-sharelog.out 2>&1 &').then(function () {
-    pollShare(0);
-  });
+  rootExec('rm -f /tmp/calmtv-sharelog.json; nohup node ' + SVC + '/helper/sharelog.js > /tmp/calmtv-sharelog.out 2>&1 &').then(
+    function () {
+      pollShare(0);
+    }
+  );
 }
 function pollShare(n) {
   if (view !== 'share') return;

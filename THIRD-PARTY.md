@@ -43,8 +43,8 @@ It runs the VPN's tunnel; our service talks to it over its control socket and is
 
 | Component | Licence | Source |
 |---|---|---|
-| wireguard-go | MIT (`LICENSE-wireguard-go-MIT.txt`) | [git.zx2c4.com/wireguard-go](https://git.zx2c4.com/wireguard-go) |
-| Go standard library and `golang.org/x/crypto`, `x/net`, `x/sys` (compiled into it) | BSD-3-Clause | [go.dev](https://go.dev/LICENSE) |
+| wireguard-go, copyright WireGuard LLC | MIT (`LICENSE-wireguard-go-MIT.txt`) | [git.zx2c4.com/wireguard-go](https://git.zx2c4.com/wireguard-go) |
+| Go standard library and `golang.org/x/crypto`, `x/net`, `x/sys` (compiled into it) | BSD-3-Clause (`LICENSE-go-BSD-3-Clause.txt`) | [go.dev](https://go.dev/LICENSE) |
 
 ## Voice (optional download)
 

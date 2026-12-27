@@ -381,7 +381,8 @@ function glyphTile(d, face, g) {
 
 /* ---------- finding the user's apps by their names (ids differ between apps and countries) ---------- */
 var IPTV_RE = /iptv|smarters|stb ?emu|siptv|ott ?(navigator|player)|televizo|tivimate|ibo ?player|stz/i,
-  TVAPP_RE = /canal ?\+|directv|joyn|kpn|magenta ?tv|meo go|molotov|movistar|orange tv|pickx|sky go|sling|stream tv|sunrise|telenet|telia|virgin tv|vodafone|waipu|xfinity|yettel|zattoo|ziggo/i;
+  TVAPP_RE =
+    /canal ?\+|directv|joyn|kpn|magenta ?tv|meo go|molotov|movistar|orange tv|pickx|sky go|sling|stream tv|sunrise|telenet|telia|virgin tv|vodafone|waipu|xfinity|yettel|zattoo|ziggo/i;
 function findApp(re, not) {
   var m = apps
     .filter(function (a) {

@@ -115,6 +115,7 @@ function memoryRows() {
         pre && pre.available
           ? function () {
               push('preload');
+              if (pre.error) banner(pre.error, 'err');
             }
           : null,
     });
@@ -201,12 +202,22 @@ function memoryRows() {
           return a.saved;
         });
         banner('Putting every app back to what LG set\u2026', 'work');
-        var next = function () {
+        // one that failed keeps its mark, and what was said about it is shown at the end
+        var error = '',
+          note = '';
+        var next = function (r) {
+          if (r) {
+            error = error || r.error || '';
+            note = note || r.note || '';
+          }
           var a = todo.shift();
-          if (a) api('/api/preload', { id: a.id, reset: true }).then(next, next);
+          if (a)
+            api('/api/preload', { id: a.id, reset: true }).then(next, function () {
+              next({ error: 'The service did not answer' });
+            });
           else
             memLoad(function () {
-              banner('Back to what LG set', '');
+              banner(error || note || 'Back to what LG set', error ? 'err' : '');
               build();
               draw();
             });

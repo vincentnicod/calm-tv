@@ -54,8 +54,8 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;colo
 #qs{position:absolute;right:64px;top:64px;width:640px;padding:44px 28px 36px;border-radius:44px;background:rgba(18,20,26,.95);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 40px 90px rgba(0,0,0,.55);display:flex;flex-direction:column;opacity:0;transform:translateX(48px);
   transition:opacity .15s linear,transform .18s ease-out}
-.v-quick #qdim{opacity:1}
-.v-quick #qs{opacity:1;transform:none;pointer-events:auto}
+.v-network #qdim,.v-quick #qdim{opacity:1}
+.v-network #qs,.v-quick #qs{opacity:1;transform:none;pointer-events:auto}
 .qh{font-size:40px;font-weight:700;padding:0 24px 28px;letter-spacing:-.01em}
 .qr{display:flex;align-items:center;height:124px;padding:0 24px;border-radius:30px;color:var(--ink)}
 .qr+.qr{margin-top:8px}
@@ -105,6 +105,10 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;colo
 #findBtn{border-radius:42px;font-size:30px;padding:16px 27px}
 #findBtn svg{width:33px;height:33px;margin-right:13px;stroke:currentColor;fill:none;stroke-width:2}
 #deck .selected{color:#101929;background:#fff}
+#under{display:flex}
+#under>*+*{margin-left:16px}
+.more{border-radius:42px;font-size:30px;padding:16px 27px}
+.more svg{width:33px;height:33px;margin-right:13px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 </style></head><body>
 <div id="dim"></div>
 <div id="wrap">
@@ -117,7 +121,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;colo
 <div id="switch"><div id="deck">
   <div class="line"><h1 id="switchTitle"></h1><span class="cut" id="switchNow"></span></div>
   <div id="strip"></div>
-  <div class="line"><div id="findBtn" data-dest="-1"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><span id="findText"></span></div><span id="switchHint"></span></div>
+  <div class="line"><div id="under"><div id="findBtn" data-dest="-1"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><span id="findText"></span></div></div><span id="switchHint"></span></div>
 </div></div>
 <script>
 /* Inputs picker shown over whatever is playing, opened by the Input key (see the inputhook bind): the dock apps above,
@@ -133,13 +137,14 @@ var ICON={
   tv:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 21h8M12 18v3"/></svg>'};
 var TX={
   nl:{Apps:'Apps',Inputs:'Ingangen',Connected:'Verbonden',Live:'Live TV',LiveSub:'Je afspeellijst',Nothing:'Niets aangesloten',nohelper:'Kan de ingangen niet lezen. Live TV werkt nog.'},
-  de:{Apps:'Apps',Inputs:'Eing\u00E4nge',Connected:'Verbunden',Live:'Live-TV',LiveSub:'Deine Playlist',Nothing:'Nichts angeschlossen',nohelper:'Eing\u00E4nge nicht lesbar. Live-TV funktioniert weiter.'},
-  fr:{Apps:'Apps',Inputs:'Entr\u00E9es',Connected:'Connect\u00E9',Live:'TV en direct',LiveSub:'Votre playlist',Nothing:'Rien de connect\u00E9',nohelper:'Impossible de lire les entr\u00E9es. La TV en direct fonctionne encore.'},
-  es:{Apps:'Apps',Inputs:'Entradas',Connected:'Conectado',Live:'TV en directo',LiveSub:'Tu lista',Nothing:'Nada conectado',nohelper:'No se pueden leer las entradas. La TV en directo sigue funcionando.'}};
+  de:{Apps:'Apps',Inputs:'Eing\u00E4nge',Connected:'Verbunden',Live:'Live TV',LiveSub:'Deine Playlist',Nothing:'Nichts angeschlossen',nohelper:'Eing\u00E4nge nicht lesbar. Live TV funktioniert weiter.'},
+  fr:{Apps:'Apps',Inputs:'Entr\u00E9es',Connected:'Connect\u00E9',Live:'Live TV',LiveSub:'Votre playlist',Nothing:'Rien de branch\u00E9',nohelper:'Impossible de lire les entr\u00E9es. Live TV fonctionne encore.'},
+  es:{Apps:'Apps',Inputs:'Entradas',Connected:'Conectado',Live:'Live TV',LiveSub:'Tu lista',Nothing:'Nada conectado',nohelper:'No se pueden leer las entradas. Live TV sigue funcionando.'}};
 var GL={"youtube":"<path fill-rule=\"evenodd\" fill=\"currentColor\" d=\"M16 14h32a11 11 0 0 1 11 11v14a11 11 0 0 1-11 11H16A11 11 0 0 1 5 39V25a11 11 0 0 1 11-11zM27 23.5v17l14.5-8.5z\"/>","iptv":"<rect x=\"4\" y=\"9\" width=\"56\" height=\"38\" rx=\"8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"4\"/><path d=\"M20 56h24\" stroke=\"currentColor\" stroke-width=\"4\" stroke-linecap=\"round\"/><circle cx=\"32\" cy=\"28\" r=\"4.2\" fill=\"currentColor\"/><path d=\"M26.34 22.34a8 8 0 0 0 0 11.32M37.66 22.34a8 8 0 0 1 0 11.32M22.1 18.1a14 14 0 0 0 0 19.8M41.9 18.1a14 14 0 0 1 0 19.8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.6\" stroke-linecap=\"round\"/>","spotify":"<path fill-rule=\"evenodd\" fill=\"currentColor\" d=\"M32 8a24 24 0 1 1 0 48a24 24 0 1 1 0-48ZM16 22.6Q30 12.6 48.5 26.6A2.9 2.9 0 0 1 48.5 32.4Q30 18.4 16 28.4A2.9 2.9 0 0 1 16 22.6ZM18.5 32Q30.5 23.5 46 35A2.5 2.5 0 0 1 46 40Q30.5 28.5 18.5 37A2.5 2.5 0 0 1 18.5 32ZM20.5 40.4Q30.5 33.4 43 42.4A2.1 2.1 0 0 1 43 46.6Q30.5 37.6 20.5 44.6A2.1 2.1 0 0 1 20.5 40.4Z\"/>","tv":"<rect x=\"6\" y=\"11\" width=\"52\" height=\"35\" rx=\"7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\"/><path d=\"M22 54h20\" stroke=\"currentColor\" stroke-width=\"3.2\" stroke-linecap=\"round\"/><path d=\"M28 22v13l10.5-6.5z\" fill=\"currentColor\"/>","hdmi":"<path d=\"M7 21h50v13l-8 10H15L7 34z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\" stroke-linejoin=\"round\"/><path d=\"M18 30h28\" stroke=\"currentColor\" stroke-width=\"3.6\" stroke-dasharray=\"3 4\" fill=\"none\"/>","film":"<rect x=\"8\" y=\"25\" width=\"48\" height=\"29\" rx=\"5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\"/><path d=\"M7.5 22.5l45-11.5 2.2 8-45 11.5z\" fill=\"currentColor\"/><path d=\"M27 33v13l10.5-6.5z\" fill=\"currentColor\"/>","music":"<path d=\"M26 46V16l24-5v29\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\" stroke-linejoin=\"round\"/><circle cx=\"20\" cy=\"46\" r=\"6.5\" fill=\"currentColor\"/><circle cx=\"44\" cy=\"40\" r=\"6.5\" fill=\"currentColor\"/>","sport":"<circle cx=\"32\" cy=\"32\" r=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.2\"/><path d=\"M32 22l9.5 6.9-3.6 11.1H26.1l-3.6-11.1z\" fill=\"currentColor\"/>"};
 var EN={Apps:'Apps',Inputs:'Inputs',Connected:'Connected',Live:'Live TV',LiveSub:'Your playlist',Nothing:'Nothing connected',nohelper:'Can\u2019t read the inputs. Live TV still works.'};
-var LANG=((window.webOSSystem&&webOSSystem.locale)||navigator.language||'en').slice(0,2);
-function t(k){return (TX[LANG]&&TX[LANG][k])||(TQ[LANG]&&TQ[LANG][k])||EN[k]||EQ[k]||k}
+var LOCALE=(window.webOSSystem&&webOSSystem.locale)||navigator.language||'en',LANG=LOCALE.slice(0,2);
+function region(s){return /^de.*(CH|LI)$/i.test(LOCALE)?s.replace(/ß/g,'ss'):s}   // Switzerland and Liechtenstein write no ß
+function t(k){return region((TX[LANG]&&TX[LANG][k])||(TQ[LANG]&&TQ[LANG][k])||EN[k]||EQ[k]||k)}
 function $(i){return document.getElementById(i)}
 function call(uri,p){try{var b=new PalmServiceBridge();b.onservicecallback=function(){};b.call(uri,JSON.stringify(p));return true}catch(e){return false}}
 function log(m){try{var x=new XMLHttpRequest();x.open('GET',API+'/api/log?m='+encodeURIComponent('picker '+m));x.send()}catch(e){}}
@@ -247,20 +252,25 @@ var QI={picture:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1
   screen:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8.5 20.5h7M4 3.5l16 16"/>'};
 var CHEV='<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 var QLAB={picture:'Picture',sound:'Sound',sleep:'Sleep',screen:'Screen'};
-var EQ={Quick:'Quick settings',Picture:'Picture',Sound:'Sound',Sleep:'Sleep timer',SleepOff:'Off',OffAt:'off at %',Screen:'Screen',ScreenOff:'Turn off',
+var EQ={Network:'Network',Connection:'Connection',Cable:'Cable',NotConnected:'Not connected',NotKnown:'Not known',Online:'online',NoInternet:'no internet',VpnOn:'On',VpnStarting:'Starting…',VpnOff:'Off',LgSettings:'LG’s settings',OpenIt:'Open',NetHint:'OK to choose · Back to close',NetFail:'The connection cannot be read',
+  Quick:'Quick settings',Picture:'Picture',Sound:'Sound',Sleep:'Sleep timer',SleepOff:'Off',OffAt:'off at %',Screen:'Screen',ScreenOff:'Turn off',
   SoundOn:'the sound plays on',Hint:'◀ ▶ to change · Back to close',Refused:'The TV did not take it',NoService:'Quick settings are not available',
   Soon:'The TV turns off soon',In:'in % s',InMin:'in % min',More:'20 more minutes',LetOff:'Let it turn off'};
 var TQ={
-  fr:{Quick:'Réglages rapides',Picture:'Image',Sound:'Son',Sleep:'Mise en veille',SleepOff:'Désactivée',OffAt:'s’éteint à %',Screen:'Écran',ScreenOff:'Éteindre',
-    SoundOn:'le son continue',Hint:'◀ ▶ pour changer · Retour pour fermer',Refused:'La TV n’a pas accepté',NoService:'Réglages rapides indisponibles',
-    Soon:'La TV va s’éteindre',In:'dans % s',InMin:'dans % min',More:'Encore 20 minutes',LetOff:'Laisser s’éteindre'},
-  de:{Quick:'Schnelleinstellungen',Picture:'Bild',Sound:'Ton',Sleep:'Sleep-Timer',SleepOff:'Aus',OffAt:'aus um %',Screen:'Bildschirm',ScreenOff:'Ausschalten',
+  fr:{Network:'Réseau',Connection:'Connexion',Cable:'Câble',NotConnected:'Non connecté',NotKnown:'Inconnue',Online:'en ligne',NoInternet:'pas d’internet',VpnOn:'Activé',VpnStarting:'Démarrage…',VpnOff:'Désactivé',LgSettings:'Paramètres LG',OpenIt:'Ouvrir',NetHint:'OK pour choisir · Retour pour fermer',NetFail:'Connexion illisible',
+    Quick:'Réglages rapides',Picture:'Image',Sound:'Son',Sleep:'Arrêt programmé',SleepOff:'Désactivé',OffAt:'s’éteint à %',Screen:'Écran',ScreenOff:'Éteindre',
+    SoundOn:'le son continue',Hint:'◀ ▶ pour changer · Retour pour fermer',Refused:'Le téléviseur n’a pas accepté',NoService:'Réglages rapides indisponibles',
+    Soon:'Le téléviseur va s’éteindre',In:'dans % s',InMin:'dans % min',More:'Encore 20 minutes',LetOff:'Laisser s’éteindre'},
+  de:{Network:'Netzwerk',Connection:'Verbindung',Cable:'Kabel',NotConnected:'Nicht verbunden',NotKnown:'Unbekannt',Online:'online',NoInternet:'kein Internet',VpnOn:'An',VpnStarting:'Startet…',VpnOff:'Aus',LgSettings:'LG-Einstellungen',OpenIt:'Öffnen',NetHint:'OK zum Wählen · Zurück zum Schließen',NetFail:'Verbindung nicht lesbar',
+    Quick:'Schnelleinstellungen',Picture:'Bild',Sound:'Ton',Sleep:'Sleep-Timer',SleepOff:'Aus',OffAt:'aus um %',Screen:'Bildschirm',ScreenOff:'Ausschalten',
     SoundOn:'der Ton läuft weiter',Hint:'◀ ▶ zum Ändern · Zurück zum Schließen',Refused:'Der Fernseher hat es nicht übernommen',NoService:'Schnelleinstellungen nicht verfügbar',
     Soon:'Der Fernseher schaltet sich gleich aus',In:'in % s',InMin:'in % Min.',More:'Noch 20 Minuten',LetOff:'Ausschalten lassen'},
-  nl:{Quick:'Snelle instellingen',Picture:'Beeld',Sound:'Geluid',Sleep:'Slaaptimer',SleepOff:'Uit',OffAt:'uit om %',Screen:'Scherm',ScreenOff:'Uitzetten',
+  nl:{Network:'Netwerk',Connection:'Verbinding',Cable:'Kabel',NotConnected:'Niet verbonden',NotKnown:'Onbekend',Online:'online',NoInternet:'geen internet',VpnOn:'Aan',VpnStarting:'Start…',VpnOff:'Uit',LgSettings:'Instellingen van LG',OpenIt:'Openen',NetHint:'OK om te kiezen · Terug om te sluiten',NetFail:'Verbinding niet leesbaar',
+    Quick:'Snelle instellingen',Picture:'Beeld',Sound:'Geluid',Sleep:'Slaaptimer',SleepOff:'Uit',OffAt:'uit om %',Screen:'Scherm',ScreenOff:'Uitzetten',
     SoundOn:'het geluid speelt door',Hint:'◀ ▶ om te wijzigen · Terug om te sluiten',Refused:'De tv nam het niet over',NoService:'Snelle instellingen niet beschikbaar',
     Soon:'De tv gaat zo uit',In:'over % s',InMin:'over % min',More:'Nog 20 minuten',LetOff:'Laten uitgaan'},
-  es:{Quick:'Ajustes rápidos',Picture:'Imagen',Sound:'Sonido',Sleep:'Temporizador',SleepOff:'Desactivado',OffAt:'se apaga a las %',Screen:'Pantalla',ScreenOff:'Apagar',
+  es:{Network:'Red',Connection:'Conexión',Cable:'Cable',NotConnected:'Sin conexión',NotKnown:'Desconocida',Online:'en línea',NoInternet:'sin internet',VpnOn:'Activada',VpnStarting:'Iniciando…',VpnOff:'Desactivada',LgSettings:'Ajustes de LG',OpenIt:'Abrir',NetHint:'OK para elegir · Atrás para cerrar',NetFail:'No se puede leer la conexión',
+    Quick:'Ajustes rápidos',Picture:'Imagen',Sound:'Sonido',Sleep:'Temporizador',SleepOff:'Desactivado',OffAt:'se apaga a las %',Screen:'Pantalla',ScreenOff:'Apagar',
     SoundOn:'el sonido sigue',Hint:'◀ ▶ para cambiar · Atrás para cerrar',Refused:'El televisor no lo aceptó',NoService:'Ajustes rápidos no disponibles',
     Soon:'El televisor se apagará pronto',In:'en % s',InMin:'en % min',More:'20 minutos más',LetOff:'Dejar que se apague'}};
 /* LG's names for its picture and sound modes (an HDR mode is named as its normal one, with HDR beside the heading) */
@@ -275,6 +285,7 @@ var MODES={
     game:'Game',filmMaker:'Filmmaker',photo:'Foto',aiSoundPlus:'AI Sound Pro',aiSound:'AI Sound',movie:'Bioscoop',news:'Heldere stem',music:'Muziek'},
   es:{personalized:'Personalizado',vivid:'Vívido',normal:'Estándar',standard:'Estándar',eco:'Eco',cinema:'Cine',cinemaBright:'Cine brillante',sports:'Deportes',
     game:'Juego',filmMaker:'Filmmaker',photo:'Foto',aiSoundPlus:'Sonido IA Pro',aiSound:'Sonido IA',movie:'Cine',news:'Voz clara',music:'Música'}};
+if(/^en.US/i.test(LOCALE))MODES.en.personalized='Personalized';
 function fam(v){return /^dolbyHdr[A-Z]/.test(v||'')?'Dolby Vision':/^hdr[A-Z]/.test(v||'')?'HDR':''}
 function modeName(v){
   var b=String(v).replace(/^(dolbyHdr|hdr)([A-Z])/,function(m,a,c){return c.toLowerCase()});
@@ -343,23 +354,25 @@ function swKey(k){if(k===37||k===39){sw.i=1-sw.i;swPaint()}else if(k===13)swChoo
 /* Switch opens only on request. No timers or history in the picker. The service owns the last three destinations. */
 var switchText={
   en:['Switch','Previous','Recent','Find','% is open','Home','OK  Open    ·    Back  Cancel','Could not open. Try again.','No recent apps'],
-  de:['Wechseln','Zuletzt','Kürzlich','Suchen','% ist geöffnet','Startseite','OK  Öffnen    ·    Zurück  Abbrechen','Öffnen nicht möglich. Erneut versuchen.','Keine kürzlich geöffneten Apps'],
-  fr:['Basculer','Précédent','Récent','Rechercher','% est ouvert','Accueil','OK  Ouvrir    ·    Retour  Annuler','Ouverture impossible. Réessayez.','Aucune application récente'],
-  nl:['Wisselen','Vorige','Recent','Zoeken','% is geopend','Start','OK  Openen    ·    Terug  Annuleren','Openen mislukt. Probeer opnieuw.','Geen recente apps'],
-  es:['Cambiar','Anterior','Reciente','Buscar','% en uso','Inicio','OK  Abrir    ·    Atrás  Cancelar','No se pudo abrir. Inténtalo de nuevo.','Sin aplicaciones recientes']};
-var labels=switchText[LANG]||switchText.en,dest=null;
+  de:['Wechseln','Zuletzt','Kürzlich','Suchen','% ist geöffnet','Home','OK  Öffnen    ·    Zurück  Abbrechen','Öffnen nicht möglich. Erneut versuchen.','Keine kürzlich geöffneten Apps'],
+  fr:['Basculer','Précédent','Récent','Rechercher','% est ouvert','Accueil','OK  Ouvrir    ·    Retour  Annuler','Ouverture impossible. Réessayez.','Aucune app récente'],
+  nl:['Wisselen','Vorige','Recent','Zoeken','% is geopend','Home','OK  Openen    ·    Terug  Annuleren','Openen mislukt. Probeer opnieuw.','Geen recente apps'],
+  es:['Cambiar','Anterior','Reciente','Buscar','% en uso','Inicio','OK  Abrir    ·    Atrás  Cancelar','No se pudo abrir. Inténtalo de nuevo.','Sin apps recientes']};
+var labels=(switchText[LANG]||switchText.en).map(region),dest=null;
 function stopSwitch(){
   var d=dest;dest=null;
   if(!d)return;
+  while($('under').children.length>1)$('under').removeChild($('under').lastChild);
   if(d.wait)d.wait.abort();
   $('strip').textContent='';$('switchNow').textContent=''}
 function switchFocus(i){
   if(!dest||dest.busy)return;
   var d=dest;
-  d.i=i;if(i!==-1)d.last=i;
+  d.i=i;if(i>=0)d.last=i;
   var cards=$('strip').children;
   for(var j=0;j<cards.length;j++)cards[j].className=j===i?'selected':'';
-  $('findBtn').className=i===-1?'selected':'';
+  var under=$('under').children;
+  for(j=0;j<under.length;j++)under[j].className=(j?'more ':'')+(i===-1-j?'selected':'');
   $('switchHint').textContent=labels[6];idle()}
 function switchCard(a,i){
   var card=document.createElement('div'),copy=document.createElement('div'),sub=document.createElement('small'),mark;
@@ -381,11 +394,15 @@ function switchShow(){
     d.items=r&&Array.isArray(r.items)?r.items:[];
     d.items.forEach(switchCard);
     $('switchNow').textContent=!d.items.length?labels[8]:r.home?labels[5]:r.current?labels[4].replace('%',function(){return r.current}):'';
+    if(r&&r.more===true)MORE.forEach(function(m,j){
+      var b=document.createElement('div');b.setAttribute('data-dest',-2-j);b.className='more';
+      b.innerHTML='<svg viewBox="0 0 24 24">'+MI[m]+'</svg><span></span>';b.lastChild.textContent=t(ML[m]);$('under').appendChild(b)});
     d.busy=false;switchFocus(back||!d.items.length?-1:0);
     if(r&&r.phoneRemote===true)switchWait(d)}
   get('/api/switch',ready,ready)}
 function switchChoose(){
   var d=dest;if(!d||d.busy)return;
+  if(d.i<-1){var m=MORE[-2-d.i];log('switch '+m);if(m==='inputs')show();else showPanel(m);return}   // its own panels: nothing is launched
   var b=d.i===-1?{id:'com.webos.app.home',params:{calmFind:true,calmFromSwitch:true}}:{id:d.items[d.i].id,fromSwitch:true};
   d.busy=true;$('switchHint').textContent='…';
   function reply(r){
@@ -398,9 +415,53 @@ function switchKey(k){
   var d=dest;if(!d||d.busy)return;
   idle();
   if(k===13)switchChoose();
-  else if(k===40)switchFocus(-1);
+  else if(k===40){if(d.i>=0)switchFocus(-1)}
   else if(k===38&&d.items.length)switchFocus(d.last);
-  else if(d.i!==-1&&(k===37||k===39))switchFocus(Math.max(0,Math.min(d.items.length-1,d.i+(k===37?-1:1))))}
+  else if(d.i<0&&(k===37||k===39))switchFocus(Math.max(-$('under').children.length,Math.min(-1,d.i+(k===37?1:-1))))
+  else if(k===37||k===39)switchFocus(Math.max(0,Math.min(d.items.length-1,d.i+(k===37?-1:1))))}
+/* The shortcuts beside Find (switched on in the manager), and the Network panel: how the TV is connected, the VPN when a server was
+   added, and LG's own network settings. It is read when it opens (helper/network.js). */
+var MORE=['inputs','quick','network'],ML={inputs:'Inputs',quick:'Quick',network:'Network'};
+var MI={inputs:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8.5 20.5h7M7.5 11h8M12.5 8l3 3-3 3"/>',
+  quick:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  network:'<path d="M3.5 9.5a12 12 0 0 1 17 0M6.5 13a7.6 7.6 0 0 1 11 0"/><circle cx="12" cy="17.5" r="1.6"/>'};
+var NI={link:MI.network,vpn:'<path d="M12 3.5l7 2.8v5.2c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.3z"/>',
+  lg:'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9L18 18M18 6l-2.1 2.1M8.1 15.9L6 18"/>'};
+var n={rows:[],i:0,data:null,want:null,busy:false,msg:'',t:0};
+function nRows(){return n.data&&n.data.vpn?['link','vpn','lg']:['link','lg']}
+function nRender(){
+  n.rows=nRows();n.i=Math.min(n.i,n.rows.length-1);
+  var h='<div class="qh"></div>';
+  n.rows.forEach(function(k,i){h+='<div class="qr" data-q="'+i+'"><svg viewBox="0 0 24 24">'+NI[k]+'</svg><div class="qt"><span class="ql"></span><span class="qv"></span></div></div>'});
+  $('qs').innerHTML=h+'<div class="qf"></div>';$('qs').querySelector('.qh').textContent=t('Network');nPaint()}
+function nPaint(){
+  var el=$('qs').querySelectorAll('.qr'),d=n.data||{};
+  n.rows.forEach(function(k,i){
+    var lab,val;
+    if(k==='link'){val=!n.data?'…':d.link==='cable'?t('Cable'):d.link==='wifi'?d.name||'Wi-Fi':d.link==='none'?t('NotConnected'):t('NotKnown');
+      lab=t('Connection')+(d.link==='wifi'&&d.name?' · Wi-Fi':'')+(d.link==='cable'||d.link==='wifi'?' · '+t(d.online?'Online':'NoInternet'):'')}
+    else if(k==='vpn'){var on=n.want===null?d.vpn.on:n.want;lab='VPN'+(d.vpn.name?' · '+d.vpn.name:'');val=t(on?(d.vpn.state==='connected'&&n.want===null?'VpnOn':'VpnStarting'):'VpnOff')}
+    else{lab=t('LgSettings');val=t('OpenIt')}
+    el[i].querySelector('.ql').textContent=lab;el[i].querySelector('.qv').textContent=val;
+    el[i].className='qr'+(i===n.i?' f':'')});
+  $('qs').querySelector('.qf').textContent=n.msg||t('NetHint')}
+function nTake(x){
+  if(!x||!x.link)return false;
+  var was=n.rows.join();n.data=x;if(nRows().join()!==was)nRender();else nPaint();return true}
+function nLoad(){get('/api/network',function(x){if(view!=='network')return;n.msg=x&&x.link?'':t('NetFail');if(!n.busy)nTake(x);nPaint()},function(){if(view==='network'){n.msg=t('NetFail');nPaint()}})}
+function nShow(){n.i=0;n.data=null;n.want=null;n.busy=false;n.msg='';nRender();nLoad();clearInterval(n.t);n.t=setInterval(function(){if(shown&&view==='network'){if(!n.busy)nLoad()}else clearInterval(n.t)},3000);nIdle()}
+function nIdle(){clearTimeout(q.hideT);q.hideT=setTimeout(function(){if(shown&&view==='network')hide()},20000)}
+function nChoose(){
+  var k=n.rows[n.i];
+  if(k==='link'){n.msg='…';nPaint();nLoad()}
+  else if(k==='lg'){launch('com.palm.app.settings');setTimeout(hide,200)}
+  else if(!n.busy){n.busy=true;n.want=!n.data.vpn.on;n.msg='';nPaint();
+    var end=function(x){n.busy=false;n.want=null;if(view!=='network')return;if(!nTake(x)){n.msg=t('Refused');nPaint()}};
+    post('/api/network',{vpn:n.want},end,function(){end(null)})}}
+function nKey(k){nIdle();
+  if(k===38){if(n.i>0){n.i--;nPaint()}}else if(k===40){if(n.i<n.rows.length-1){n.i++;nPaint()}}
+  else if(k===13)nChoose();
+  else if(k===461||k===27||k===8||k===10009)hide()}
 function switchWait(d){
   if(dest!==d||d.wait)return;d.phone=true;if(document.hidden)return;
   var x=d.wait=new XMLHttpRequest();x.open('GET',API+'/api/phone/wait?surface=switch');x.timeout=30000;
@@ -428,19 +489,20 @@ document.addEventListener('wheel',function(e){
   d.dir=dir;d.delta+=Math.abs(delta)*(e.deltaMode?40:1);
   if(d.delta<30)return;
   d.delta=0;d.at=now;
-  var n=d.items.length,i=(d.i<0?n:d.i)+dir;
-  switchFocus(i>=n?-1:Math.max(0,i))},{passive:false});
+  var len=d.items.length,i=(d.i<0?len:d.i)+dir;
+  switchFocus(i>=len?-1:Math.max(0,i))},{passive:false});
 function showPanel(p){
   stopSwitch();shown=true;shownAt=Date.now();view=p;log('show '+p);clearTimeout(idleT);clearTimeout(q.hideT);clearInterval(sw.t);
   if(p==='quick'){q.i=0;q.pend={};q.msg='';try{q.data=JSON.parse(localStorage.getItem(QKEY)||'null')}catch(e){}qRender();qLoad();qIdle()}
   else if(p==='switch')switchShow();
+  else if(p==='network')nShow();
   else swShow();
   document.body.className='on v-'+p}
 document.addEventListener('keydown',function(e){
   if(!shown)return;
   var k=e.keyCode;
   if(view==='switch'){if(k!==13||!e.repeat)switchKey(k);e.preventDefault();return}
-  if(view!=='inputs'){if(view==='quick')qKey(k);else swKey(k);e.preventDefault();return}
+  if(view!=='inputs'){if(view==='quick')qKey(k);else if(view==='network')nKey(k);else swKey(k);e.preventDefault();return}
   idle();
   if(k===37)move(0,-1);else if(k===39)move(0,1);else if(k===38)move(-1,0);else if(k===40)move(1,0);
   else if(k===13)choose();
@@ -449,11 +511,13 @@ document.addEventListener('keydown',function(e){
 document.addEventListener('click',function(e){if(!shown)return;var c=function(s){return e.target.closest&&e.target.closest(s)};
   if(view==='switch'){var card=c('[data-dest]');if(card){switchFocus(+card.getAttribute('data-dest'));switchChoose()}else if(!c('#deck'))hide();return}
   if(view==='quick'){qIdle();var qr=c('[data-q]');if(qr){q.i=+qr.getAttribute('data-q');qPaint();qKey(13)}else if(!c('#qs'))hide();return}
+  if(view==='network'){var nr=c('[data-q]');if(nr){n.i=+nr.getAttribute('data-q');nPaint();nKey(13)}else if(!c('#qs'))hide();return}
   if(view==='sleep'){var sb=c('[data-s]');if(sb){sw.i=+sb.getAttribute('data-s');swChoose()}return}
   idle();var r=e.target.closest&&e.target.closest('[data-r]');if(r){row=+r.getAttribute('data-r');col[row]=+r.getAttribute('data-i');paint();choose()}else hide()});
 document.addEventListener('mousemove',function(e){if(!shown)return;
   if(view==='switch'){var card=e.target.closest&&e.target.closest('[data-dest]');if(card&&+card.getAttribute('data-dest')!==dest.i)switchFocus(+card.getAttribute('data-dest'));return}
   if(view==='quick'){var qr=e.target.closest&&e.target.closest('[data-q]');if(qr&&+qr.getAttribute('data-q')!==q.i){q.i=+qr.getAttribute('data-q');qPaint();qIdle()}return}
+  if(view==='network'){var nr=e.target.closest&&e.target.closest('[data-q]');if(nr&&+nr.getAttribute('data-q')!==n.i){n.i=+nr.getAttribute('data-q');nPaint();nIdle()}return}
   if(view==='sleep'){var sb=e.target.closest&&e.target.closest('[data-s]');if(sb&&+sb.getAttribute('data-s')!==sw.i){sw.i=+sb.getAttribute('data-s');swPaint()}return}
   var r=e.target.closest&&e.target.closest('[data-r]');if(!r)return;var a=+r.getAttribute('data-r'),i=+r.getAttribute('data-i');if(a!==row||i!==col[row]){moved=true;row=a;col[row]=i;paint()}});
 document.addEventListener('webOSRelaunch',function(){
@@ -461,7 +525,7 @@ document.addEventListener('webOSRelaunch',function(){
   log('relaunch shown='+shown+' view='+view+' panel='+(p.panel||''));
   if(p.prewarm)return;
   if(p.ondemand)ondemand=true;
-  if(p.panel==='quick'||p.panel==='sleep'||p.panel==='switch'){
+  if(p.panel==='quick'||p.panel==='sleep'||p.panel==='switch'||p.panel==='network'){
     if(shown&&view===p.panel){if(p.panel!=='sleep'&&Date.now()-shownAt>700)hide()}   // its button pressed again closes it
     else showPanel(p.panel);
     return}
@@ -474,6 +538,6 @@ if(params().prewarm){
   refresh();   // built and filled while hidden
   var done=false,go=function(){if(done)return;done=true;setTimeout(function(){if(!shown)hide()},150)};
   window.addEventListener('focus',go);setTimeout(go,12000);
-}else if(params().panel==='quick'||params().panel==='sleep'||params().panel==='switch')showPanel(params().panel);
+}else if(params().panel==='quick'||params().panel==='sleep'||params().panel==='switch'||params().panel==='network')showPanel(params().panel);
 else show();
 </script></body></html>
