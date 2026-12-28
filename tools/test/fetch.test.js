@@ -45,6 +45,7 @@ run(async () => {
       r.write('partial');
       return setTimeout(() => r.socket.destroy(), 100);
     }
+    if (u === '/large') return r.end(Buffer.alloc(3e5, 66));
     if (u === '/silent') return; // never answers
     if (u === '/bomb') return r.end(zlib.gzipSync(Buffer.alloc(60 << 20)));
     if (u === '/packed') {
@@ -194,6 +195,25 @@ run(async () => {
   e = await err(fetch.pieces(u + '/packed', { maxBytes: 1 << 20 }, () => {}));
   await sleep(200);
   ok(e && e.code === 'big' && gone === 1, 'a packed answer without an end is cut off too');
+  const parts = [];
+  r = await fetch.pieces(u + '/file.gz', { unzip: 'sniff' }, c => void parts.push(c));
+  ok(Buffer.concat(parts).toString() === text && r.bytes === text.length, 'pieces gives the unpacked body piece by piece');
+  e = await err(fetch.pieces(u + '/drop', {}, () => {}));
+  ok(e && e.code === 'lost', 'pieces: a connection that drops');
+  e = await err(fetch.pieces(u + '/big', { maxBytes: 1000 }, () => {}));
+  ok(e && e.code === 'big', 'pieces: too large');
+  gone = 0;
+  for (const what of ['/endless', '/silent']) {
+    const h = fetch.hold(),
+      t1 = Date.now();
+    setTimeout(h.stop, 150);
+    e = await err(fetch.pieces(u + what, { hold: h }, () => {}));
+    ok(e && e.code === 'stopped' && Date.now() - t1 < 1000, 'a request can be ended from outside: ' + what);
+    e = await err(fetch.read(u + '/plain', { hold: h }));
+    ok(e && e.code === 'stopped', 'and nothing more is asked with it');
+  }
+  await sleep(50);
+  ok(gone === 1, 'the server sees that connection close');
   r = await fetch.read(u + '/empty', { unzip: 'sniff', totalMs: 2000 });
   ok(r.body.length === 0, 'an empty body ends, also when its first bytes are looked at');
   // the same bodies in one piece and letter by letter (each write is a chunk of its own for the reader)

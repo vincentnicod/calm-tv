@@ -4,7 +4,7 @@ const fs = require('fs'),
   path = require('path'),
   http = require('http');
 const lib = require('./lib');
-const { root, ok, fake, serve, sleep, pageEnds, req, run } = lib;
+const { root, ok, fake, serve, sleep, guideOf, noMark, req, run } = lib;
 const nc = req('netcompat');
 const live = req('live'),
   web = req('web');
@@ -41,25 +41,32 @@ run(async () => {
   const pairInfo = (await ask('/api/live/pair', 'POST')).j;
   ok(/^\d{6}$/.test(String(pairInfo.code)) && /^http:\/\//.test(pairInfo.url), 'live pairing gives a 6 digit code and an address');
   const pairPort = new nc.URL(pairInfo.url).port;
-  const form = code => 'code=' + code + '&epg=&playlist=' + encodeURIComponent(pl.url + '/pl.m3u');
-  ok((await post('http://127.0.0.1:' + pairPort + '/set', form('000000'))).status === 403, 'a wrong code is refused');
+  const say = (p, b) =>
+    post('http://127.0.0.1:' + pairPort + p, JSON.stringify(b)).then(r => ({ status: r.status, j: JSON.parse(r.body || '{}') }));
+  const code = String(pairInfo.code);
+  ok((await say('/connect', { code: '000000', link: pl.url + '/pl.m3u' })).status === 403, 'a wrong code is refused');
+  const found = await say('/connect', { code, link: pl.url + '/pl.m3u' });
+  ok(
+    found.status === 200 && found.j.cats.length === 1 && found.j.cats[0].n === 1,
+    'the right code reads the playlist and lists its categories'
+  );
+  ok((await ask('/api/live/status')).j.configured === false, 'nothing is saved before the categories are chosen');
+  ok((await say('/bouquet', { code, on: [] })).status === 400, 'at least one category is needed');
   {
+    // a disk without room: the phone hears it, and its page stays for another try
     const write = fs.writeFileSync;
     fs.writeFileSync = () => {
       throw Object.assign(new Error('full'), { code: 'ENOSPC' });
     };
-    const r = await post('http://127.0.0.1:' + pairPort + '/set', form(pairInfo.code)),
+    const r = await say('/bouquet', { code, on: ['G'] }),
       s = (await ask('/api/live/status')).j;
     fs.writeFileSync = write;
     ok(
-      r.status === 500 && /could not save/.test(r.body) && !s.configured && s.pairing,
+      r.status === 400 && /could not save/.test(r.j.error) && !s.configured && s.pairing,
       'with a full disk the page says that nothing was saved, and can try again (' + r.status + ')'
     );
   }
-  ok(
-    (await post('http://127.0.0.1:' + pairPort + '/set', form(pairInfo.code))).status === 200,
-    'the right code saves the playlist address'
-  );
+  ok((await say('/bouquet', { code, on: ['G'] })).status === 200, 'the choice is saved');
   let n = 0;
   for (let i = 0; i < 40 && !n; i++) {
     await sleep(150);
@@ -273,6 +280,18 @@ run(async () => {
         r.writeHead(200, { 'content-type': 'application/gzip' });
         return r.end(require('zlib').gzipSync(Buffer.from(xml)));
       }
+      if (q.url === '/one-line.xml') {
+        // one line, CDATA, a description over two lines, and sent byte by byte around the accents
+        const buf = Buffer.from(
+          xml
+            .replace(/>\n\s*/g, '>')
+            .replace('>Wiadomosci<', '><![CDATA[Été & thé]]><')
+            .replace('About Pogoda', 'Première ligne\nseconde')
+        );
+        const at = buf.indexOf(Buffer.from('É')) + 1;
+        r.write(buf.slice(0, at));
+        return setTimeout(() => r.end(buf.slice(at)), 80);
+      }
       if (q.url.indexOf('/xmltv.php') === 0) {
         r.writeHead(200, { 'content-type': 'text/xml', 'x-query': q.url });
         return r.end(xml);
@@ -344,6 +363,42 @@ run(async () => {
       st2.epg === 4,
       "an empty guide address on an Xtream playlist uses the provider's xmltv.php (" + st2.epg + ', error "' + st2.error + '")'
     );
+    // some providers send the guide as a single line: it used to come out empty
+    await lcall('/api/live/reset', 'POST');
+    await lcall('/api/live/settings', 'POST', { playlistUrl: base + '/pl.m3u', epgUrl: base + '/one-line.xml' });
+    const st3 = await settle(),
+      g3 = await guideFor(),
+      one = (await lcall('/api/live/epg?full=1&n=1&ids=' + encodeURIComponent('TVP 1')))['TVP 1'].list,
+      all = (await lcall('/api/live/epg?full=1&n=60&ids=' + encodeURIComponent('TVP 1')))['TVP 1'].list;
+    ok(st3.epg === 4 && g3.epg['Polsat.pl'].now[2] === 'Fakty', 'guide on a single line: every programme is read (' + st3.epg + ')');
+    ok(
+      g3.epg['TVP 1'].now[2] === 'Été & thé' && all[1][3] === 'Première ligne seconde',
+      'guide: accents cut between two chunks, CDATA titles and descriptions over two lines are whole'
+    );
+    ok(one.length === 1 && all.length === 2, 'guide: full=1 answers as many programmes as asked (n)');
+
+    // what the viewer did: the order of favourites, hidden channels, and the row on Home
+    const ks = (await lcall('/api/live/channels')).channels.map(c => c[6]),
+      say = b => lcall('/api/live/state', 'POST', b);
+    for (const k of [ks[2], ks[1], ks[0]]) await say({ op: 'fav', key: k, on: true });
+    let home = (await lcall('/api/live/home')).favourites;
+    ok(
+      home.length === 3 && home[0].num === 1 && home[0].now[2] === 'Été & thé' && home[0].name === 'PL: TVP 1 FHD',
+      'Home gets the favourites with what is on'
+    );
+    ok(!JSON.stringify(home).includes('http://'), 'and no stream address');
+    await say({ op: 'move', key: ks[0], to: 1 });
+    ok((await lcall('/api/live/state')).fav.join() === [ks[1], ks[0], ks[2]].join(), 'a favourite moves to another place');
+    await say({ op: 'move', key: ks[0], to: 99 });
+    ok((await lcall('/api/live/state')).fav.join() === [ks[1], ks[2], ks[0]].join(), 'a place past the end is the end');
+    await say({ op: 'move', key: ks[3], to: 0 });
+    ok((await lcall('/api/live/state')).fav.length === 3, 'moving a channel that is no favourite does nothing');
+    await say({ op: 'hide', key: ks[1], on: true });
+    await say({ op: 'hide', key: ks[1], on: true });
+    home = (await lcall('/api/live/home')).favourites;
+    ok((await lcall('/api/live/state')).hidden.join() === ks[1] && home.length === 2, 'a hidden channel is kept once and leaves Home');
+    await say({ op: 'hide', key: ks[1], on: false });
+    ok((await lcall('/api/live/state')).hidden.length === 0, 'and can be shown again');
     await lcall('/api/live/reset', 'POST');
     gzs.close();
   }
@@ -378,6 +433,12 @@ run(async () => {
         setImmediate(more);
       })();
     });
+    const saved = () => {
+      const g = req('liveguide').open(path.join(process.env.CALMTV_LIVE_DIR, 'guide.dat')),
+        list = JSON.parse(g.list('a', 0, 9999));
+      g.close();
+      return list;
+    };
     const load = async guide => {
       await ask('/api/live/settings', 'POST', { playlistUrl: s.url + '/l.m3u', epgUrl: s.url + guide });
       let last = Date.now(),
@@ -396,12 +457,12 @@ run(async () => {
       on = false;
       return Object.assign(st, {
         worst,
-        guide: st.epg ? JSON.parse(fs.readFileSync(path.join(process.env.CALMTV_LIVE_DIR, 'epg.json'), 'utf8')) : {},
+        guide: st.epg ? saved() : [],
       });
     };
     let st = await load('/small.xml');
     ok(st.epg === 400 && !st.error, 'a guide in one line: all its programmes (' + st.epg + ' ' + st.error + ')');
-    const wrong = (st.guide.byId.a || []).filter(
+    const wrong = st.guide.filter(
       (p, i) => p[2] !== titles[i % 4].replace('&amp;', '&') + ' ' + i || p[3] !== 'Über ' + i || p[1] - p[0] !== 60
     );
     ok(!wrong.length, 'with every letter whole, whatever piece it came in (' + JSON.stringify(wrong.slice(0, 2)) + ')');
@@ -409,13 +470,17 @@ run(async () => {
     const once = await load('/once.gz'),
       bytes = await load('/bytes.gz');
     ok(
-      once.epg === 400 && bytes.epg === 400 && JSON.stringify(bytes.guide.byId) === JSON.stringify(once.guide.byId),
+      once.epg === 400 && bytes.epg === 400 && JSON.stringify(bytes.guide) === JSON.stringify(once.guide),
       'a packed guide byte by byte has the same programmes and titles (' + bytes.epg + ' of ' + once.epg + ' ' + bytes.error + ')'
     );
     st = await load('/large.xml');
     ok(
-      st.epg === 301 * 400 && st.worst < 1500,
-      'a large one: what is no programme is left out (' + st.epg + '), and others get answers meanwhile (' + st.worst + ' ms)'
+      st.epg === 400 && st.worst < 1500,
+      'a large one that says everything 301 times: each programme once (' +
+        st.epg +
+        '), and others get answers meanwhile (' +
+        st.worst +
+        ' ms)'
     );
     await ask('/api/live/reset', 'POST');
     s.server.close();
@@ -477,15 +542,6 @@ run(async () => {
   );
   await ask('/api/live/reset', 'POST');
   drop.server.close();
-  const part = live.create();
-  await pageEnds('Live TV', {
-    open: async () => (await ask('/api/live/pair', 'POST')).j,
-    path: '/set',
-    good: 'playlist=' + encodeURIComponent('http://127.0.0.1:1/x.m3u'),
-    taken: () => part.favourites(1) !== null,
-    closed: () => !part.secret(),
-  });
-  await ask('/api/live/reset', 'POST');
   // another address, or a reset, while a download is on its way: nothing of the old one comes back
   {
     const list = (name, guide) =>
@@ -504,7 +560,7 @@ run(async () => {
       }
       later.push(() => r.end()); // /silent.m3u says nothing yet
     });
-    const files = () => fs.readdirSync(process.env.CALMTV_LIVE_DIR).filter(f => /playlist|epg|settings/.test(f)),
+    const files = () => fs.readdirSync(process.env.CALMTV_LIVE_DIR).filter(f => /playlist|guide|settings/.test(f)),
       names = async () => (await ask('/api/live/channels')).j.channels.map(c => c[2]).join(),
       use = u => ask('/api/live/settings', 'POST', { playlistUrl: s.url + u }),
       until = async f => {
@@ -541,80 +597,6 @@ run(async () => {
     ok(files().join() === 'settings.json', 'what is kept of an address goes with it');
     await ask('/api/live/reset', 'POST');
     s.server.close();
-  }
-  // what never ends, or is something else, is given up early and says why
-  {
-    const sent = {};
-    const s = await serve((q, r) => {
-      const u = q.url.split('?')[0],
-        send = piece => {
-          const t = setInterval(() => ((sent[u] = (sent[u] || 0) + piece.length), r.write(piece)), 2);
-          r.on('error', () => {});
-          r.on('close', () => clearInterval(t));
-        };
-      if (u === '/film.ts') return send(Buffer.alloc(20000, 71)); // letters without an end
-      if (u === '/film2.ts') return send(Buffer.alloc(188 * 20, 0));
-      if (u === '/much.m3u') return send('#EXTM3U\n' + '#EXTINF:-1,One\nhttp://127.0.0.1:1/one\n'.repeat(400));
-      if (u === '/drip.m3u') return send('#EXTM3U\n');
-      if (u === '/good.m3u') return r.end('#EXTM3U\n#EXTINF:-1 tvg-id="a",One\nhttp://127.0.0.1:1/one\n');
-      const day = new Date(Date.now() + 3600000).toISOString().replace(/[-:T]/g, '').slice(0, 14);
-      if (u === '/much.xml')
-        return send(('<tv><programme channel="a" start="' + day + '" stop="' + day + '"><title>x</title></programme>\n').repeat(100));
-      if (u === '/long.xml') return send('<tv>' + ' '.repeat(50000));
-      r.end('<!doctype html><title>Sign in</title>');
-    });
-    const kept = Object.assign({}, live.LIMITS);
-    const said = async (list, guide) => {
-      await ask('/api/live/settings', 'POST', { playlistUrl: s.url + list, epgUrl: guide ? s.url + guide : '' });
-      let r;
-      for (let i = 0; i < 80; i++) {
-        await sleep(50);
-        r = (await ask('/api/live/status')).j;
-        if (r.state === 'idle' && r.error) break;
-      }
-      return r.error;
-    };
-    ok(
-      (await said('/film.ts')) === 'this is not a playlist (M3U)' && sent['/film.ts'] < 1 << 20,
-      'a video stream is not read as a playlist'
-    );
-    ok((await said('/film2.ts')) === 'this is not a playlist (M3U)' && sent['/film2.ts'] < 1 << 18, 'nor one with other bytes');
-    ok((await said('/page')) === 'no channels found in that playlist', 'a page has no channels');
-    live.LIMITS.playlist = live.LIMITS.guide = 1 << 20;
-    live.LIMITS.playlistMs = live.LIMITS.guideMs = 700;
-    ok((await said('/much.m3u')) === 'too large for the TV', 'a playlist without an end stops at its size');
-    ok((await said('/drip.m3u')) === 'took too long to load', 'or at its time');
-    ok((await said('/good.m3u', '/page')) === 'guide: this is not a guide (XMLTV)', 'a page is no guide');
-    ok((await said('/good.m3u', '/film.ts')) === 'guide: this is not a guide (XMLTV)', 'nor is a video stream');
-    ok((await said('/good.m3u', '/long.xml')) === 'guide: too large for the TV', 'a guide without an end stops at its size');
-    live.LIMITS.guide = kept.guide;
-    live.LIMITS.programmes = 1000;
-    ok(
-      (await said('/good.m3u', '/much.xml')) === 'guide: too large for the TV, a part of it is missing' &&
-        (await ask('/api/live/status')).j.epg === 1000,
-      'or at its programmes, which are kept'
-    );
-    ok((await ask('/api/live/channels')).j.channels.length === 1, 'the channels are there without it');
-    ok(
-      Object.keys(sent).every(u => sent[u] < 40 << 20),
-      'none of them was read to the end'
-    );
-    Object.assign(live.LIMITS, kept);
-    await ask('/api/live/reset', 'POST');
-    s.server.close();
-  }
-  // the guide saved before a long time off has only programmes that are over: it is read again at the start (the upstream project 1622a1e)
-  {
-    const lm = require(path.join(root, 'helper', 'live')),
-      g = { byId: { a: [[1000, 2000, 'News']], b: [[1000, 2500, 'Film']] }, map: {} };
-    ok(
-      !lm.epgOver(g, 1500 * 1000) && !lm.epgOver(g, 2200 * 1000) && lm.epgOver(g, 3000 * 1000),
-      'Live TV: a guide is over only when its last programme has ended'
-    );
-    ok(
-      !lm.epgOver({ byId: {} }, 3000 * 1000) && !lm.epgOver(null, 3000 * 1000),
-      'Live TV: an empty guide (ids that match no channel) is not downloaded again at every start'
-    );
   }
   // a reset and another address, while the disk refuses one change after the other or the power goes at any of them, each with a start after it
   {
@@ -682,7 +664,7 @@ run(async () => {
     await tv.call('/api/live/state', { op: 'fav', key, on: true });
     await sleep(1200);
     const disk = {};
-    for (const f of fs.readdirSync(dir)) disk[f] = fs.readFileSync(at(f), 'utf8');
+    for (const f of fs.readdirSync(dir)) disk[f] = fs.readFileSync(at(f));
     const fresh = () => {
       clear();
       for (const f of Object.keys(disk)) fs.writeFileSync(at(f), disk[f]);
@@ -690,7 +672,7 @@ run(async () => {
     const same = v => v.on && v.channels === 'Old' && v.guide === 1 && v.fav === 1;
     fresh();
     ok(Object.keys(disk).length === 4 && same(await start().view()), 'a start finds the channels, the guide and the favourites again');
-    ok(!/http|made-up|127\.0/.test(JSON.parse(disk['playlist.json']).of), 'the mark of their provider does not show its address');
+    ok(!/http|made-up|127\.0/.test(JSON.parse(String(disk['playlist.json'])).of), 'the mark of their provider does not show its address');
     // the same address read again: another list of the same provider
     fresh();
     tv = start();
@@ -778,14 +760,19 @@ run(async () => {
     await sleep(1200);
     ok(names() === '', 'after a reset nothing is left, nor written later (' + names() + ')');
     // files that belong to nobody any more: of the version before this one, or cut off in the middle
-    const plain = f => JSON.stringify(Object.assign(JSON.parse(disk[f]), { of: undefined }));
+    const plain = f =>
+      f === 'guide.dat' ? noMark(disk[f]) : JSON.stringify(Object.assign(JSON.parse(String(disk[f])), { of: undefined }));
     const left = [];
     for (const url of ['', other, old[0]])
       for (const marked of url === old[0] ? [false] : [true, false]) {
         fresh();
-        if (url) fs.writeFileSync(at('settings.json'), JSON.stringify({ playlistUrl: url, epgUrl: url === old[0] ? old[1] : '' }));
+        if (url)
+          fs.writeFileSync(
+            at('settings.json'),
+            JSON.stringify(Object.assign(JSON.parse(String(disk['settings.json'])), url === old[0] ? {} : { playlistUrl: url, epgUrl: '' }))
+          );
         else fs.unlinkSync(at('settings.json'));
-        if (!marked) for (const f of ['playlist.json', 'epg.json']) fs.writeFileSync(at(f), plain(f));
+        if (!marked) for (const f of ['playlist.json', 'guide.dat']) fs.writeFileSync(at(f), plain(f));
         fs.writeFileSync(at('playlist.json.tmp'), 'half');
         tv = start();
         tv.own.start();
@@ -885,7 +872,7 @@ run(async () => {
   {
     const dir = process.env.CALMTV_LIVE_DIR,
       file = path.join(root, 'helper', 'live.js'),
-      put = (name, v) => fs.writeFileSync(path.join(dir, name), typeof v === 'string' ? v : JSON.stringify(v)),
+      put = (name, v) => fs.writeFileSync(path.join(dir, name), typeof v === 'string' || Buffer.isBuffer(v) ? v : JSON.stringify(v)),
       key = '0123456789',
       address = 'http://127.0.0.1:1/none.m3u',
       of = live.ownerOf({ playlistUrl: address }),
@@ -904,7 +891,7 @@ run(async () => {
     const good = {
       'settings.json': { playlistUrl: address },
       'playlist.json': { v: 2, of, groups: [], channels: [{ key, id: 'a', name: 'One', url: 'http://127.0.0.1:1/a' }], fetchedAt: now },
-      'epg.json': { v: 4, of, count: 1, byId: { a: [[1, 2, 'x', '']] }, map: {}, fetchedAt: now },
+      'guide.dat': await guideOf(of, [[now / 1000 - 60, now / 1000 + 3600, 'x']]),
       'state.json': { fav: [key], recent: [], failed: {} },
     };
     const values = [
@@ -923,7 +910,7 @@ run(async () => {
       Object.assign({}, good['playlist.json'], { channels: [null] }),
       Object.assign({}, good['playlist.json'], { fetchedAt: null })
     );
-    values.push({ playlistUrl: 5 }, Object.assign({}, good['epg.json'], { byId: { a: [null] } }));
+    values.push({ playlistUrl: 5 }, { server: 5, user: 'x' }, good['guide.dat'].slice(0, -30), good['guide.dat'].slice(9));
     for (const name of Object.keys(good))
       for (const v of values) {
         for (const f of Object.keys(good)) put(f, good[f]);
@@ -956,13 +943,13 @@ run(async () => {
       mark = { of: live.ownerOf(set), fetchedAt: now },
       one = { key, id: 'a', name: 'One', url: s.url + '/one.ts' },
       lists = c => Object.assign({ v: 2, groups: ['G'], channels: [Object.assign({}, one, c)] }, mark),
-      guides = c => Object.assign({ v: 4, count: 1, byId: { a: [[now / 1000 - 60, now / 1000 + 3600, 'Old']] }, map: {} }, mark, c),
+      whole = await guideOf(mark.of, [[now / 1000 - 60, now / 1000 + 3600, 'Old']]),
       other = { url: s.url + '/two.ts', q: 'HD' };
     const visit = async (list, guide) => {
       for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f));
       put('settings.json', set);
       put('playlist.json', list);
-      put('epg.json', guide);
+      put('guide.dat', guide);
       put('state.json', good['state.json']);
       const f = start(),
         out = { first: '', names: '', guide: false, fav: 0, probes: [] };
@@ -974,7 +961,10 @@ run(async () => {
       out.names = (await f('/api/live/channels')).channels.map(c => c[2]).join();
       out.fav = (await f('/api/live/state')).fav.length;
       const text = n => fs.readFileSync(path.join(dir, n), 'utf8');
-      if (text('settings.json') !== JSON.stringify(set) || text('state.json') !== JSON.stringify(good['state.json']))
+      // what the service adds by itself are the categories it found
+      const now = JSON.parse(text('settings.json'));
+      delete now.bouquet;
+      if (JSON.stringify(now) !== JSON.stringify(set) || text('state.json') !== JSON.stringify(good['state.json']))
         throw Error('settings changed');
       return out;
     };
@@ -1006,37 +996,38 @@ run(async () => {
       .concat([{ id: 5 }, { cc: [] }, { lang: 1 }]);
     for (const [i, c] of fields.concat([{ groups: [null] }]).entries())
       try {
-        const v = await visit(i === fields.length ? Object.assign(lists({}), c) : lists(c), guides({}));
+        const v = await visit(i === fields.length ? Object.assign(lists({}), c) : lists(c), whole);
         if (v.first || v.names !== 'New' || v.fav !== 1) throw Error(JSON.stringify(v));
       } catch (e) {
         bad.push(JSON.stringify(c) + ': ' + e.message);
       }
     ok(!bad.length, 'a playlist with a damaged channel or stream is loaded again (' + bad.length + ': ' + bad.slice(0, 3).join('; ') + ')');
     bad.length = 0;
-    const at = now / 1000 - 60;
-    for (const c of [
-      ['x', at + 900, 'Old'],
-      [at, null, 'Old'],
-      [at, at + 900],
-      [at, at + 900, {}],
-      [at, at + 900, 'Old', 5],
-    ]
-      .map(p => /** @type {any} */ ({ byId: { a: [p] } }))
-      .concat([{ map: { [key]: 5 } }, { map: 'x' }, { map: { [key]: {} } }, { count: {} }]))
+    for (const [what, g] of Object.entries({
+      cut: whole.slice(0, whole.length >> 1),
+      longer: Buffer.concat([whole, Buffer.from('x')]),
+      'without a mark': noMark(whole),
+      'of another provider': await guideOf('0123456789abcdef', [[now / 1000 - 60, now / 1000 + 3600, 'Old']]),
+      empty: '',
+    }))
       try {
-        const v = await visit(lists({}), guides(c));
+        const v = await visit(lists({}), g);
         if (v.first !== 'One' || v.names !== 'One' || v.guide || v.fav !== 1) throw Error(JSON.stringify(v));
       } catch (e) {
-        bad.push(JSON.stringify(c) + ': ' + e.message);
+        bad.push(what + ': ' + e.message);
       }
     ok(
       !bad.length,
-      'a guide with a damaged programme is not used, the channels are (' + bad.length + ': ' + bad.slice(0, 3).join('; ') + ')'
+      'a guide that is damaged or of another provider is not used, the channels are (' +
+        bad.length +
+        ': ' +
+        bad.slice(0, 3).join('; ') +
+        ')'
     );
     let seen = [];
     try {
       for (const c of [{}, { alt: [] }, { alt: [other], q: 'SD', cats: ['G'], num: 1, fl: 0 }, { alt: [{ url: other.url }] }])
-        seen.push(await visit(lists(c), guides({})));
+        seen.push(await visit(lists(c), whole));
     } catch (e) {
       seen = [e.message];
     }

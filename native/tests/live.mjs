@@ -6,7 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { build, changed } from '../live/build.mjs';
+import { build, changed, QR } from '../live/build.mjs';
 import { open, program, sleep } from './browser.mjs';
 if (!program) {
   console.error('Chrome was not found: set CHROME to its path');
@@ -103,6 +103,7 @@ let page = '';
 const server = http.createServer(async (req, res) => {
   const u = req.url.split('?')[0];
   if (u === '/' || u === '/studio') return text(res, u === '/' ? page : '<!doctype html>', 'text/html');
+  if (u === '/qrcode.js') return text(res, fs.readFileSync(path.join(import.meta.dirname, '..', '..', QR)), 'text/javascript');
   if (u.startsWith('/film/')) return (films[u.slice(6)] = await read(req)), text(res, 'ok', 'text/plain');
   if (u === '/list.m3u') return text(res, playlist(), 'text/plain');
   if (u === '/film.ts') {
@@ -155,7 +156,12 @@ const tv = await open(`
   // right after a visit the page may not have it yet
   function on(id) { return !!el(id) && el(id).classList.contains('on'); }
   function said(id) { return on(id) ? el(id).innerText : ''; }
-  function row() { var f = document.querySelector('.crow.f .nm'); return f ? f.textContent : ''; }
+  // the service away, or slow answers: what follows is minutes for the page
+  var fast_ = +(/fast=(\\d+)/.exec(location.search) || [0, 1])[1];
+  if (fast_ > 1) { var real_ = window.setTimeout; window.setTimeout = function (f, ms) { return real_(f, ms / fast_); }; }
+  function text_(q) { var e = document.querySelector(q); return e ? e.textContent : ''; }
+  function row() { return text_('.cr.f .c1'); }
+  function name() { return text_('#lv-info .oname'); }
   function film() { var v = document.querySelector('video'); return v && v.currentTime > 0 ? v.videoWidth : 0; }
 `);
 const OK = 13,
@@ -176,8 +182,9 @@ const see = async (what, name, ms) => {
   const good = await tv.until(what, ms);
   ok(good, name + (good ? '' : '\n  on screen ' + (await tv.js('document.body.innerText')).replace(/\n+/g, ' | ').slice(0, 400)));
 };
-const rows = () => tv.js("[].map.call(document.querySelectorAll('.crow .nm'), function (e) { return e.textContent; })");
-const tab = () => tv.js("document.querySelector('.ctab.on').textContent");
+const rows = () => tv.js("[].map.call(document.querySelectorAll('.cr .c1'), function (e) { return e.textContent; })");
+const groups = () => tv.js("[].map.call(document.querySelectorAll('.gr span'), function (e) { return e.textContent; })");
+const group = () => tv.js("text_('.gr.on span, .gr.f span')");
 const shots = process.argv.includes('--shots');
 const shot = async name => {
   if (!shots) return;
@@ -234,83 +241,90 @@ async function lists() {
   await see("/not a playlist/.test(said('lv-msg'))", 'an address that is no playlist says so');
   await fetch(base + '/api/live/reset', { method: 'POST' });
 
-  // ---- pairing ----
+  // ---- the first time, with a phone ----
   await tv.go(base + '/');
-  await see("/\\d{6}/.test(said('lv-msg')) && /:8766/.test(said('lv-msg'))", 'without a playlist an address and a code are shown');
+  await see("/^\\d{3} \\d{3}$/.test(text_('.sc')) && /:8766$/.test(text_('.su'))", 'without a playlist an address and a code are shown');
+  await see("el('lv-qr') && el('lv-qr').width > 100", 'with the code for the camera, from the file in the package');
   await shot('pairing');
-  const code = /\b\d{6}\b/.exec(await tv.js("said('lv-msg')"))[0];
-  const pair = code =>
-    fetch('http://127.0.0.1:8766/set', { method: 'POST', body: new URLSearchParams({ code, playlist: base + '/list.m3u', epg: '' }) });
-  same((await pair(code === '100000' ? '100001' : '100000')).status, 403, 'a wrong code is refused');
+  const code = (await tv.js("text_('.sc')")).replace(' ', '');
+  const phone = async (path, body) => {
+    const r = await fetch('http://127.0.0.1:8766' + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return [r.status, await r.json().catch(() => ({}))];
+  };
+  same((await phone('/start', { code: code === '100000' ? '100001' : '100000' }))[0], 403, 'a wrong code is refused');
   ok(!(await (await fetch(base + '/api/live/status')).json()).configured, 'and nothing is saved');
-  same((await pair(code)).status, 200, 'the right code saves the playlist address');
-  await see("on('lv-osd') && el('lv-oname').textContent === 'Nieuws HD'", 'the first channel comes by itself');
+  const [got, answer1] = await phone('/connect', { code, link: base + '/list.m3u', epg: '' });
+  same([got, !!answer1.cats], [200, true], 'the right code reads the playlist');
+  same((await phone('/bouquet', { code, on: answer1.cats.map(c => c.id) }))[0], 200, 'and the choice is saved');
+  await see("on('lv-osd') && /^Nieuws/.test(name())", 'the first channel comes by itself');
   await see('film() === 320', 'and its picture plays');
   await see(
-    "/Morning & News/.test(el('lv-onow').textContent) && /Weather/.test(el('lv-onext').textContent)",
+    "/Morning & News/.test(text_('#lv-info .ot')) && /Weather/.test(text_('#lv-info .oxt'))",
     'the banner has this programme and the next'
   );
   await shot('banner');
 
   let watched = [];
-  for (let i = 0; i < 60 && !watched.length; i++, await sleep(100)) watched = (await state()).recent;
-  same(watched.length, 1, 'after three seconds it counts as watched');
+  for (let i = 0; i < 100 && !watched.length; i++, await sleep(100)) watched = (await state()).recent;
+  same(watched.length, 1, 'after a while it counts as watched');
 
-  // ---- guide ----
+  // ---- the actions, and the channels ----
   await press(OK);
-  await see("on('lv-guide')", 'OK opens the guide');
-  same(await tab(), 'News', 'at the group of this channel');
-  same(await rows(), ['Nieuws HD', 'Journal'], 'with its channels');
-  await see(
-    "/Morning & News/.test(el('lv-detail').innerText) && /The day in short/.test(el('lv-detail').innerText) && /Sport/.test(el('lv-detail').innerText)",
-    'and the programmes of the channel'
-  );
-  await shot('guide');
-  await press(LEFT, LEFT);
-  await see("/No favourites yet/.test(el('lv-rows').innerText)", 'there are no favourites yet');
+  await see("el('lv-osd').classList.contains('acts') && /More/.test(said('lv-osd'))", 'OK, when it is released, shows the actions');
+  await shot('actions');
+  await press(LEFT, OK);
+  await see("on('lv-menu') && /Stream details/.test(said('lv-menu'))", 'More opens');
+  ok(!/Picture, sound/.test(await tv.js("said('lv-menu')")), 'without the panel that belongs to the other Home');
+  await press(BACK, BACK);
+  await see("!on('lv-menu') && !on('lv-osd') && LIVE.on", 'Back closes one thing at a time');
   await press(LEFT);
-  same(await tab(), 'All channels', 'all channels come first');
-  await press(DOWN, DOWN);
-  same(await tv.js('row()'), 'Kids [Not 24/7]', 'down moves');
-  await see("/Drawing/.test(el('lv-rows').innerText)", 'a guide channel is found by its name');
-  await press(GREEN);
+  await see("on('lv-panel')", 'Left opens the channels');
+  same(await group(), 'News', 'at the group of this channel');
+  same((await rows()).length, 2, 'with its channels');
+  await see("/Morning & News/.test(el('lv-rows').innerText)", 'and what is on');
+  await shot('channels');
+  await press(RIGHT);
+  await see("on('lv-card') || /Weather/.test(said('lv-panel'))", 'Right has the programme of the channel');
+  await see("/Sport/.test(said('lv-panel'))", 'with what comes later');
+  await shot('programme');
+  await press(BACK);
+  await see("on('lv-panel') && /^Nieuws/.test(row())", 'Back returns to the list');
+  await press(DOWN, GREEN);
   await see("said('lv-toast') === 'Added to favourites'", 'green adds a favourite');
-  await press(DOWN, GREEN, RIGHT);
-  await sleep(100);
-  same(await rows(), ['Stops', 'Kids [Not 24/7]'], 'favourites hold it, the newest first');
+  await press(UP, GREEN);
+  for (let i = 0; i < 60 && (await state()).fav.length < 2; i++) await sleep(50);
   same((await state()).fav.length, 2, 'the service keeps them');
   await press(GREEN);
   await see("said('lv-toast') === 'Removed from favourites'", 'green removes it again');
-  same(await rows(), ['Kids [Not 24/7]'], 'from the list at once');
-  await press(RIGHT);
-  await see("row() === 'Nieuws HD'", 'recent has the channel that was watched');
+  await press(LEFT);
+  await see("!!document.querySelector('.gr.f')", 'Left again goes to the groups');
+  const fav = (await groups()).indexOf('Favourites');
+  ok(fav >= 0, 'the favourites are one of them');
+  for (let i = 0; i < 20 && (await group()) !== 'Favourites'; i++) await press(UP);
+  same(await rows(), ['Journal'], 'with the one that is left');
+  await press(BACK);
+  await see("!on('lv-panel')", 'Back returns to the picture');
 
-  // ---- search and filters ----
-  await press(RIGHT, RED);
+  // ---- search ----
+  await press(BLUE);
+  await see("document.activeElement === el('lv-search')", 'blue searches');
   await tv.type('film 1');
-  await see("row() === 'Film 1'", 'red searches while typing, from any group');
-  same([await tab(), (await rows()).length], ['All channels', 4], 'in all channels');
+  await see("row() === 'Film 1' && document.querySelectorAll('.cr').length === 4", 'while typing, in all channels');
   await shot('search');
   await press(OK, DOWN);
   same(await tv.js('row()'), 'Film 10', 'OK keeps the result and gives the keys back');
   await press(BACK);
-  await see("row() === 'Nieuws HD'", 'back clears the search first');
-  await press(YELLOW);
-  await see("on('lv-filter')", 'yellow opens the filters');
-  await press(RIGHT);
-  await sleep(50);
-  same(await rows(), ['Journal', 'Kids [Not 24/7]'], 'by country');
-  await press(DOWN, DOWN, RIGHT);
-  await shot('filter');
-  same(await rows(), ['Journal'], 'and by quality within it');
-  await press(DOWN, OK);
-  await see('document.querySelectorAll(".crow").length === 7', 'the filters are cleared together');
+  await see("document.querySelectorAll('.cr').length > 4 && on('lv-panel')", 'Back clears the search first');
   await tv.js('relaunch({ live: true, guide: true })');
-  await see("!on('lv-filter') || !on('lv-guide')", 'the Guide button closes the guide');
+  await see("!on('lv-panel')", 'the Guide button closes the channels');
   await tv.js('relaunch({ live: true, guide: true })');
-  await see("on('lv-guide')", 'and opens it');
+  await see("on('lv-panel')", 'and opens them');
   await press(BACK);
-  await see("!on('lv-guide') && LIVE.on", 'back closes the guide, not Live TV');
+  await see("!on('lv-panel') && LIVE.on", 'Back closes them, not Live TV');
 
   // ---- leaving ----
   const videos = () => tv.js("document.querySelectorAll('video').length");
@@ -319,7 +333,7 @@ async function lists() {
   same(launched, [{ id: 'com.calmtv.calm.native' }], 'Home is asked for once');
   same(await videos(), 0, 'the video is released');
   await tv.js('closed_ = 0; relaunch({ live: true, guide: true })');
-  await see("LIVE.on && on('lv-guide') && film() > 0", 'opened by the Guide button it starts with the guide');
+  await see("LIVE.on && on('lv-panel') && film() > 0", 'opened by the Guide button it starts with the channels');
   await tv.js('front(false)');
   same(await videos(), 0, 'another app in front releases the video at once');
   await tv.js('front(true)');
@@ -336,7 +350,7 @@ async function lists() {
 async function waits() {
   // ---- the address cannot be read at first, and then there is none, or there is one ----
   const UNREAD = { configured: true, channels: 0, epg: 0, state: 'idle', error: 'cannot read it' },
-    NONE = { configured: false, channels: 0, epg: 0, state: 'idle', error: '' },
+    NONE = { configured: false, channels: 0, epg: 0, state: 'idle', error: '', pairing: { url: 'http://tv/', code: '000000' } },
     pages = () => calls.filter(c => c === 'pair').length;
   let now = UNREAD;
   const begin = async () => {
@@ -344,15 +358,14 @@ async function waits() {
     calls.length = 0;
     hold = c =>
       c === 'status' ? now : c === 'channels' ? { groups: [], channels: [] } : c === 'pair' ? { url: 'http://tv/', code: '000000' } : null;
-    await tv.go(base + '/');
+    // the page waits half a minute after that: long enough for a test
+    await tv.go(base + '/?fast=20');
     await see("/cannot read it/.test(said('lv-msg'))", 'an address that cannot be read: the page says so, and does not ask for another');
     same(pages(), 0, 'no pairing for it');
-    // the page waits eight seconds after that: long enough for a test
-    await tv.js('var real_ = window.setTimeout; window.setTimeout = function (f, ms) { return real_(f, ms / 20); }; 1');
   };
   await begin();
   now = NONE;
-  await see("/000000/.test(said('lv-msg'))", 'once it is known that there is none, the setup opens by itself', 12000);
+  await see("/000 000/.test(text_('.sc'))", 'once it is known that there is none, the setup opens by itself', 12000);
   const asks = calls.length;
   await sleep(1000);
   same([pages(), calls.slice(asks).filter(c => c === 'channels').length], [1, 0], 'one setup, and nobody asks for channels any more');
@@ -360,7 +373,7 @@ async function waits() {
   await begin();
   await tv.js('LIVE.exit(); LIVE.enter(); LIVE.exit(); LIVE.enter(); 1');
   now = NONE;
-  await see("/000000/.test(said('lv-msg'))", 'left and opened again while it waits: the setup opens');
+  await see("/000 000/.test(text_('.sc'))", 'left and opened again while it waits: the setup opens');
   await sleep(1000);
   same(pages(), 1, 'once');
   await begin();
@@ -374,15 +387,14 @@ async function waits() {
   answerLate();
   await sleep(700);
   same(
-    [pages(), await tv.js("said('lv-msg')"), await tv.js("document.querySelectorAll('video').length")],
+    [pages(), await tv.js("said('lv-msg') + said('lv-setup')"), await tv.js("document.querySelectorAll('video').length")],
     [0, '', 0],
     'after Back nothing opens or plays'
   );
 
   // ---- the service is away for a moment, at every question ----
   const LIST = { groups: ['A'], channels: [[1, '', 'Later', 'A', '', base + '/tv/one', '0123456789', '', '', '', 0, ['A'], []]] },
-    READY = { configured: true, channels: 1, epg: 0, state: 'idle', error: '' },
-    fast = 'var real_ = window.setTimeout; window.setTimeout = function (f, ms) { return real_(f, ms / 20); }; 1';
+    READY = { configured: true, channels: 1, epg: 0, state: 'idle', error: '' };
   for (const lost of ['channels', 'pair', 'status']) {
     calls.length = 0;
     let away = 0;
@@ -397,10 +409,9 @@ async function waits() {
             : LIST
           : null;
     };
-    await tv.go(base + '/');
-    await tv.js(fast);
+    await tv.go(base + '/?fast=20');
     await see(
-      lost === 'pair' ? "/000000/.test(said('lv-msg'))" : 'film() === 320',
+      lost === 'pair' ? "/000 000/.test(text_('.sc'))" : 'film() === 320',
       'an answer that got lost (' + lost + ') is asked for again',
       9000
     );
@@ -413,9 +424,7 @@ async function waits() {
     let there = false;
     calls.length = 0;
     hold = c => (c === 'status' ? (there ? READY : state) : c === 'channels' ? (there ? LIST : { groups: [], channels: [] }) : null);
-    await tv.go(base + '/');
-    // a hundred times as fast: what follows is several minutes for the page
-    await tv.js(fast.replace('ms / 20', 'ms / 100'));
+    await tv.go(base + '/?fast=100');
     await sleep(3000);
     const waits = await tv.js("said('lv-msg')");
     ok(
@@ -454,7 +463,7 @@ async function waits() {
   status = () => NONE;
   asked.length = 0;
   await tv.js('LIVE.exit(); LIVE.enter(true); 1');
-  await see("/000000/.test(said('lv-msg'))", 'without a playlist it opens the setup');
+  await see("/000 000/.test(text_('.sc'))", 'without a playlist it opens the setup');
   await press(OK, DOWN, UP);
   await sleep(500);
   same(
@@ -470,7 +479,7 @@ async function player() {
   const set = await fetch(base + '/api/live/settings', { method: 'POST', body: JSON.stringify({ playlistUrl: base + '/list.m3u' }) });
   same(set.status, 200, 'a playlist is there already');
   await tv.go(base + '/');
-  await see("film() === 320 && el('lv-oname').textContent === 'Nieuws HD'", 'the first channel plays');
+  await see('film() === 320 && /^Nieuws/.test(name())', 'the first channel plays');
   await see("document.querySelector('video').webkitAudioDecodedByteCount > 0", 'with its sound');
   same(
     await tv.js("(function (v) { return [v.muted, v.volume, v.paused]; })(document.querySelector('video'))"),
@@ -482,86 +491,98 @@ async function player() {
   // ---- changing channels ----
   asked.length = 0;
   await tv.keys(UP, UP); // within the pause that Live TV waits for another press
-  await see("film() === 640 && el('lv-oname').textContent === 'Kids [Not 24/7]'", 'up twice goes two channels on');
+  await see('film() === 640 && /^Kids/.test(name())', 'up twice goes two channels on');
   ok(
     asked.every(a => a === 'two'),
     'and never asks for the one in between'
   );
   await press(DOWN, DOWN);
-  await see("film() === 320 && el('lv-oname').textContent === 'Nieuws HD'", 'down comes back');
+  await see('film() === 320 && /^Nieuws/.test(name())', 'down comes back');
   await press(DOWN);
-  await see("el('lv-oname').textContent === 'Film 12' && film() === 320", 'and goes round to the last one');
+  await see("name() === 'Film 12' && film() === 320", 'and goes round to the last one');
   await press(51);
   same(await tv.js("said('lv-numin')"), '3', 'a number shows at once');
-  await see("el('lv-oname').textContent === 'Kids [Not 24/7]' && film() === 640", 'and opens that channel');
+  await see('/^Kids/.test(name()) && film() === 640', 'and opens that channel');
   await press(57, 57);
   await see(
-    "!on('lv-numin') && on('lv-osd') && el('lv-oname').textContent === 'Kids [Not 24/7]'",
-    'a number without a channel changes nothing'
+    "!on('lv-numin') && /99/.test(said('lv-toast')) && /^Kids/.test(name())",
+    'a number without a channel says so and changes nothing'
   );
 
   // ---- streams of one channel ----
+  const more = async () => {
+    const acts = "on('lv-osd') && el('lv-osd').classList.contains('acts')";
+    if (!(await tv.js(acts))) await press(OK);
+    await tv.until(acts);
+    for (let i = 0; i < 9 && (await tv.js("text_('#lv-acts .lp.f')")) !== 'More'; i++) await press(RIGHT);
+    await press(OK);
+    await tv.until("on('lv-menu')");
+  };
   asked.length = 0;
   await press(50);
-  await see("el('lv-oname').textContent === 'Journal' && film() === 640", 'a dead stream gives way to the next of the same channel');
+  await see("name() === 'Journal' && film() === 640", 'a dead stream gives way to the next of the same channel');
   ok(asked[0] === 'gone' && asked[asked.length - 1] === 'two', 'in the order of the playlist');
-  await press(YELLOW);
-  await see("/Stream 1 +SD/.test(said('lv-menu')) && /Stream 2 +HD/.test(said('lv-menu'))", 'yellow lists the streams');
+  await more();
+  await see("/Stream 1 +SD/.test(said('lv-menu')) && /Stream 2 +HD/.test(said('lv-menu'))", 'More lists the streams');
   same(
-    await tv.js("document.querySelectorAll('#lv-menu .mrow')[2].querySelector('.mv').textContent"),
+    await tv.js("document.querySelectorAll('#lv-menu .mrow')[1].querySelector('.mv').textContent"),
     '✓',
     'with a tick at the one that plays'
   );
   await shot('menu');
   asked.length = 0;
-  await press(DOWN, OK);
+  await press(OK);
   await tv.until('film() === 0');
   await see('film() === 640', 'choosing the dead one ends at the good one again');
   same(asked[0], 'gone', 'after it was tried');
-  await press(BLUE);
+  const details = async () => {
+    await more();
+    for (let i = 0; i < 9 && !/^Stream details/.test(await tv.js("text_('#lv-menu .mrow.f')")); i++) await press(DOWN);
+    await press(OK, BACK);
+    if (await tv.js("on('lv-osd')")) await press(BACK);
+  };
+  await details();
   await see(
     "/640×360/.test(said('lv-stats')) && /frames \\d+/.test(said('lv-stats')) && /Stream 2\\/2/.test(said('lv-stats'))",
-    'blue shows the statistics'
+    'Stream details shows what plays'
   );
   await shot('statistics');
-  await press(BLUE);
-  await see("!on('lv-stats')", 'and hides them');
 
   // ---- a stream that stops ----
   await press(52);
-  await see("el('lv-oname').textContent === 'Stops' && film() === 320", 'a stream with trouble starts');
+  await see("name() === 'Stops' && film() === 320", 'a stream with trouble starts');
   asked.length = 0;
   await see("on('lv-spin')", 'when it stops, that is shown');
   trouble = false;
   await see('film() === 640', 'and it is loaded again by itself');
-  await press(BLUE);
-  await see("/reloaded/.test(said('lv-stats'))", 'the statistics tell');
-  await press(BLUE);
+  await see("/reloaded/.test(said('lv-stats'))", 'the details tell');
+  await details();
+  await see("!on('lv-stats')", 'and are switched off again');
 
   // ---- another channel before a retry or a check is over: with down, because a number waits for a second digit ----
   trouble = true;
   await press(UP, 52);
-  await see("el('lv-oname').textContent === 'Stops' && film() === 320 && on('lv-spin')", 'it stops once more');
+  await see("name() === 'Stops' && film() === 320 && on('lv-spin')", 'it stops once more');
   await press(DOWN);
-  await see("/^Kids/.test(el('lv-oname').textContent) && film() === 640 && !on('lv-spin')", 'another channel plays before the retry');
+  await see("/^Kids/.test(name()) && film() === 640 && !on('lv-spin')", 'another channel plays before the retry');
   asked.length = 0;
   await sleep(2600); // longer than both waits of the page
   same(asked, [], 'the retry never comes');
   same(
-    await tv.js("[el('lv-oname').textContent, film(), on('lv-spin'), on('lv-msg'), on('lv-tune')]"),
-    ['Kids [Not 24/7]', 640, false, false, false],
+    await tv.js("[/^Kids/.test(name()), film(), on('lv-spin'), on('lv-fail'), on('lv-tune')]"),
+    [true, 640, false, false, false],
     'and the picture is left alone'
   );
   trouble = false;
   let checked = 0;
   slow = () => checked++;
   await press(53);
-  await see("el('lv-oname').textContent === 'Bad gone' && /Checking why/.test(said('lv-msg'))", 'a channel that fails is looked at');
+  await see("/^Bad gone/.test(said('lv-fail')) && /Checking why/.test(said('lv-fail'))", 'a channel that fails is looked at');
   await press(DOWN);
-  await see("el('lv-oname').textContent === 'Stops' && film() === 640 && !on('lv-msg')", 'and left before the answer');
+  await see("name() === 'Stops' && film() === 640 && !on('lv-fail')", 'and left before the answer');
   same(checked, 0, 'which is still on its way');
   await sleep(1500);
-  same([checked, await tv.js("on('lv-msg')")], [1, false], 'the late answer shows nothing over the next channel');
+  same([checked, await tv.js("on('lv-fail')")], [1, false], 'the late answer shows nothing over the next channel');
   slow = null;
 
   // ---- why a channel does not play ----
@@ -575,45 +596,44 @@ async function player() {
   for (const n of Object.keys(why)) {
     await press(48 + +n);
     await see(
-      `said('lv-msg').indexOf(${JSON.stringify(why[n])}) > 0 && /Press OK to try again/.test(said('lv-msg'))`,
+      `said('lv-fail').indexOf(${JSON.stringify(why[n])}) > 0 && /Try again/.test(said('lv-fail'))`,
       'the reason is given: ' + why[n],
       9000
     );
     if (n === '5') await shot('gone');
   }
   await press(49, 48);
-  await see("/cannot be reached/.test(said('lv-msg'))", 'the reason is given: cannot be reached', 9000);
+  await see("/cannot be reached/.test(said('lv-fail'))", 'the reason is given: cannot be reached', 9000);
   let marks = Object.keys((await state()).failed).length;
   same(marks, 6, 'the service remembers which failed');
   STREAMS.gone = STREAMS.one;
   await press(53);
-  await see("el('lv-oname').textContent === 'Bad gone' && film() === 320", 'a channel that is back plays');
+  await see("name() === 'Bad gone' && film() === 320", 'a channel that is back plays');
   for (let i = 0; i < 60 && marks === 6; i++, await sleep(100)) marks = Object.keys((await state()).failed).length;
   same(marks, 5, 'and loses its mark');
   STREAMS.refused = STREAMS.two;
   await press(UP);
-  await see("el('lv-oname').textContent === 'Bad refused' && film() === 640", 'as does the next');
-  STREAMS.broken = r => text(r, 'no', 'text/plain', 500);
+  await see("name() === 'Bad refused' && film() === 640", 'as does the next');
   await press(UP);
-  await see("/reported an error/.test(said('lv-msg'))", 'a channel that still fails says so');
+  await see("/reported an error/.test(said('lv-fail'))", 'a channel that still fails says so');
   STREAMS.broken = STREAMS.two;
   await press(OK);
-  await see("film() === 640 && !on('lv-msg')", 'OK tries it again');
+  await see("film() === 640 && !on('lv-fail')", 'OK tries it again');
 
-  // ---- the guide over the picture, and the last channel ----
-  await press(OK);
-  await see("on('lv-guide') && row() === 'Bad broken' && film() === 640", 'the guide opens over the picture');
+  // ---- the channels over the picture, and the last channel ----
+  await press(LEFT);
+  await see("on('lv-panel') && row() === 'Bad broken' && film() === 640", 'the channels open over the picture');
   await press(UP, UP, OK);
-  await see("!on('lv-guide') && el('lv-oname').textContent === 'Bad gone' && film() === 320", 'a channel is chosen there');
+  await see("!on('lv-panel') && name() === 'Bad gone' && film() === 320", 'a channel is chosen there');
   same(
     await tv.js("[document.querySelectorAll('video').length, document.querySelector('video') === first_]"),
     [1, true],
     'one video element served every channel'
   );
   await tv.go(base + '/?locale=fr-FR');
-  await see("film() === 320 && el('lv-oname').textContent === 'Bad gone'", 'opened again it starts with the last channel');
-  await press(YELLOW);
-  await see("/Favori/.test(said('lv-menu')) && /Statistiques/.test(said('lv-menu'))", 'in the language of the TV');
+  await see("film() === 320 && name() === 'Bad gone'", 'opened again it starts with the last channel');
+  await press(OK);
+  await see("/Favori/.test(said('lv-osd')) && /Plus/.test(said('lv-osd'))", 'in the language of the TV');
   await press(BACK);
-  await see("!on('lv-menu') && LIVE.on", 'back closes the menu first');
+  await see("!on('lv-osd') && LIVE.on", 'Back closes the actions first');
 }

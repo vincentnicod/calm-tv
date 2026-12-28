@@ -74,6 +74,7 @@ function setFocus(nr, nc, first) {
     nm = a ? look(a).label : e._o ? barLabel(e._o) : '',
     n = $('name');
   if (n.textContent !== nm) n.textContent = nm;
+  homeFavs.peek();
   if (first) glowNow(e);
   else glowSoon(e);
   var sh = 0;

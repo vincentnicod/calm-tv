@@ -1,6 +1,9 @@
 /* Live TV (inside the launcher) */
 #lv {
   --ink2: rgba(245, 246, 248, 0.76);
+  --ink3: rgba(245, 246, 248, 0.58);
+  --amber: #f2b880;
+  --dark: #0b0c10;
   position: absolute;
   left: 0;
   top: 0;
@@ -8,7 +11,9 @@
   height: 1080px;
   z-index: 60;
   background: #000;
+  color: #f5f6f8;
   display: none;
+  overflow: hidden;
 }
 #lv.on {
   display: block;
@@ -25,98 +30,684 @@
 #lv .layer {
   position: absolute;
   opacity: 0;
+  visibility: hidden; /* a layer that is only transparent still costs the TV painting */
   pointer-events: none;
-  transition: opacity 0.2s linear;
+  transition:
+    opacity 0.2s linear,
+    visibility 0s linear 0.2s;
 }
 #lv .layer.on {
   opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s linear;
 }
-/* channel banner: a floating panel in the launcher's style */
-#lv-osd {
-  left: 96px;
-  right: 96px;
-  bottom: 64px;
-  height: 232px;
-  border-radius: 44px;
-  padding: 0 44px 0 36px;
+/* what the pointer can click */
+#lv #lv-osd.on.acts,
+#lv #lv-panel.on,
+#lv #lv-card.on,
+#lv #lv-menu.on,
+#lv #lv-filter.on,
+#lv #lv-fail.on,
+#lv #lv-strip.on {
+  pointer-events: auto;
+}
+
+/* ---------- pieces: a channel's tile, a button, a progress line (amber means time) ---------- */
+#lv .lt,
+.favs .lt {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 17px;
+  background: #1c1e24;
+  color: #f5f6f8;
+  overflow: hidden;
+  flex: none;
   display: flex;
   align-items: center;
-  background: rgba(12, 13, 17, 0.92);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 30px 60px rgba(0, 0, 0, 0.5);
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
-/* channel banner: a floating panel in the launcher's style */
-#lv-osd > * + * {
+#lv .lt img,
+.favs .lt img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 10%;
+  object-fit: contain;
+  background: #1c1e24;
+}
+#lv .lt.big {
+  width: 116px;
+  height: 116px;
+  border-radius: 34px;
+  font-size: 27px;
+}
+#lv .lps {
+  display: flex;
+  align-items: center;
+}
+#lv .lps > * + * {
+  margin-left: 14px;
+}
+#lv .lp {
+  display: flex;
+  align-items: center;
+  height: 60px;
+  padding: 0 28px;
+  border-radius: 30px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #f5f6f8;
+  font-size: 24px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+#lv .lp > * + * {
+  margin-left: 12px;
+}
+#lv .lp .ic {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+  flex: none;
+}
+#lv .ldot {
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: #ff6a5c;
+  flex: none;
+}
+#lv .lp.f {
+  background: #f5f6f8;
+  color: var(--dark);
+}
+#lv .lb,
+.favs .lb {
+  height: 3px;
+  margin-top: 7px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+#lv .lb i,
+.favs .lb i {
+  display: block;
+  height: 100%;
+  background: #f2b880;
+  transform-origin: 0 0;
+}
+#lv svg.st {
+  width: 26px;
+  height: 26px;
+  fill: #f2b880;
+  flex: none;
+}
+#lv svg.bars {
+  width: 26px;
+  height: 26px;
+  fill: #f2b880;
+  flex: none;
+}
+
+/* ---------- the banner: slim, on a soft shade; OK adds the buttons ---------- */
+#lv-osd {
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  background: linear-gradient(rgba(5, 6, 9, 0.55), rgba(5, 6, 9, 0) 220px),
+    linear-gradient(rgba(5, 6, 9, 0) 500px, rgba(5, 6, 9, 0.88) 1080px);
+}
+#lv-oclock {
+  position: absolute;
+  top: 64px;
+  right: 96px;
+  font-size: 54px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+#lv-info {
+  position: absolute;
+  left: 96px;
+  right: 96px;
+  bottom: 118px;
+  display: flex;
+  align-items: center;
+}
+#lv-info > * + * {
   margin-left: 32px;
 }
-#lv-osd .logo {
-  width: 150px;
-  height: 150px;
-  border-radius: 34px;
-  background: #1c1e24;
-  object-fit: contain;
-  flex: none;
+#lv-oline {
+  position: absolute;
+  left: 96px;
+  right: 96px;
+  bottom: 84px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
 }
-#lv-osd .num {
-  font-size: 92px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  min-width: 120px;
-  flex: none;
+#lv-obar {
+  display: block;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: 0 0;
+  background: #f2b880;
 }
-#lv-osd .info {
+#lv-acts {
+  position: absolute;
+  left: 96px;
+  bottom: 64px;
+  opacity: 0;
+}
+#lv-osd.acts #lv-info {
+  bottom: 198px;
+}
+#lv-osd.acts #lv-oline {
+  bottom: 164px;
+}
+#lv-osd.acts #lv-acts {
+  opacity: 1;
+}
+#lv .oi {
   flex: 1;
   min-width: 0;
 }
-#lv-osd .name {
-  font-size: 50px;
+#lv .oc {
+  display: flex;
+  align-items: center;
+  height: 36px;
+}
+#lv .oc > * + * {
+  margin-left: 16px;
+}
+#lv .onum {
+  font-size: 27px;
+  font-weight: 600;
+  color: var(--ink3);
+}
+#lv .oname {
+  font-size: 29px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+#lv .lc {
+  height: 34px;
+  line-height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.13);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+#lv .lc.a {
+  color: #f2b880;
+}
+#lv .ot {
+  margin-top: 4px;
+  font-size: 58px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.16;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lv .os {
+  margin-top: 4px;
+  font-size: 25px;
+  font-weight: 500;
+  color: var(--ink2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lv .ox {
+  align-self: flex-end;
+  flex: none;
+  max-width: 480px;
+  text-align: right;
+}
+#lv .oxl {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--ink3);
+  white-space: nowrap;
+}
+#lv .oxt {
+  margin-top: 6px;
+  font-size: 31px;
+  font-weight: 600;
+  color: var(--ink2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- the panel from the left: groups and channels, or one channel's programme ---------- */
+#lv-panel {
+  left: 0;
+  top: 0;
+  width: 1150px;
+  height: 1080px;
+  background: linear-gradient(90deg, rgba(8, 9, 12, 0.96) 910px, rgba(8, 9, 12, 0.55) 911px, rgba(8, 9, 12, 0) 1150px);
+}
+#lv-panel[data-p="day"] {
+  width: 1250px;
+  background: linear-gradient(90deg, rgba(8, 9, 12, 0.96) 1010px, rgba(8, 9, 12, 0.55) 1011px, rgba(8, 9, 12, 0) 1250px);
+}
+#lv-ptitle {
+  position: absolute;
+  left: 330px;
+  top: 62px;
+  width: 530px;
+  font-size: 34px;
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#lv-osd .now {
-  font-size: 32px;
-  margin-top: 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+[data-p="day"] #lv-ptitle {
+  left: 400px;
+  width: 560px;
 }
-#lv-osd .next {
+#lv-search {
+  display: none;
+  position: absolute;
+  left: 330px;
+  top: 54px;
+  width: 540px;
+  height: 60px;
+  box-sizing: border-box;
+  border-radius: 30px;
+  border: 0;
+  outline: 0;
+  padding: 0 28px;
+  font: inherit;
   font-size: 26px;
+  background: #f5f6f8;
+  color: var(--dark);
+}
+#lv-left {
+  position: absolute;
+  left: 64px;
+  top: 150px;
+  width: 250px;
+}
+[data-p="day"] #lv-left {
+  width: 312px;
+}
+#lv-rows {
+  position: absolute;
+  left: 330px;
+  top: 150px;
+  width: 540px;
+}
+[data-p="day"] #lv-rows {
+  left: 400px;
+  width: 570px;
+}
+#lv .gr {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  margin-bottom: 8px;
+  padding: 0 16px 0 0;
+  border-radius: 20px;
+  font-size: 24px;
+  font-weight: 500;
   color: var(--ink2);
-  margin-top: 4px;
+}
+#lv .gr b {
+  width: 4px;
+  height: 28px;
+  margin: 0 14px 0 8px;
+  border-radius: 2px;
+  flex: none;
+}
+#lv .gr span {
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pbar {
-  height: 8px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.18);
+#lv .gr em {
+  margin-left: 10px;
+  font-style: normal;
+  font-size: 24px;
+  color: var(--ink3);
+}
+#lv .gr.on {
+  color: #f5f6f8;
+  font-weight: 700;
+}
+#lv .gr.on b {
+  background: #f2b880;
+}
+#lv .gr.f {
+  background: #f5f6f8;
+  color: var(--dark);
+  font-weight: 700;
+}
+#lv .gr.f em {
+  color: rgba(11, 12, 16, 0.62);
+}
+#lv .cr,
+#lv .dr {
+  display: flex;
+  align-items: center;
+  height: 94px;
+  margin-bottom: 6px;
+  box-sizing: border-box;
+  padding: 0 20px 0 16px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.06);
+}
+#lv .cr > * + *,
+#lv .dr > * + * {
+  margin-left: 16px;
+}
+#lv .cn {
+  min-width: 30px;
+  font-size: 24px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--ink3);
+  flex: none;
+}
+#lv .ct,
+.favs .ct {
+  flex: 1;
+  min-width: 0;
+}
+#lv .c1,
+.favs .c1 {
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lv .c1 em {
+  margin-left: 10px;
+  font-style: normal;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink3);
+}
+#lv .c2,
+.favs .c2 {
+  margin-top: 2px;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: rgba(245, 246, 248, 0.76);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lv .cr.f,
+#lv .dr.f {
+  background: #f5f6f8;
+  color: var(--dark);
+}
+#lv .cr.f .cn,
+#lv .cr.f .c1 em,
+#lv .cr.f .c2,
+#lv .dr.f .c2,
+#lv .dr.f .dt {
+  color: rgba(11, 12, 16, 0.68);
+}
+#lv .f .lb,
+.favs .f .lb {
+  background: rgba(11, 12, 16, 0.16);
+}
+#lv .f .lb i,
+.favs .f .lb i {
+  background: #0b0c10;
+}
+#lv .cr.f svg.st,
+#lv .cr.f svg.bars {
+  fill: #a8621b;
+}
+/* the focused row says that Right goes further */
+#lv svg.go {
+  width: 20px;
+  height: 20px;
+  fill: rgba(11, 12, 16, 0.6);
+  flex: none;
+  visibility: hidden;
+}
+#lv .cr.f svg.go {
+  visibility: visible;
+}
+#lv-setup .s4 + .s4 {
+  margin-top: 10px;
+}
+#lv .le {
+  padding: 34px 16px;
+  font-size: 27px;
+  line-height: 1.4;
+  color: var(--ink2);
+}
+#lv .dc {
+  display: flex;
+  align-items: center;
+  height: 94px;
+  margin-bottom: 6px;
+  padding: 0 16px;
+  border-radius: 24px;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+#lv .dc span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lv .dc > * + * {
+  margin-left: 16px;
+}
+#lv .dc.on {
+  background: rgba(255, 255, 255, 0.16);
+  color: #f5f6f8;
+  font-weight: 700;
+}
+#lv .dt {
+  width: 72px;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink2);
+  flex: none;
+}
+#lv .dr.live {
+  background: rgba(255, 255, 255, 0.13);
+}
+#lv .dr.live .c2 {
+  color: #f2b880;
+}
+#lv .dr.live.f {
+  background: #f5f6f8;
+}
+#lv .dr.live.f .c2 {
+  color: rgba(11, 12, 16, 0.68);
+}
+#lv-card {
+  right: 96px;
+  bottom: 64px;
+  width: 740px;
+  box-sizing: border-box;
+  padding: 30px 36px 32px;
+  border-radius: 36px;
+  background: rgba(12, 13, 17, 0.94);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 30px 60px rgba(0, 0, 0, 0.5);
+}
+#lv-card .k1 {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+#lv-card .k2 {
+  margin-top: 8px;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  max-height: 92px;
   overflow: hidden;
 }
-.pbar i {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  background: currentColor;
-  width: 0;
+#lv-card .k3 {
+  margin-top: 12px;
+  font-size: 25px;
+  line-height: 1.38;
+  max-height: 128px;
+  overflow: hidden;
+  color: var(--ink2);
 }
-#lv-osd .pbar {
-  margin-top: 16px;
-  color: var(--ink);
+#lv-card .lps {
+  margin-top: 24px;
 }
+
+/* ---------- the channels watched last, and the favourites on Home ---------- */
+#lv-strip {
+  left: 0;
+  bottom: 0;
+  width: 1920px;
+  height: 420px;
+  background: linear-gradient(rgba(5, 6, 9, 0), rgba(5, 6, 9, 0.9));
+}
+#lv .sh {
+  position: absolute;
+  left: 96px;
+  bottom: 188px;
+  font-size: 27px;
+  font-weight: 700;
+}
+#lv .ss {
+  position: absolute;
+  left: 96px;
+  bottom: 64px;
+  display: flex;
+}
+#lv .mc,
+.favs .mc {
+  display: flex;
+  align-items: center;
+  width: 330px;
+  height: 100px;
+  box-sizing: border-box;
+  padding: 0 20px 0 18px;
+  border-radius: 28px;
+  background: rgba(10, 11, 15, 0.74);
+  color: #f5f6f8;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  flex: none;
+}
+#lv .mc > * + *,
+.favs .mc > * + * {
+  margin-left: 16px;
+}
+#lv .mc + .mc,
+.favs .mc + .mc {
+  margin-left: 16px;
+}
+#lv .mc.f,
+.favs .mc.f {
+  background: #f5f6f8;
+  color: #0b0c10;
+}
+#lv .mc.f .c2,
+.favs .mc.f .c2 {
+  color: rgba(11, 12, 16, 0.7);
+}
+
+/* ---------- a channel that does not answer ---------- */
+#lv-fail {
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  background: radial-gradient(ellipse 1100px 620px at 50% 38%, #16181f, #050608 72%);
+  text-align: center;
+}
+#lv-fail .ft {
+  margin: 340px 120px 0;
+  font-size: 54px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+#lv-fail .fw {
+  margin: 14px auto 0;
+  max-width: 1200px;
+  font-size: 27px;
+  line-height: 1.4;
+  color: var(--ink2);
+}
+#lv-fail .lps {
+  justify-content: center;
+  margin-top: 40px;
+}
+#lv-spin {
+  left: 932px;
+  top: 512px;
+  width: 56px;
+  height: 56px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 5px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #fff;
+}
+/* it turns only while it shows, and goes at once: an animation that runs unseen keeps the TV drawing over the video */
+#lv #lv-spin {
+  transition: none;
+}
+#lv-spin.on {
+  animation: lvsp 1s linear infinite;
+}
+#lv.pn #lv-spin {
+  left: 1500px;
+}
+@keyframes lvsp {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#lv-tune {
+  left: 0;
+  right: 0;
+  top: 596px;
+  text-align: center;
+  font-size: 27px;
+  color: var(--ink2);
+}
+
+/* ---------- small things over the picture ---------- */
 #lv-numin {
   right: 96px;
-  top: 64px;
+  top: 140px;
   font-size: 88px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 #lv-msg {
   left: 0;
@@ -130,42 +721,24 @@
   text-align: center;
   font-size: 34px;
 }
-#lv-msg > * + * {
-  margin-top: 18px;
-}
-#lv-msg.on {
-  background: rgba(0, 0, 0, 0.62);
-}
-#lv-msg b {
-  font-size: 56px;
-  letter-spacing: -0.02em;
-}
-#lv-msg .small {
+#lv-msg .mh {
+  margin-top: 22px;
   font-size: 26px;
-  color: var(--ink2);
-  max-width: 1100px;
-}
-#lv.gd #lv-spin {
-  visibility: hidden;
-}
-#lv-tune {
-  left: 0;
-  right: 0;
-  top: 590px;
-  text-align: center;
-  font-size: 30px;
   color: var(--ink2);
 }
 #lv-toast {
   left: 50%;
-  bottom: 64px;
+  top: 60px;
   transform: translateX(-50%);
   padding: 16px 34px;
   border-radius: 30px;
-  background: rgba(12, 13, 17, 0.94);
+  background: rgba(12, 13, 17, 0.96);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   font-size: 28px;
   white-space: nowrap;
+}
+#lv.pn #lv-toast {
+  left: 1415px;
 }
 #lv-stats {
   left: 48px;
@@ -175,24 +748,31 @@
   background: rgba(0, 0, 0, 0.65);
   font: 24px/1.35 monospace;
   white-space: pre;
-  color: #cfe;
+}
+#lv-dim {
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  background: rgba(0, 0, 0, 0.82);
 }
 #lv-menu,
 #lv-filter {
   right: 96px;
-  top: 196px;
+  bottom: 64px;
   width: 640px;
-  padding: 30px 28px 22px;
-  border-radius: 40px;
-  background: rgba(12, 13, 17, 0.96);
+  box-sizing: border-box;
+  padding: 30px 28px 20px;
+  border-radius: 36px;
+  background: #0c0d11;
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.1),
     0 30px 60px rgba(0, 0, 0, 0.5);
 }
 #lv-menu h3,
 #lv-filter h3 {
-  font-size: 34px;
-  margin: 0 0 14px 10px;
+  margin: 0 0 16px 14px;
+  font-size: 32px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -201,12 +781,12 @@
 .mrow {
   display: flex;
   align-items: center;
-  height: 76px;
-  margin-bottom: 10px;
-  padding: 0 28px;
-  border-radius: 26px;
-  background: rgba(255, 255, 255, 0.07);
-  font-size: 28px;
+  height: 68px;
+  margin-bottom: 8px;
+  padding: 0 26px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 26px;
 }
 .mrow .ml {
   flex: 1;
@@ -220,342 +800,130 @@
   margin-left: 20px;
 }
 .mrow.f {
-  background: var(--ink);
+  background: #f5f6f8;
   color: #0b0c10;
 }
 .mrow.f .mv {
   color: rgba(11, 12, 16, 0.62);
 }
-.bds {
-  display: flex;
-  align-items: center;
-  margin-left: 16px;
-  flex: none;
-}
-.bds > * + * {
-  margin-left: 8px;
-}
-/* the badges keep their own 16 px on top of the row's spacing */
-.crow > .bds {
-  margin-left: 38px;
-}
-.bd {
-  font-size: 19px;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.14);
-  white-space: nowrap;
-}
-.bd.w {
-  background: rgba(255, 200, 80, 0.22);
-  color: #ffd27a;
-}
-.crow.f .bd {
-  background: rgba(11, 12, 16, 0.14);
-  color: #0b0c10;
-}
-.crow.f .bd.w {
-  background: rgba(160, 100, 0, 0.2);
-  color: #6a4200;
-}
-svg.st {
-  width: 26px;
-  height: 26px;
-  fill: #ffcc4d;
-  flex: none;
-}
-.crow.f svg.st {
-  fill: #c98a00;
-} /* the favourite star; a plain .st is the menu's right-hand text */
-.empty {
-  padding: 40px 30px;
-  font-size: 30px;
-  color: var(--ink2);
-  max-width: 860px;
-  line-height: 1.35;
-}
-.ctab.f {
-  background: none;
-  box-shadow: none;
-  color: var(--ink2);
-  font-size: 23px;
-}
-#lv-search {
-  display: none;
-  flex: none;
-  width: 420px;
-  height: 56px;
-  border-radius: 28px;
-  border: 0;
-  outline: 0;
-  padding: 0 24px;
-  font: inherit;
-  font-size: 26px;
-  background: var(--ink);
-  color: #0b0c10;
-}
-#lv-osd .facts {
-  font-size: 24px;
-  color: var(--ink2);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#lv-spin {
-  left: 932px;
-  top: 512px;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  border: 6px solid rgba(255, 255, 255, 0.25);
-  border-top-color: #fff;
-  animation: lvsp 1s linear infinite;
-}
-@keyframes lvsp {
-  to {
-    transform: rotate(360deg);
-  }
-}
-/* guide screen (OK) */
-#lv-guide {
+
+/* ---------- the first time ---------- */
+#lv-setup {
   left: 0;
   top: 0;
   width: 1920px;
   height: 1080px;
-  background: rgba(7, 8, 11, 0.9);
+  background: radial-gradient(ellipse 1500px 800px at 26% 20%, #1b1e28, #07080b 75%);
 }
-#lv-glow {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 1920px;
-  height: 720px;
-  background: radial-gradient(ellipse 1400px 640px at 26% -6%, rgba(var(--c), 0.3), transparent 70%);
+#lv-setup .s0,
+#lv-setup .s1,
+#lv-setup .s2,
+#lv-setup .s3 {
+  margin-left: 96px;
+  max-width: 980px;
 }
-#lv-gtop {
-  position: absolute;
-  left: 96px;
-  right: 96px;
-  top: 54px;
-  height: 76px;
+#lv-setup .s0 {
+  margin-top: 240px;
+  font-size: 25px;
+  font-weight: 700;
+  color: var(--ink2);
+}
+#lv-setup .s1 {
+  margin-top: 14px;
+  font-size: 76px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+#lv-setup .s2 {
+  margin-top: 18px;
+  margin-bottom: 48px;
+  max-width: 860px;
+  font-size: 28px;
+  line-height: 1.4;
+  color: var(--ink2);
+}
+#lv-setup .s3 {
   display: flex;
   align-items: center;
+  margin-top: 26px;
+  font-size: 29px;
+  font-weight: 500;
 }
-#lv-gtop > * + * {
-  margin-left: 36px;
-}
-#lv-gtitle {
-  font-size: 56px;
+#lv-setup .s3 i {
+  width: 52px;
+  height: 52px;
+  margin-right: 24px;
+  line-height: 52px;
+  border-radius: 26px;
+  box-shadow: inset 0 0 0 2px rgba(245, 246, 248, 0.5);
+  text-align: center;
+  font-style: normal;
+  font-size: 24px;
   font-weight: 700;
-  letter-spacing: -0.02em;
   flex: none;
 }
-#lv-gtabs {
-  flex: 1;
+#lv-setup .s3 b {
+  letter-spacing: 0.06em;
+}
+#lv-setup .sq {
+  position: absolute;
+  right: 96px;
+  top: 240px;
+  width: 420px;
+  text-align: center;
+}
+#lv-qrbox {
+  width: 420px;
+  height: 420px;
+  border-radius: 44px;
+  background: #f5f6f8;
   display: flex;
-  overflow: hidden;
   align-items: center;
+  justify-content: center;
+  visibility: hidden;
 }
-#lv-gtabs > * + * {
-  margin-left: 14px;
-}
-.ctab {
-  height: 56px;
-  padding: 0 26px;
-  max-width: 340px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border-radius: 28px;
+#lv-setup .s4 {
+  margin-top: 28px;
   font-size: 25px;
   font-weight: 500;
-  display: flex;
-  align-items: center;
-  white-space: nowrap;
-  flex: none;
-  background: rgba(255, 255, 255, 0.09);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-}
-.ctab.on {
-  background: var(--ink);
-  color: #0b0c10;
-}
-.ctab.m {
-  background: none;
-  box-shadow: none;
   color: var(--ink2);
-  padding: 0 6px;
 }
-#lv-gclock {
-  font-size: 56px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  flex: none;
+#lv-setup .s4 b {
+  color: #f5f6f8;
 }
-#lv-rows {
-  position: absolute;
-  left: 96px;
-  top: 196px;
-  width: 900px;
-}
-.crow {
-  display: flex;
-  align-items: center;
-  height: 104px;
-  margin-bottom: 12px;
-  padding: 0 28px 0 18px;
-  border-radius: 30px;
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-}
-.crow > * + * {
-  margin-left: 22px;
-}
-.crow .lg {
-  width: 72px;
-  height: 72px;
-  border-radius: 20px;
-  background: #1c1e24;
-  object-fit: contain;
-  flex: none;
-}
-.crow .n {
-  width: 78px;
-  font-size: 27px;
-  color: var(--ink2);
-  font-variant-numeric: tabular-nums;
-  flex: none;
-}
-.crow .t {
-  flex: 1;
-  min-width: 0;
-}
-.crow .nm {
-  font-size: 30px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.crow .nw {
+#lv-setup .s5 {
+  margin-top: 8px;
   font-size: 24px;
-  color: var(--ink2);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--ink3);
 }
-.crow .pbar {
-  margin-top: 9px;
-  height: 6px;
-  color: var(--ink);
-}
-.crow.cur .n {
-  color: var(--ink);
-}
-.crow.f {
-  background: var(--ink);
-  color: #0b0c10;
-  box-shadow: 0 20px 34px rgba(0, 0, 0, 0.5);
-}
-.crow.f .n,
-.crow.f .nw {
-  color: rgba(11, 12, 16, 0.62);
-}
-.crow.f .pbar {
-  background: rgba(11, 12, 16, 0.18);
-  color: #0b0c10;
-}
-.crow.f .lg {
-  background: #e9ebef;
-}
-.cmore {
-  height: 22px;
-  text-align: center;
-  font-size: 20px;
-  color: var(--ink2);
-  width: 900px;
+
+/* ---------- Home: the favourites over the dock (calm.js, homeFavs) ---------- */
+.favs {
   position: absolute;
-  left: 0;
-}
-#lv-detail {
-  position: absolute;
-  left: 1070px;
-  top: 196px;
-  width: 754px;
-}
-#lv-detail .dn {
-  font-size: 64px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.05;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#lv-detail .dg {
-  font-size: 24px;
-  color: var(--ink2);
-  margin-top: 6px;
-}
-#lv-detail .card {
-  margin-top: 30px;
-  padding: 30px 34px;
-  border-radius: 36px;
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-#lv-detail .dt {
-  font-size: 24px;
-  color: var(--ink2);
-  font-variant-numeric: tabular-nums;
-}
-#lv-detail .dp {
-  font-size: 42px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  margin-top: 6px;
-  line-height: 1.12;
-  max-height: 96px;
-  overflow: hidden;
-}
-#lv-detail .dd {
-  font-size: 26px;
-  color: rgba(245, 246, 248, 0.82);
-  margin-top: 14px;
-  line-height: 1.35;
-  max-height: 140px;
-  overflow: hidden;
-}
-#lv-detail .card .pbar {
-  margin-top: 20px;
-  color: var(--ink);
-}
-#lv-detail h3 {
-  font-size: 26px;
-  font-weight: 600;
-  color: var(--ink2);
-  margin: 30px 0 10px;
-}
-#lv-detail .up {
+  z-index: 5;
   display: flex;
-  font-size: 27px;
-  height: 50px;
-  align-items: center;
-  white-space: nowrap;
+  right: 96px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.2s linear,
+    visibility 0s linear 0.2s;
 }
-#lv-detail .up > * + * {
-  margin-left: 22px;
+.favs.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s linear;
+  pointer-events: auto;
 }
-#lv-detail .up .tm {
-  width: 86px;
-  color: var(--ink2);
-  font-variant-numeric: tabular-nums;
-  flex: none;
+/* a hint while the card has the focus; in full once Up went to them, and then the card steps back */
+body:not(.favs-on) .favs .mc {
+  opacity: 0.62;
 }
-#lv-detail .up .tt {
-  overflow: hidden;
-  text-overflow: ellipsis;
+body.favs-on #dock .tile.f {
+  opacity: 0.45;
+}
+body.idle .favs {
+  opacity: 0;
 }

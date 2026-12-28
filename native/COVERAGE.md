@@ -65,6 +65,8 @@ One row for each way into the native Home. All of it ran on a Mac with a made-up
 | Pinned inputs belong to this Home's own settings | Classic keeps its own |
 | An input opened from its options counts as the last one used | The same as with OK |
 | An answer that arrives after Home was left opens nothing | Nothing may appear over another app |
+| The favourite channels over the dock are only in Classic | They are in Live TV itself, in its list of channels |
+| Live TV keeps its own picture and name in the dock. Classic calls it IPTV when no other app has that name | It is an app of its own |
 | Live TV is an app of its own, in dark colours, with its own last channel | Only a page gets the TV's player. Favourites and recent channels stay shared |
 | Settings are kept apart from Classic's | Going back finds Classic as it was |
 | Actions, Dashboard, Guest Wi-Fi, Earlier settings and own pictures are not in Classic | Each appears only when the service offers it, the Dashboard only when turned on |

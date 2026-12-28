@@ -1,6 +1,7 @@
 // Plays scripted steps through Classic's own menus and prints what they show, for tests/steps.rs.
 // Input on stdin: a list of scenarios. The page's scripts run unchanged on a stand-in document, with the words of tools/corrections.mjs. Replies come from the scenario.
 import vm from 'node:vm';
+import { OWN_TILE } from './tile.mjs';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { overlay } from '../tools/corrections.mjs';
@@ -200,6 +201,7 @@ async function play(scene) {
     },
   });
   vm.runInContext(overlay(scene.locale || 'en-GB'), c);
+  vm.runInContext(OWN_TILE, c);
   c.closeMenus = () => (c.stack = []);
   c.launch = (id, params, found) => {
     if (found) return calls.push(['found', id]);

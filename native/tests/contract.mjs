@@ -21,6 +21,7 @@ const REQUESTS = {
   '/api/frontend-ok': 'only for the page the manager updates',
   '/api/lg-home': 'only for the old takeover of LG’s Home, LG’s Home opens as an app',
   '/api/log': 'timing marks of the page',
+  '/api/live/home': 'the favourite channels over Classic’s dock, which the native Home does not have; they are in Live TV itself',
 };
 const TEXTS = {
   'Delete letter': 'read aloud by a browser only, the key shows a drawing',

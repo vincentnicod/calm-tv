@@ -10,159 +10,67 @@ const here = path.dirname(fileURLToPath(import.meta.url)),
   root = path.join(here, '..', '..'),
   read = f => fs.readFileSync(path.join(root, f), 'utf8').trimEnd();
 const parse = text => acorn.parse(text, { ecmaVersion: 5 });
+export const QR = 'third-party/qrcode-generator/qrcode.js';
 const SHARED = ['core', 'clock', 'colour', 'menus'];
 
-// What differs from Classic, which stays as it is.
-// - While there are no channels, Classic asks for them again every two seconds, says nothing meanwhile and gives up after eighty. Here the page
-//   also asks how the loading goes and goes on as long as it is open: a playlist may take three minutes. Once it has failed the page says why, and
-//   asks more slowly. When it turns out that there is no playlist, the setup opens.
-// - An answer that got lost (the service starts again) is asked for again, whichever it was.
-// - A page that the TV kept looks whether it still has the right playlist before it plays on.
-// - Every start has a number: what an earlier one, or one that was left, still waits for changes nothing any more.
+// What differs from Classic, which stays as it is: a page that the TV kept looks whether it still has the right playlist before it plays on.
+// Classic plays the channel at once and reads the list behind it; it is never kept for long without its Home. And the panel for the picture and
+// the sound belongs to Classic's Home, so More does not offer it.
 const CHANGES = [
   [
-    `  function boot() {
+    `    it.push({
+      label: t('Picture, sound, sleep timer'),
+      fn: function () {
+        closeMenu();
+        hideOsd();
+        openQuick();
+      },
+    });
 `,
-    `  var bootNr = 0,
-    listOf = '';
-  function here(nr) {
-    return o.on && nr === bootNr;
-  }
-  function lost(nr) {
-    if (!here(nr)) return;
-    msg('<div>' + t('The helper is not reachable.') + '</div>');
-    setTimeout(function () {
-      if (here(nr)) boot();
-    }, 3000);
-  }
-  function boot() {
-    var nr = ++bootNr;
+    '',
+  ],
+  [
+    `          if (s.configured === false) return setup();
 `,
-  ],
-  ['        if (!s.configured) {', '        if (!here(nr)) return;\n        if (!s.configured) {'],
-  [
-    `          if (!o.on) return;
-          api('/api/live/channels').then(function (x) {
-            if (!x.channels.length) {
-              if (++tries > 40) {
-                msg('<div>' + lesc(s.error || 'No channels') + '</div>');
-                return;
-              }
-              setTimeout(load, 2000);
-              return;
-            }`,
-    `          if (!here(nr)) return;
-          api('/api/live/channels').then(function (x) {
-            if (!here(nr)) return;
-            if (!x.channels || !x.channels.length) {
-              if (++tries > 40 && s.state === 'idle') msg('<div>' + lesc(s.error || 'No channels') + '</div>');
-              setTimeout(
-                function () {
-                  if (!here(nr)) return;
-                  api('/api/live/status').then(
-                    function (now) {
-                      if (!here(nr)) return;
-                      s = now;
-                      if (!s.configured) return setup();
-                      if (s.state !== 'idle' || !s.error) return load();
-                      msg('<div>' + lesc(s.error) + '</div>');
-                      setTimeout(load, 8000);
-                    },
-                    function () {
-                      lost(nr);
-                    }
-                  );
-                },
-                tries > 40 ? 10000 : 2000
-              );
-              return;
-            }
-            listOf = s.list;`,
-  ],
-  [
-    `                layer('lv-msg', false);
-                play(byNum[last]`,
-    `                if (!here(nr)) return;
-                layer('lv-msg', false);
-                play(byNum[last]`,
-  ],
-  [
-    `              });
-          });
-        })();`,
-    `              });
-          }, function () {
-            lost(nr);
-          });
-        })();`,
-  ],
-  [
-    `        msg('<div>' + t('The helper is not reachable.') + '</div>');
-        setTimeout(function () {
-          if (o.on) boot();
-        }, 3000);
-`,
-    '        lost(nr);\n',
-  ],
-  [
-    `    api('/api/live/pair', {}).then(function (p) {
-`,
-    `    var nr = bootNr;
-    api('/api/live/pair', {}).then(function (p) {
-      if (!here(nr)) return;
+    `          if (s.configured === false) return setup();
+          listOf = s.list;
 `,
   ],
   [
-    `          if (s.configured) {
-            clearInterval(setupT);
-            boot();
-          }
-        });
-      }, 2500);
-    });`,
-    `          if (s.configured && here(nr)) {
-            clearInterval(setupT);
-            boot();
-          }
-        });
-      }, 2500);
-    }, function () {
-      lost(nr);
-    });`,
-  ],
-  [
-    `    if (loaded && byNum[cur]) {
-      play(cur);
-      if (guideNext) {
-        guideNext = false;
-        openList();
-      }
-    } else boot();`,
-    `    if (!loaded || !byNum[cur]) return boot();
-    var nr = ++bootNr,
+    `    if (loaded) {
+      /* the favourites may have been changed from Home or by a new playlist: the channels are read again behind the picture */
+      begin();
+      refreshIn = 0;
+      refreshLater(1500);
+    } else boot();
+  };
+`,
+    `    if (!loaded) return boot();
+    var n = ++bootN,
       plays = false;
-    function on() {
-      if (plays || !here(nr)) return;
+    function on(s) {
+      if (plays || !o.on || n !== bootN) return;
       plays = true;
-      play(cur);
-      if (guideNext) {
-        guideNext = false;
-        openList();
-      }
+      begin(s);
+      refreshIn = 0;
+      refreshLater(1500);
     }
-    api('/api/live/status').then(function (s) {
-      if (!here(nr)) return;
-      if (s.configured && (!s.list || s.list === listOf)) return on();
-      release();
-      loaded = false;
-      chans = [];
-      groups = [];
-      byNum = {};
-      byKey = {};
-      cur = 0;
-      boot();
-    }, on);
-    setTimeout(on, 1500); /* a service that says nothing */`,
+    api('/api/live/status').then(
+      function (s) {
+        if (!o.on || n !== bootN) return;
+        if (s.configured && (!s.list || s.list === listOf)) return on(s);
+        release();
+        loaded = false;
+        boot();
+      },
+      function () {
+        on();
+      }
+    );
+    setTimeout(on, 1500); /* a service that says nothing */
+  };
+  var listOf = '';
+`,
   ],
 ];
 /** The text with one part of it replaced: a part that is not there exactly once is an error of the build. */
@@ -222,7 +130,7 @@ export function build() {
   }
   const wanted = [names(parse(live)), names(parse(shell))],
     kept = new Set(),
-    found = new Set(['LIVE', 'weatherShown']);
+    found = new Set(['LIVE', 'weatherShown', 'homeFavs']);
   while (wanted.length)
     for (const name of wanted.pop())
       for (const p of pieces) {
@@ -267,7 +175,7 @@ ${script}
 </script></body></html>
 `;
 }
-const BROWSER = new Set(['window', 'document', 'localStorage', 'XMLHttpRequest', 'webOSSystem']);
+const BROWSER = new Set(['window', 'document', 'localStorage', 'XMLHttpRequest', 'webOSSystem', 'qrcode', 'Image']);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const out = path.resolve(process.argv[2] || path.join(here, '..', 'target', 'live'));
@@ -276,5 +184,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(path.join(out, 'index.html'), page);
   fs.copyFileSync(path.join(here, 'appinfo.json'), path.join(out, 'appinfo.json'));
   for (const icon of ['icon.png', 'largeIcon.png']) fs.copyFileSync(path.join(root, 'app', icon), path.join(out, icon));
+  fs.copyFileSync(path.join(root, QR), path.join(out, 'qrcode.js')); // read when the setup for a phone opens
   console.log('Live TV app ' + page.length + ' bytes');
 }

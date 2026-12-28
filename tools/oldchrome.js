@@ -68,7 +68,7 @@ const PAGES = [
   // a card with its picture, faded in
   ['notify', 'notify/app/index.html', /id="card" class="on|id="title">Front door<|id="img" alt="" src=/g, 3, 3000, NOTE],
   // the native Home's Live TV app, opened on its guide: a row for each channel, and what is on now
-  ['live', path.join(LIVE_DIR, 'index.html'), /class="crow[ "]|Now on \d/g, 10, 6000, { guide: true, clock: '24h' }],
+  ['live', path.join(LIVE_DIR, 'index.html'), /class="cr[ "]|Now on \d/g, 10, 6000, { guide: true, clock: '24h' }],
 ];
 // apps the Calm favourites find by their names
 const FAVOURITES = [

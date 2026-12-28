@@ -5,6 +5,8 @@ var HOME = 'com.calmtv.calm.native',
   closeT = 0;
 /* live.js tells Classic's weather picture that it is covered. There is none here. */
 function weatherShown() {}
+/* Classic's row of favourites over the dock, which Live TV tells of changes: the native Home has none yet. */
+var homeFavs = { read: function () {} };
 function params() {
   try {
     return JSON.parse(webOSSystem.launchParams || '{}') || {};
@@ -32,6 +34,12 @@ function enter() {
 document.addEventListener('keydown', function (e) {
   if (!LIVE.on) return;
   LIVE.key(e);
+  if (!LIVE.on) leave();
+});
+/* OK acts when it is released where holding it means something else */
+document.addEventListener('keyup', function (e) {
+  if (!LIVE.on) return;
+  LIVE.keyup(e);
   if (!LIVE.on) leave();
 });
 document.addEventListener('webOSRelaunch', function () {

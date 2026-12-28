@@ -1,6 +1,7 @@
 // Compare with the functions from Classic, without an active browser or TV bridge.
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { OWN_TILE } from './tile.mjs';
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
 const js = name => read('../../app/src/js/' + name + '.js');
 const calm = js('calm');
@@ -13,6 +14,7 @@ for (const block of [
   calm.slice(calm.indexOf('function hdmiLabel()'), calm.indexOf('var HDMI_NAMES')),
 ])
   vm.runInContext(block, context);
+vm.runInContext(OWN_TILE, context);
 const sample = JSON.parse(read('../fixtures/home.json'));
 const variants = [
   sample.apps,

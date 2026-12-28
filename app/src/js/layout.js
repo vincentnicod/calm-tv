@@ -148,6 +148,7 @@ function load(resume) {
       store();
       rebuild();
       if (standalone && perfReady) cacheDockIcons();
+      homeFavs.read(true);
       /* the favourites the dock starts with, and their automatic looks, are saved once: the Input key's picker reads them */
       if (!cfg.dock && dockIds().length) saveStartingDock();
       readyLayout();

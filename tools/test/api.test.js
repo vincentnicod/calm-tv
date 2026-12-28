@@ -206,6 +206,7 @@ const CALLS = [
   ['live status', 'GET', '/api/live/status'],
   ['live channels', 'GET', '/api/live/channels'],
   ['live state', 'GET', '/api/live/state'],
+  ['live home', 'GET', '/api/live/home'],
   ['themes', 'GET', '/api/theme/list'],
   ['voice', 'GET', '/api/voice/status'],
   ['vpn without a server', 'GET', '/api/vpn'],

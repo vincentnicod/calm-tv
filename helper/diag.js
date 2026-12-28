@@ -5,6 +5,7 @@
 // the callback runs once, so no handle is closed twice.
 const fs = require('fs'),
   cp = require('child_process');
+const mask = require('./mask');
 const FILE = require('./paths').RUNFILE,
   KEEP = 25;
 let ops = [],
@@ -19,15 +20,7 @@ function flush() {
   } catch (_) {}
 }
 function note(kind, what) {
-  ops.push(
-    t() +
-      ' ' +
-      kind +
-      ' ' +
-      String(what)
-        .replace(/\/live\/[^\/\s]*\/[^\/\s]*\//g, '/live/*/*/')
-        .slice(0, 120)
-  );
+  ops.push(t() + ' ' + kind + ' ' + mask.op(what).slice(0, 120)); // masked before it is cut: half a login is not recognised
   if (ops.length > KEEP) ops.shift();
   if (!timer) timer = setTimeout(flush, 500);
 }
@@ -84,7 +77,7 @@ function execFile(cmd, args, opts, cb) {
       (args || [])
         .filter(a => typeof a === 'string')
         .join(' ')
-        .slice(0, 100)
+        .slice(0, 2000)
   );
   let done = false,
     timer = null,

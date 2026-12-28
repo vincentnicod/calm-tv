@@ -286,13 +286,13 @@ At most six cards are on screen and the list follows the focus. The desktop answ
 
 ## Live TV
 
-Live TV is a web app of its own, `com.calmtv.live` (`live/`), because only a page gets the TV's video player. `live/build.mjs` builds it from Classic's files: the markup, `live.css`, `live.js` with one change and only the shared functions it uses. `live/shell.js` starts it, gives it the keys and goes back to Home. The service already accepts this id, so its code is unchanged.
+Live TV is a web app of its own, `com.calmtv.live` (`live/`), because only a page gets the TV's video player. `live/build.mjs` builds it from Classic's files: the markup, `live.css`, `live.js` with a few changes (`CHANGES`) and only the shared functions it uses, and next to it `qrcode.js` for the setup with a phone. `live/shell.js` starts it, gives it the keys, also when they are released, and goes back to Home.
 
 Home opens it through the service with `live`, `guide` and `clock`. With Live TV switched off, Home never opens it. The app releases the video as soon as it is hidden and closes after a second, so it uses no memory while Home is on screen.
 
-Differences from Classic: while there are no channels and loading them has failed, the page says why and tries again more slowly (the change in `live.js`; the build stops when that place is not there exactly once). The colours are always the dark ones, since the dark text of a light design is unreadable there, and the typeface is LG's. The last channel is kept by this app, apart from Classic's. Favourites and recent channels are the service's and stay shared.
+Differences from Classic: a page that the TV kept looks whether it still has the right playlist before it plays on, and **More** does not offer the panel for the picture and the sound, which belongs to Classic's Home (the changes in `live.js`; the build stops when such a place is not there exactly once). Classic's row of favourite channels over the dock does not exist in the native Home; the favourites are in Live TV itself. The colours are always the dark ones, since the dark text of a light design is unreadable there, and the typeface is LG's. The last channel is kept by this app, apart from Classic's. Favourites and recent channels are the service's and stay shared.
 
-`node tests/live.mjs` tests the app in a headless Chrome or Brave with the real `helper/live.js`, a made-up playlist and films recorded by the browser. Its two parts, `guide` and `player`, run at the same time. The player part waits less long for a dead stream than the TV does. `--shots` keeps pictures in `target/`. The pairing page listens on port 8766 for a few seconds.
+`node tests/live.mjs` tests the app in a headless Chrome or Brave with the real `helper/live.js`, a made-up playlist and films recorded by the browser. Its three parts, `guide`, `player` and `waits`, run at the same time. The player part waits less long for a dead stream than the TV does. `--shots` keeps pictures in `target/`. The pairing page listens on port 8766 for a few seconds.
 
 The Guide button on the remote (`scripts/guidekey.sh`) asks the service for Live TV when the native Home is in use, and starts this app itself when the service does not answer.
 

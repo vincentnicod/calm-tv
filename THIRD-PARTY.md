@@ -57,12 +57,12 @@ Nothing below is shipped in the package; the manager app downloads it on request
 | ONNX Runtime (inside the `moonshine-voice` package) | MIT | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime) |
 | 64-bit GNU C library, libstdc++, libgcc (from `ubuntu-base` 22.04.5) | LGPL-2.1 / GPL-3.0 with runtime library exception | Ubuntu source packages `glibc` and `gcc-12` |
 
-## qrcode-generator (QR code for sharing the log)
+## qrcode-generator (QR codes: sharing the log, setting up Live TV)
 
 `third-party/qrcode-generator/qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 by
 Kazuhiko Arase, unmodified (npm package `qrcode-generator@1.4.4`, SHA-256 of the file
 `18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780`), licensed under the MIT license (the notice is in
-the file header). The manager app loads it to draw the QR code.
+the file header). The manager app and the launcher (setting up Live TV) load it to draw a QR code.
 
 ## Design
 

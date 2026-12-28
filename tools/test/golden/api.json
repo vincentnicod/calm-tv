@@ -846,7 +846,10 @@
    "epg": 0,
    "error": "",
    "pairing": null,
-   "state": "idle"
+   "saved": 0,
+   "source": "",
+   "state": "idle",
+   "until": 0
   },
   "cors": "null",
   "status": 200,
@@ -855,7 +858,8 @@
  "live channels": {
   "body": {
    "channels": [],
-   "groups": []
+   "groups": [],
+   "v": ""
   },
   "cors": "null",
   "status": 200,
@@ -865,7 +869,16 @@
   "body": {
    "failed": {},
    "fav": [],
+   "hidden": [],
    "recent": []
+  },
+  "cors": "null",
+  "status": 200,
+  "type": "application/json"
+ },
+ "live home": {
+  "body": {
+   "favourites": []
   },
   "cors": "null",
   "status": 200,

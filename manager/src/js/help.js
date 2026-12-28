@@ -72,8 +72,9 @@ var INFO = {
   'Show Live TV':
     'On: the launcher has a Live TV button and tile, the Inputs list has Live TV, and the Guide key can open the channel guide. Off: all of that is hidden and LG\u2019s own player and guide are used. Your playlist is kept.',
   'Playlist':
-    'Your M3U playlist and its XMLTV guide. Choose it to set up: a QR code opens a page on your phone where you enter the playlist address and the 6-digit code shown here.',
-  'Refresh playlist and guide': 'Downloads the playlist and the programme guide again now. It also happens twice a day.',
+    'Your provider\u2019s login or your M3U playlist, and the categories you keep. Choose it to set up or change: a QR code opens a page on your phone.',
+  'Refresh playlist and guide':
+    'Downloads the playlist and the programme guide again now. It also happens by itself when they are more than twelve hours old.',
   'Clear recent channels': 'Empties the Recent tab and the list of channels that failed. Favourites stay.',
   'Remove the playlist': 'Deletes the playlist address, the channel list, the guide and your favourites from the TV.',
   'Yes, remove the playlist': 'Deletes the playlist and everything stored for it on the TV. You can set it up again.',

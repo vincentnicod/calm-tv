@@ -98,7 +98,7 @@ def build():
 def live():
     """Live TV, built from Classic's page by live/build.mjs."""
     files = {f.name: f.read_bytes() for f in sorted((TARGET / "live").iterdir())}
-    check(set(files) == {"appinfo.json", "icon.png", "index.html", "largeIcon.png"}, "Unexpected Live TV files")
+    check(set(files) == {"appinfo.json", "icon.png", "index.html", "largeIcon.png", "qrcode.js"}, "Unexpected Live TV files")
     files["LICENSE"] = (ROOT.parent / "LICENSE").read_bytes()
     if BUILD:  # two candidates can have the same version
         files["BUILD"] = (BUILD + "\n").encode()

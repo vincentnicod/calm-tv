@@ -437,6 +437,8 @@ function saveStartingDock() {
 function autoLook(a) {
   if (a.id === '__hdmi') return { label: hdmiLabel(), icon: 'hdmi' };
   if (a.input) return { label: a.title, icon: 'hdmi' };
+  /* the launcher's own Live TV is the IPTV card, unless an IPTV app already has that name */
+  if (a.id === '__live') return iptvId() ? { label: t('Live TV'), icon: 'tv' } : { label: 'IPTV', icon: 'iptv' };
   if (a.id === 'youtube.leanback.v4') return { label: 'YouTube', icon: a.title === 'YouTube' ? '' : 'youtube' }; /* YouTube AdFree */
   if (a.id.charAt(0) !== '_' && a.id === iptvId()) return { label: 'IPTV', icon: 'iptv' };
   /* Spotify's own icon carries the wordmark: the drawn mark alone, and the plain name */
@@ -1972,3 +1974,171 @@ RB.check = function () {
     function () {}
   );
 };
+
+/* ---------- the favourite channels over the dock: the first four show with what is on while the Live TV card has the focus. Up goes to
+   them, OK opens one, Up again goes to the buttons at the top as before. The service sends them with the guide it has on the TV: no stream is opened for it.
+   They cost nothing at start: the service is asked once Home stands, one question at a time, and the page is touched only when something
+   changed: moving along the row only moves the class f. ---------- */
+var homeFavs = { on: false, card: false, shown: false, i: 0, list: [], at: 0, asked: 0, el: null, html: '', th: null, readT: 0, tickT: 0 };
+/* now: what is known may be old (Home came back, Live TV closed); asked a little later, so Home itself comes first */
+homeFavs.read = function (now) {
+  if (now) {
+    homeFavs.at = 0;
+    homeFavs.th = null;
+  }
+  clearTimeout(homeFavs.readT);
+  if (!liveOn()) {
+    homeFavs.list = [];
+    homeFavs.draw();
+    return;
+  }
+  if (Date.now() - homeFavs.at < 60000) return;
+  homeFavs.readT = setTimeout(homeFavs.ask, now ? 1500 : 250);
+};
+homeFavs.ask = function () {
+  var t0 = Date.now();
+  if (document.hidden || LIVE.on || !liveOn()) return;
+  if (homeFavs.asked && t0 - homeFavs.asked < 20000) return; /* the service is busy: no second question behind the first */
+  homeFavs.asked = t0;
+  api('/api/live/home').then(
+    function (x) {
+      if (homeFavs.asked !== t0) return;
+      homeFavs.asked = 0;
+      homeFavs.at = Date.now();
+      homeFavs.list = ((liveOn() && x && x.favourites) || []).slice(0, 4);
+      homeFavs.peek();
+    },
+    function () {
+      if (homeFavs.asked === t0) homeFavs.asked = 0;
+    }
+  );
+};
+/* the card has the focus, or lost it: the favourites show softly over the dock, as a hint that Up goes to them */
+homeFavs.peek = function () {
+  var here = rows[r] && rows[r][c],
+    card = !!(r === 1 && here && here._a && here._a.id === '__live');
+  if (card && !homeFavs.card) homeFavs.read();
+  if (!card && !homeFavs.card) return false; /* moves elsewhere on Home */
+  homeFavs.card = card;
+  homeFavs.draw();
+  return card;
+};
+/* what is on moves on while Home stays open: every minute the bars, and the next programmes once one has ended */
+homeFavs.tick = function () {
+  if (!homeFavs.shown || document.hidden || LIVE.on) return;
+  var now = Date.now(),
+    ended = homeFavs.list.some(function (x) {
+      return x.now && x.now[1] * 1000 <= now;
+    });
+  if (!idleOn && (ended || now - homeFavs.at > 300000)) homeFavs.read();
+  homeFavs.draw();
+};
+/* over the dock, and over the name of the focused app where the style shows it there. Measured once per style, without the scroll that may
+   still be moving. */
+homeFavs.place = function (e) {
+  if (homeFavs.th === TH) return;
+  homeFavs.th = TH;
+  var s = $('scroll'),
+    off = $('view').getBoundingClientRect().top - s.getBoundingClientRect().top,
+    top = $('dock').getBoundingClientRect().top + off,
+    n = $('name').getBoundingClientRect();
+  if (n.height && n.top < top && n.bottom > top - 170) top = n.top; /* the name does not scroll */
+  e.style.top = Math.round(top - 100 - 34) + 'px';
+};
+homeFavs.draw = function () {
+  var e = homeFavs.el,
+    b = document.body.classList,
+    show = homeFavs.card && homeFavs.list.length > 0 && !LIVE.on && !document.hidden,
+    now = Date.now(),
+    html,
+    k;
+  if (!show) homeFavs.on = false;
+  if (b.contains('favs-on') !== homeFavs.on) b.toggle('favs-on', homeFavs.on);
+  if (show !== homeFavs.shown) {
+    homeFavs.shown = show;
+    clearInterval(homeFavs.tickT);
+    if (show) homeFavs.tickT = setInterval(homeFavs.tick, 60000);
+    else if (e) e.classList.remove('on');
+  }
+  if (!show) return;
+  if (!e) {
+    e = homeFavs.el = document.createElement('div');
+    e.className = 'favs';
+    document.body.appendChild(e);
+    e.addEventListener('click', function (ev) {
+      var m = ev.target.closest ? ev.target.closest('.mc') : null;
+      if (m && homeFavs.shown) homeFavs.open(+m.getAttribute('data-i'));
+    });
+    /* a logo that does not load leaves its letters (error events do not bubble: capture) */
+    e.addEventListener(
+      'error',
+      function (ev) {
+        if (ev.target.tagName === 'IMG') ev.target.parentNode.removeChild(ev.target);
+      },
+      true
+    );
+  }
+  homeFavs.place(e);
+  homeFavs.i = Math.max(0, Math.min(homeFavs.i, homeFavs.list.length - 1));
+  html = LIVE.homeCards(
+    homeFavs.list.map(function (x) {
+      return x.now && x.now[1] * 1000 <= now ? { key: x.key, num: x.num, name: x.name, logo: x.logo, now: null } : x;
+    }),
+    -1
+  );
+  if (html !== homeFavs.html) {
+    homeFavs.html = html;
+    e.innerHTML = html;
+  }
+  for (k = 0; k < e.children.length; k++) e.children[k].classList.toggle('f', homeFavs.on && k === homeFavs.i);
+  e.classList.add('on');
+};
+/* the focus goes to favourite i, by key or pointer: only classes change */
+homeFavs.focus = function (i) {
+  var e = homeFavs.el,
+    old;
+  if (!homeFavs.shown || !e || !e.children[i]) return;
+  old = e.children[homeFavs.i];
+  if (homeFavs.on && homeFavs.i === i) return;
+  if (old) old.classList.remove('f');
+  homeFavs.i = i;
+  e.children[i].classList.add('f');
+  if (!homeFavs.on) document.body.classList.add('favs-on');
+  homeFavs.on = true;
+};
+homeFavs.close = function () {
+  homeFavs.ok = false;
+  if (!homeFavs.on) return;
+  homeFavs.on = false;
+  homeFavs.draw();
+};
+homeFavs.open = function (i) {
+  var x = homeFavs.list[i];
+  homeFavs.close();
+  if (x) LIVE.enter(false, x.key);
+  homeFavs.draw();
+};
+/* true: the key was for the favourites */
+homeFavs.key = function (k) {
+  if (!homeFavs.on) {
+    if (k !== 38 || !homeFavs.shown) return false;
+    homeFavs.focus(0);
+    return true;
+  }
+  if (k === 37 || k === 39) {
+    homeFavs.ok = false;
+    homeFavs.focus(Math.max(0, Math.min(homeFavs.list.length - 1, homeFavs.i + (k === 37 ? -1 : 1))));
+  } else if (k === 13) {
+    homeFavs.ok = true; /* opened on release, like the cards of the dock */
+  } else if (k === 40 || k === 461 || k === 27 || k === 8) homeFavs.close();
+  else {
+    homeFavs.close();
+    return false;
+  }
+  return true;
+};
+/* an app opened, or Home came back: nothing stays lit from before */
+document.addEventListener('visibilitychange', function () {
+  homeFavs.close();
+  homeFavs.draw();
+});

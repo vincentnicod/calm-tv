@@ -40,12 +40,12 @@ disk, and a reboot without the boot scripts brings LG's Home back.
 | The VPN (WireGuard tunnel, routes, DNS, kill switch, pause for apps) | `helper/vpn.js`, `scripts/vpn.sh`, `app/src/js/vpn.js`, `third-party/wireguard-go/` (`build.sh` rebuilds the binary) |
 | The hidden System panel (memory, processor, top processes, temperature, network, storage, OLED panel hours) | `helper/system.js`, `helper/oled.js`, `app/src/js/calm.js` (systemPanel) |
 | The watchdog: restarts a stopped service, falls back to LG's Home | `scripts/watchdog.sh` (log `/tmp/calmtv-boot.log`, `/tmp/calmtv-helper.crash.log`) |
-| Live TV: playlist, guide, favourites | `helper/live.js` and `app/src/js/live.js` |
+| Live TV: channels, guide, favourites, the provider's login, the phone page | `helper/live.js`, `helper/livelist.js`, `helper/liveguide.js`, `helper/xtream.js`, `helper/livepair.js`, `helper/livepage.js` and `app/src/js/live.js` |
 | Picture notifications | `notify/app/`, `helper/notify.js`, `helper/notifyapi.js` |
 | Phone remote: paired devices and their permissions, the page they open | `helper/phone.js`, `helper/editor.js` with `helper/editorpage.js` `helper/backup.js`, `helper/gallery.js` and `helper/guest.js` (Home's settings, files and copies of them, own pictures, the guest Wi-Fi; the checks shared with Classic are in `helper/homeconfig.js`), `helper/devices.js`, `helper/remote.js` (the remote's buttons), `helper/preview.js` (the screen's picture), `helper/phonepage.js`, `manager/src/js/phone.js` |
 | Voice (Moonshine, OpenRouter, Home Assistant) | `helper/voice.js` (microphone, recogniser), `helper/answers.js` (Assist, OpenRouter, your server), `voice/` |
 | Themes | `helper/themeschema.js` (the schema), `helper/theme.js` (downloads), `themes/` (read from GitHub), `docs/themes.md` |
-| The report people attach to issues | `helper/sharelog.js` (`node sharelog.js --print` prints it) |
+| The report people attach to issues | `helper/sharelog.js` (`node sharelog.js --print` prints it), what it hides: `helper/mask.js` |
 | Node 8 compatibility helpers, diagnostics | `helper/netcompat.js`, `helper/diag.js` |
 | Build and checks | `ipk/build.py`, `tools/build-pages.js`, `tools/check.sh`, the tests in `tools/test/` |
 
@@ -100,6 +100,8 @@ python3 ipk/build.py               # writes dist/: the package and the launcher 
 node tools/theme-docs.js           # regenerates the settings table in docs/themes.md from helper/themeschema.js
 node tools/theme-index.js          # writes themes/index.json
 node tools/theme-preview.mjs <id>  # renders a theme in headless Chrome (Node 22+)
+node tools/live-check.mjs          # Live TV in headless Chrome with a made-up provider: every screen and key (--out <folder>: pictures)
+node tools/live-perf.mjs           # how fast those screens are, to compare two checkouts (--at <folder>)
 sh tools/diagnose.sh <tv-ip> > calmtv-diagnose.txt   # read-only report from a TV over SSH
 sh tools/perf-tv.sh <tv-ip>        # read-only timings from a TV: launcher, Input key, Live TV
 ```

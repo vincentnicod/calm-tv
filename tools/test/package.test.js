@@ -64,6 +64,7 @@ run(async () => {
       !feNames.some(n => /^app\/[^/]+\/./.test(n) && !/^app\/src\//.test(n)),
     'the background, the font and its licence ship in the launcher, as files directly in app/ (stage-home.sh copies app/* without folders)'
   );
+  ok(feNames.indexOf('app/qrcode.js') >= 0, 'the QR code library ships in the launcher too (setting up Live TV)');
   const data = tarNames(arMembers(fs.readFileSync(path.join(dist, ipk)))['data.tar.gz']);
   const svc = data.filter(n => /services\/com\.calmtv\.manager\.service\//.test(n));
   ok(

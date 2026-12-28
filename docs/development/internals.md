@@ -33,10 +33,12 @@
 | `preload.js`, `zram.js`, `fstrim.js` | From the upstream project: LG's preload policy per app (set again after each start, wake and every 5 minutes), compressed memory in RAM (zram, set at each start), the weekly `fstrim` of the writable partitions. The manager's Memory and ads screen (`manager/src/js/memory.js`). |
 | `vpn.js` | The VPN: WireGuard files (checked, kept root-only in `vpn/`), the keys given to `wireguard-go` over its control socket, a check every 30 seconds, the pause while a chosen app is in front (`apps.watchForeground`), the setup page on port 8770. `scripts/vpn.sh` sets the routes, the DNS redirect, the kill switch and blocks IPv6, all in RAM. |
 | `manager.js`, `updates.js`, `debloat.js` | The manager's API, updates from GitHub releases with rollback, switching the debloat. |
-| `live.js`, `notify.js`, `notifyapi.js` | One feature each. |
+| `live.js`, `livelist.js`, `liveguide.js`, `xtream.js`, `livepair.js`, `livepage.js` | Live TV: `live.js` keeps the channels and what the viewer did, and decides when they are read again; `livelist.js` reads a playlist and `liveguide.js` a guide, both as a stream in short turns, so a guide of 100 MB is never in memory as a whole (it is kept in `guide.dat`, with an index in memory); `xtream.js` talks to a provider's API; `livepair.js` serves the setup page to a phone, `livepage.js` is that page. |
+| `notify.js`, `notifyapi.js` | One feature each. |
 | `theme.js`, `themeschema.js` | Themes: `themeschema.js` holds every setting a theme can make, the checks and how a theme becomes CSS variables; `theme.js` reads themes from GitHub and keeps them on the TV. |
 | `voice.js`, `answers.js` | Voice: the microphone, the recogniser, the phone setup page; `answers.js` asks Home Assistant, a language model or your server. |
 | `selfupdate.js`, `sharelog.js` | Programs the manager runs when the service is not running. |
+| `mask.js` | Hides logins, addresses and tokens in what people share. `tools/diagnose.sh` has the same rules in perl: change both. |
 
 ## The pages
 

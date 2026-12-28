@@ -57,7 +57,9 @@ and the TV's own services.
 | `updates.test.js` | Update checks against a stand-in for the GitHub API: stable and test channels, builds of one version, a dropped connection. |
 | `fetch.test.js`, `netcompat.test.js`, `diag.test.js` | The HTTP client (redirects, gzip, limits, dropped connections, time limits), the Node 8 compatibility layer, starting programs. |
 | `pagekey.test.js` | Who may use the service: `Host`, the key in the installed pages, when a page without it is refused and what opens the service again. `node tools/key-check.mjs` tries it in a browser, with a web page that attacks. |
-| `live.test.js`, `theme.test.js`, `voice.test.js`, `notifyapi.test.js`, `picker.test.js` | One feature each. |
+| `live*.test.js`, `xtream.test.js` | Live TV: playlists and guides with what providers really send, also in pieces of a few bytes (`livelist`); reading again, failures, another provider, a restart (`liverefresh`); a disk that refuses or a service that ends at any moment (`live`, `live-disk`); the phone page and strangers on the network (`livepair`, `livepage`); a badly behaved provider (`liveodd`, `livesafe`). |
+| `mask.test.js` | What the report, the diagnosis script and the last operations hide. |
+| `theme.test.js`, `voice.test.js`, `notifyapi.test.js`, `picker.test.js` | One feature each. |
 
 A fix needs a test that fails without it, whenever the bug can be reproduced without a TV.
 
@@ -81,7 +83,11 @@ choosing a channel to moving picture. After using the TV for a while,
 sh tools/perf-tv.sh <tv-ip>
 ```
 
-prints them (read-only, over SSH). `tools/oldchrome.js` prints the launcher's time in Chromium 68 and 79 on your computer, which is
+prints them (read-only, over SSH).
+
+`node tools/live-perf.mjs` measures Live TV's screens in a browser on your computer, with 10,000 made-up channels and a slowed-down
+processor: from a key to the painted answer, the work each key makes, memory. `--at <folder>` measures another checkout, to compare two
+versions one after the other; the numbers are not those of a TV. `tools/oldchrome.js` prints the launcher's time in Chromium 68 and 79 on your computer, which is
 only a rough comparison: a TV is slower.
 
 ## Continuous integration

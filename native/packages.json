@@ -137,7 +137,8 @@
     "appinfo.json",
     "icon.png",
     "index.html",
-    "largeIcon.png"
+    "largeIcon.png",
+    "qrcode.js"
    ],
    "usr/palm/packages/com.calmtv.live": [
     "packageinfo.json"
@@ -148,6 +149,11 @@
     "this project",
     "LICENSE",
     "MIT License"
+   ],
+   [
+    "qrcode.js",
+    "qrcode.js",
+    "MIT license"
    ]
   ]
  },
@@ -266,8 +272,13 @@
     "inputhook.js",
     "inputkey.js",
     "live.js",
+    "liveguide.js",
+    "livelist.js",
+    "livepage.js",
+    "livepair.js",
     "luna.js",
     "manager.js",
+    "mask.js",
     "masks.js",
     "matched.js",
     "native.js",
@@ -307,6 +318,7 @@
     "web.js",
     "widgets.js",
     "widgetsources.js",
+    "xtream.js",
     "zram.js"
    ],
    "usr/palm/services/com.calmtv.manager.service/inputhook": [
@@ -341,6 +353,7 @@
     "icon.png",
     "index.html",
     "largeIcon.png",
+    "qrcode.js",
     "scene-ardoise.jpg",
     "scene-aurore-glass.jpg",
     "scene-aurore.jpg",

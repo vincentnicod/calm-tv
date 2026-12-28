@@ -3,15 +3,18 @@
 // drops after the headers (Node emits 'aborted' on the response, not an error), a server that never answers, a file that is too
 // large, and gzip (announced by the server or only recognisable by its first bytes, an address ending in .gz).
 //   read(url, opts)          -> {status, headers, body: Buffer, url}
-//   pieces(url, opts, take)  -> {status, headers, url} at the end of the body. take(piece) gets it as it comes, for what is too large to
-//                               keep: the next piece waits for a promise it returns, and an error it throws ends the download
+//   pieces(url, opts, take)  -> {status, headers, url, bytes} at the end of the body. take(piece) gets it as it comes, for what is too large
+//                               to keep: the next piece waits for a promise it returns, and an error it throws ends the download
+//   chew(stream, opts, take) -> {bytes}: the same for a stream that is already there (a file)
+//   turn()                   -> a promise for after what is waiting: cuts other long work into pieces
+//   hold()                   -> given as opts.hold, its stop() ends the request at once
 //   toFile(url, file, opts)  -> {sha256} of what was written. It has no limit of its own: neither totalMs nor maxBytes
 // Options: headers, method, body (sent as is, or JSON for an object), idleMs (no data for this long: 'timed out', default 20 s),
 // totalMs (the whole request, default none), maxBytes, redirects (how many to follow, default 5; never for a POST), allowHttp
 // (default true), insecure (accept any TLS certificate), refuseLocal (refuse addresses of the TV itself), anyStatus (resolve with
 // any status instead of rejecting what is not 200), statusText(status) for the message of a refused status, unzip: 'header'
-// (default) or 'sniff' (also unpack a body that starts like gzip), quiet (the path is a secret: only the host is noted for the report). Errors carry .code: url, http, local, redirects, status (with
-// .status), lost, timeout, big.
+// (default) or 'sniff' (also unpack a body that starts like gzip), quiet (the path is a secret: only the host is noted for the report),
+// hold (read and pieces only). Errors carry .code: url, http, local, redirects, status (with .status), lost, timeout, big, stopped.
 const http = require('http'),
   https = require('https'),
   zlib = require('zlib'),
@@ -34,6 +37,7 @@ const LOCAL = /^(localhost|127\.|0\.0\.0\.0|\[?::1\]?$)/i;
 function connect(url, o, now, hops) {
   return new Promise((resolve, reject) => {
     let u;
+    if (now.over) return reject(fail('stopped', 'stopped'));
     try {
       u = new URL(String(url));
     } catch (_) {
@@ -139,58 +143,113 @@ function within(p, ms, message) {
   });
 }
 
+// a request that can be ended from outside: stop() ends the one that carries it, and any that is started with it later
+function hold() {
+  const h = {
+    stopped: false,
+    /** @type {null | (() => void)} */
+    undo: null,
+    stop() {
+      h.stopped = true;
+      if (h.undo) h.undo();
+    },
+  };
+  return h;
+}
+// runs work(track) with the limits of o: when the time is over or the hold is stopped, the request is destroyed, whatever it was doing
+function limited(o, work) {
+  const track = { req: null, body: null, over: false };
+  return new Promise((resolve, reject) => {
+    /** @type {any} */
+    let timer = 0;
+    const end = (e, v) => {
+      if (track.over) return;
+      track.over = true;
+      clearTimeout(timer);
+      if (o.hold) o.hold.undo = null;
+      if (!e) return resolve(v);
+      for (const x of [track.body, track.req])
+        try {
+          if (x) x.destroy();
+        } catch (_) {}
+      reject(e);
+    };
+    if (o.hold && o.hold.stopped) return end(fail('stopped', 'stopped'));
+    if (o.hold) o.hold.undo = () => end(fail('stopped', 'stopped'));
+    if (o.totalMs) timer = setTimeout(() => end(fail(o.totalText || 'timed out', 'timeout')), o.totalMs);
+    work(track).then(v => end(null, v), end);
+  });
+}
+// The pieces of a stream, one after the other. take may return a promise: the next piece waits for it. The work is cut into turns of a few
+// milliseconds: in between, the service answers the remote. What take throws ends the reading.
+const TURN_MS = 6;
+const turn = () => new Promise(r => setImmediate(r)); // for other long work: let the rest of the service go first
+function chew(s, o, take) {
+  return new Promise((resolve, reject) => {
+    let n = 0,
+      busy = 0,
+      ended = false,
+      over = false,
+      /** @type {any} */
+      wait = null;
+    const stop = e => {
+      over = true;
+      s.pause();
+      reject(e);
+    };
+    const go = () => {
+      wait = null;
+      busy = 0;
+      if (ended) resolve({ bytes: n });
+      else s.resume();
+    };
+    s.on('data', chunk => {
+      if (over) return;
+      n += chunk.length;
+      if (o.maxBytes && n > o.maxBytes) return stop(fail(o.bigText || 'the file is too large', 'big'));
+      const t = process.hrtime();
+      let p;
+      try {
+        p = take(chunk);
+      } catch (e) {
+        return stop(e);
+      }
+      const d = process.hrtime(t);
+      busy += d[0] * 1e3 + d[1] / 1e6;
+      if (p) {
+        wait = p;
+        s.pause();
+        p.then(go, stop);
+      } else if (busy > TURN_MS) {
+        wait = s;
+        s.pause();
+        setImmediate(go);
+      }
+    });
+    s.on('end', () => {
+      ended = true;
+      if (!wait) resolve({ bytes: n });
+    });
+    s.on('error', reject);
+    s.on('close', () => {
+      if (!ended) reject(fail('the connection was closed', 'lost'));
+    });
+    s.resume();
+  });
+}
 function pieces(url, opts, take) {
   const o = opts || {};
-  const now = { req: null, over: false };
-  let conn = null,
-    body = null;
-  const work = connect(url, o, now)
-    .then(c => {
-      conn = c;
-      return bodyOf(c.res, o);
-    })
-    .then(
-      s =>
-        new Promise((resolve, reject) => {
-          body = s;
-          let n = 0,
-            ended = false;
-          const stop = e => {
-            now.over = true;
-            reject(e);
-          };
-          s.on('data', chunk => {
-            if (now.over) return;
-            n += chunk.length;
-            if (o.maxBytes && n > o.maxBytes) return stop(fail(o.bigText || 'the file is too large', 'big'));
-            let wait;
-            try {
-              wait = take(chunk);
-            } catch (e) {
-              return stop(e);
-            }
-            if (!wait) return;
-            s.pause();
-            wait.then(() => s.resume(), stop);
-          });
-          s.on('end', () => {
-            ended = true;
-            resolve({ status: conn.res.statusCode, headers: conn.res.headers, url: conn.url });
-          });
-          s.on('error', stop);
-          s.on('close', () => {
-            if (!ended) stop(fail('the connection was closed', 'lost'));
-          });
-          s.resume(); // bodyOf stopped it to look at its first bytes
+  return limited(o, now =>
+    connect(url, o, now).then(c =>
+      bodyOf(c.res, o)
+        .then(s => {
+          now.body = s;
+          if (now.over) s.destroy();
+          return chew(s, o, chunk => (now.over ? undefined : take(chunk)));
         })
-    );
-  return within(work, o.totalMs, o.totalText).catch(e => {
-    now.over = true;
-    // both: what is unpacked goes on after its download has ended
-    if (body) body.destroy();
-    if (now.req) now.req.destroy();
-    throw e;
-  });
+        .then(r => ({ status: c.res.statusCode, headers: c.res.headers, url: c.url, bytes: r.bytes }))
+    )
+  );
 }
 
 function read(url, opts) {
@@ -227,4 +286,4 @@ function toFile(url, file, opts) {
   );
 }
 
-module.exports = { read, pieces, toFile, within, fail };
+module.exports = { read, pieces, chew, turn, hold, toFile, within, fail };

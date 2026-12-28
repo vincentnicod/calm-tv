@@ -1,7 +1,7 @@
 // One life of Live TV's part of the service, as a process of its own: it knows only what is on the disk, and leaves only what it wrote there.
 // live-disk.test.js starts it with what to do as JSON:
 //   steps    [method, path, body], ["start"], ["board"] (the dashboard asks), ["wait", ms], ["names"] (the files), ["hold", path, body] (a request
-//            whose body does not come yet), ["pairing", address] (the form on the phone, without its port) or ["release"] (now it does, for all of them); the replies are printed as JSON, and it ends at once
+//            whose body does not come yet), ["pairing", address] (the choice on the phone, without its port) or ["release"] (now it does, for all of them); the replies are printed as JSON, and it ends at once
 //   faults   [{op, file, code, times, after}]: this call of fs fails for this file, so many times (or always), before or after it did its work
 //   cut      the process is killed at this change of the disk, before it or after it
 // A killed process is not a power cut: what the disk had not written yet is still there.
@@ -48,7 +48,7 @@ console.error = (...x) => said.push(x.join(' '));
 
 (async () => {
   let form = null;
-  req('web').setupPage = /** @type {any} */ (p => ((form = p), { url: '', code: '', seconds: 1, close() {} }));
+  req('livepair').create = /** @type {any} */ (p => ((form = p), { open: () => ({}), close() {}, info: () => null }));
   const live = req('live').create({});
   const ctx = { now: Date.now, feature: n => (n === 'live' ? live : null), config: { options: () => ({ liveTv: true }) } };
   const board = req('widgets').create(ctx, { channel: req('widgetsources').create(ctx).channel });
@@ -67,12 +67,8 @@ console.error = (...x) => said.push(x.join(' '));
     else if (what === 'wait') await sleep(to);
     else if (what === 'pairing') {
       await ask('POST', '/api/live/pair', async () => ({}));
-      const fields = { playlist: to.playlistUrl, epg: to.epgUrl };
-      try {
-        out.push(form.save({ get: k => fields[k] }));
-      } catch (e) {
-        out.push(e.code ? 'the disk: ' + e.code : e.message);
-      }
+      // what connect() would have found at that address
+      out.push(form.save({ source: to, cats: [{ id: 'G', name: 'G', n: 1 }] }, ['G']));
     } else if (what === 'names') out.push(fs.readdirSync(o.dir).sort().join());
     else if (what === 'hold') {
       let come;

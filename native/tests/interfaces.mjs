@@ -167,10 +167,7 @@ try {
   );
   ok(!secrets.test(r.text), 'Home receives no secret');
   ok(!secrets.test(log) && !log.includes(SPOKEN), 'the service log holds no secret and nothing that was said');
-  const redact = new Function(
-    fs.readFileSync(new URL('../../helper/sharelog.js', import.meta.url), 'utf8').match(/function redact\(t\) \{[^]*?\n\}\n/)[0] +
-      'return redact'
-  )();
+  const redact = part('mask').text; // what helper/sharelog.js masks a report with
   ok(!secrets.test(redact(JSON.stringify(config.get(), null, 2))), 'Share log masks the settings file should it ever appear in a report');
 
   // ---- taken back ----

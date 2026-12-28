@@ -62,6 +62,8 @@ shutil.rmtree(DIST, ignore_errors=True); os.makedirs(DIST)
 # ---- the launcher alone ----
 fl = []
 add_dir(fl, 'app', P('app'), skip_dirs=('src',))
+QR = open(P('third-party', 'qrcode-generator', 'qrcode.js'), 'rb').read()   # QR codes: sharing the log (manager), setting up Live TV (launcher)
+add(fl, 'app/qrcode.js', QR)
 if BUILD: add(fl, 'app/BUILD', (BUILD + '\n').encode())
 write('launcher-%s.tgz' % fe, tgz(fl))
 
@@ -75,7 +77,7 @@ for app_id, src in (('com.calmtv.manager', 'manager/app'), ('com.calmtv.picker',
             if n == 'appinfo.json' and app_id == PKG:   # the package version is the service version
                 o = json.loads(body); o['version'] = version; body = json.dumps(o).encode()
             add(data, '.' + d + '/' + rel, body)
-add(data, './usr/palm/applications/com.calmtv.manager/qrcode.js', open(P('third-party', 'qrcode-generator', 'qrcode.js'), 'rb').read())   # QR code for sharing the log
+add(data, './usr/palm/applications/com.calmtv.manager/qrcode.js', QR)
 s = '.' + '/usr/palm/services/' + SERVICE
 add(data, s + '/bootstrap.sh', open(P('scripts', 'bootstrap.sh'), 'rb').read(), 0o755)
 add_dir(data, s + '/helper', P('helper'))
@@ -95,6 +97,7 @@ add(data, s + '/licenses/LICENSE', open(P('LICENSE'), 'rb').read())
 add(data, s + '/compat.json', open(P('compat.json'), 'rb').read())
 add(data, s + '/config.example.json', open(P('config.example.json'), 'rb').read())
 add_dir(data, s + '/payload/app', P('app'), skip_dirs=('src',))
+add(data, s + '/payload/app/qrcode.js', QR)
 if BUILD:
     add(data, s + '/BUILD', (BUILD + '\n').encode())
     add(data, s + '/payload/app/BUILD', (BUILD + '\n').encode())

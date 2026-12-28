@@ -16,6 +16,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'calmtv-test-'));
 process.env.CALMTV_DIR = path.join(tmp, 'calmtv');
 process.env.CALMTV_SERVICE_DIR = path.join(tmp, 'svc');
 process.env.CALMTV_LIVE_DIR = path.join(tmp, 'live', 'deep'); // exercises mkdir -p as well
+process.env.CALMTV_PAIR_PORT = String(20000 + (process.pid % 20000));
 process.env.CALMTV_RUNFILE = path.join(tmp, 'run.json');
 process.env.CALMTV_PROC = path.join(tmp, 'proc');
 process.env.CALMTV_HOOK_LOG = path.join(tmp, 'hook.log');
@@ -42,8 +43,13 @@ function fake(url, method) {
       this.headersSent = true;
     },
     setHeader() {},
+    on() {},
+    write(s) {
+      this.out += s;
+      return true;
+    },
     end(s) {
-      this.out = s === undefined ? '' : s;
+      if (s !== undefined) this.out = this.out ? this.out + s : s; // a picture stays a Buffer
     },
   };
   return { req: { url, method: method || 'GET', headers: {} }, res };
@@ -63,6 +69,25 @@ function serve(handler) {
   const s = http.createServer(handler);
   return new Promise(r => s.listen(0, '127.0.0.1', () => r({ server: s, url: 'http://127.0.0.1:' + s.address().port })));
 }
+/** A saved guide (liveguide.js) of the channel "a" as its file would be, with the mark `of`. list: [[from, to, title]] in seconds */
+async function guideOf(of, list) {
+  const file = path.join(tmp, 'made-guide'),
+    time = t => new Date(t * 1000).toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  const r = require('../../helper/liveguide').read([{ id: 'a', key: '0123456789', name: 'One' }], file, Date.now() / 1000, of);
+  await r.write(
+    Buffer.from(
+      '<tv>' +
+        list
+          .map(p => '<programme channel="a" start="' + time(p[0]) + '" stop="' + time(p[1]) + '"><title>' + p[2] + '</title></programme>')
+          .join('') +
+        '</tv>'
+    )
+  );
+  (await r.end()).close();
+  return fs.readFileSync(file);
+}
+/** The same file as a version wrote it that did not mark its guides: with a word nobody asks for in the place of "of", which is as long. */
+const noMark = b => Buffer.from(b.toString('latin1').replace('"of":', '"xx":'), 'latin1');
 /**
  * The end of a setup page (web.js setupPage), on connections that are kept open. open() starts it and gives {url, code}, path takes the
  * form, good is a form that would be taken, taken() says whether one was, and closed() whether the TV still shows a code.
@@ -150,4 +175,4 @@ function run(body) {
     });
 }
 
-module.exports = { root, helper, tmp, ok, fake, call, serve, sleep, pageEnds, req, memoryConfig, run };
+module.exports = { guideOf, noMark, root, helper, tmp, ok, fake, call, serve, sleep, pageEnds, req, memoryConfig, run };

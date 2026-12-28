@@ -8,9 +8,9 @@
   start takes about 15 seconds and shows LG's Home, and the Homebrew Channel runs the boot scripts only at about 26 seconds. From this
   version the takeover no longer restarts LG's app manager on webOS 24 and newer (no black screen) and opens Home only while Home or nothing is in front, so an app or input you chose stays. Quick Start+
   on wakes the TV in a few seconds with Calm TV already there, at the cost of more power in standby. **Share log** shows the last start
-  second by second under *Power and boot timing*.
+  second by second under _Power and boot timing_.
 - **The TV restarts when you switch it off.** LG runs the recovery of a crash report at power-off. The boot script removes the one report
-  the takeover can cause (LG's AirPlay service); *Power and boot timing* in **Share log** lists the reports that are still kept.
+  the takeover can cause (LG's AirPlay service); _Power and boot timing_ in **Share log** lists the reports that are still kept.
 - **The Home button opens LG's full-screen Home, not Calm TV.** Some TVs have a Home Style setting. Set TV Settings > General >
   Home Settings > Home Style to Basic.
 - **An app is missing from the grid.** Check **Hidden apps** in Customise. Apps without a launch icon are not listed.
@@ -31,8 +31,22 @@
   service log, so a report names the cause.
 - **`FAILED_IPKG_INSTALL`.** Remove the `com.calmtv.manager` entry marked `half-installed` from
   `/media/developer/apps/var/lib/opkg/status` and install again.
-- **Live TV shows the setup code again.** The playlist address was reset or never saved; run the pairing again, or send it with
-  `POST /api/live/settings` ([Live TV](live-tv.md#setting-it-up)).
+- **Live TV shows the setup code again.** No login or playlist address is saved: it was removed, or the last step on the phone (**Send to
+  the TV**) was not done. [Set it up](live-tv.md#setting-it-up) again.
+- **The phone cannot open the Live TV setup page.** The phone must be on the same home network as the TV: switch off mobile data and any VPN on
+  it, and do not use a guest network. Open the address as the TV shows it, with the numbers. The page closes after ten minutes without use, after five wrong codes and once the categories are sent; open it
+  again on the TV for a new code.
+- **Live TV shows a message instead of channels.** The login was refused, the subscription ended, or the provider did not answer. Open the
+  setup page from the manager app (**Live TV** > **Playlist**), choose **Change the login** and press **Connect**: it says which.
+- **A channel does not play, or none does.** The screen says why; [what each reason means](live-tv.md#when-a-channel-does-not-play). If
+  somebody watches with the same login elsewhere, see [One screen at a time](live-tv.md#one-screen-at-a-time).
+- **Films or series of the playlist are missing in Live TV.** They are skipped on purpose; Live TV shows channels only.
+- **A channel is missing in Live TV.** Its category may be off (**OK** > **More** > **Channels and login**), it may be in the group **Hidden**, or
+  it may be another stream of a channel with the same name (**OK** > **More**).
+- **Live TV has no programme for a channel.** The provider's guide may not have it, or the guide is still loading. **Live TV** > **Refresh
+  playlist and guide** in the manager app reads it again; for an M3U playlist, check that a guide address was entered.
+- **The Live TV favourites are gone after a change of provider.** They are emptied when the server or the user name
+  changes: they are remembered by the channel's number at the old provider. Choose them again.
 - **"Update failed" with a reason.** The setup script of the service stopped, and the reason is its last line. The whole log is
   `/media/developer/calmtv-setup.log`. Solve it (often: make room) and update again. **Restart the TV to finish the update** means that the
   new files are there and only the start of the new service is missing.
@@ -49,7 +63,6 @@
 ## Reporting a problem
 
 An AI assistant can help you read the report and find the cause: see [Working on problems with an AI assistant](ai.md).
-
 
 Open an [issue](https://github.com/vincentnicod/calm-tv/issues) and attach the output of **Share log**
 (manager app, see [The manager app](manager.md#share-log)). It is masked, so it does not contain your addresses or keys. Say which

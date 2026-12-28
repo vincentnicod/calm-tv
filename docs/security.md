@@ -8,7 +8,7 @@ local network on request, and an optional notification endpoint is off by defaul
 | Port | What | When it is open |
 |---|---|---|
 | 8765 (`127.0.0.1` only) | The service API | Always; see [Service API](api.md) |
-| 8766 | Live TV pairing page | While you set up Live TV: a 6-digit code shown on the TV, ten minutes, closed after five wrong codes |
+| 8766 | Live TV setup page | While you set up Live TV: a 6-digit code shown on the TV, ten minutes (longer while the phone uses it, half an hour at most), closed after five wrong codes. It answers only when it is addressed by the TV's IP address, so a web site cannot reach it through the phone's browser. Plain HTTP: the login typed there can be read by someone watching your home network at that moment. The page never shows the saved password |
 | 8767 | Network notifications | Only when you switch it on in the manager app; needs a token |
 | 8768 and up | Share-log page | Ten minutes, at a random address, with a masked report |
 | 8769 | Voice setup page | Ten minutes, at a random 128-bit address, closed after saving |

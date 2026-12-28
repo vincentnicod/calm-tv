@@ -6,10 +6,34 @@
 IP="$1"
 [ -n "$IP" ] || { echo "usage: sh tools/diagnose.sh <tv-ip> > calmtv-diagnose.txt" >&2; exit 2; }
 
-# hides what should not leave the house: addresses, MAC addresses, the secret parts of stream URLs, bearer tokens, long hex strings
+# hides what should not leave the house: the login, path and question of addresses, IP and MAC addresses, the user and password in the path of a
+# stream, the values of tokens, keys and passwords, long hex strings. The same rules as helper/mask.js, which has the reasons: change both.
 # (perl is on macOS and Linux; sed on macOS has no word boundaries)
 mask() {
-  perl -pe 's#(https?://[^/\s"]+)/[^\s"]*#$1/<path>#g; s#Bearer [A-Za-z0-9._~+/=-]+#Bearer <token>#g; s#("(?:token|key|password|secret|bearer)"\s*:\s*")[^"]*#$1<hidden>#g; s#\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b#<mac>#g; s#\b[0-9a-fA-F]{32,}\b#<hex>#g; s#\b(?!127\.|0\.0\.0\.0)\d{1,3}(?:\.\d{1,3}){3}\b#<ip>#g'
+  perl -pe '
+    BEGIN {
+      $secret = q{(?:[\w.-]*(?:token|passw(?:or)?d|secret|api_?key|user_?name|psk|authorization)|key|pass|user|bearer)};
+      sub host {
+        my ($scheme, $rest) = @_;
+        my ($before, $after) = $rest =~ m{^([^/?\#]*)(.*)$}s;
+        return $scheme . "<address>" if $after =~ /\@/;
+        $before =~ s/^.*\@//s;
+        my ($h) = $before =~ /^(\[[0-9a-fA-F:.]+\]|[^:]*)/;
+        return $scheme . "<address>" unless length $h;
+        return $scheme . $h . "/<path>";
+      }
+    }
+    s{\b(?:https?|rtmps?)%3A%2F%2F[^\s"\x27<>&]+}{<address>}gi;
+    s{\b((?:https?|rtmps?|rtsps?|wss?|ftps?|mms|udp|rtp|srt)://)((?:\\.|[^\s"<>\\])+)}{host($1, $2)}gie;
+    s{/(live|movie|series|timeshift)/[^/\s"\x27<>]+/[^/\s"\x27<>]+}{/$1/*/*}g;
+    s{(^|[\s"\x27=(,])/[^/\s"\x27<>]+/[^/\s"\x27<>]+/(\d+(?:\.\w{2,4})?)(?=$|[\s"\x27?),|\\])}{$1/*/*/$2}g;
+    s{\b(username|password|passwd|pass|token|access_token|api_?key|secret)=[^\s&"\x27<>]+}{$1=<hidden>}gi;
+    s{("$secret"\s*:\s*")(?:\\.|[^"\\])*}{$1<hidden>}gi;
+    s{("$secret"\s*:\s*)-?\d[\d.]*}{$1"<hidden>"}gi;
+    s{(\\"$secret\\"\s*:\s*\\")(?:\\\\\\"|\\\\|[^"\\])*}{$1<hidden>}gi;
+    s#Bearer [A-Za-z0-9._~+/=-]+#Bearer <token>#g;
+    s#\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b#<mac>#g; s#\b[0-9a-fA-F]{32,}\b#<hex>#g;
+    s#\b(?!127\.|0\.0\.0\.0)\d{1,3}(?:\.\d{1,3}){3}\b#<ip>#g'
 }
 
 ssh -o BatchMode=yes -o ConnectTimeout=8 "root@$IP" 'sh -s' <<'REMOTE' | mask

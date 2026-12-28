@@ -3,7 +3,8 @@
 // 1. TypeScript checks the service (helper/*.js) from its code and JSDoc comments, without compiling anything (tsconfig.json);
 // 2. ESLint checks the service, the scripts and tools for mistakes such as a name that is never defined (eslint.config.js);
 // 3. ESLint checks the script of every page the TV loads as ES5 in a browser, with the TV's globals (webOSSystem, PalmServiceBridge);
-// 4. Prettier checks that the code is formatted (npm run format formats it).
+// 4. Prettier checks that the code is formatted (npm run format formats it);
+// 5. nothing newer than Node 8.12 (service) or Chromium 68 (pages) is used (tools/compat.js).
 'use strict';
 const fs = require('fs'),
   path = require('path'),
@@ -45,4 +46,5 @@ step('formatting (prettier --check)', bin('prettier'), [
   'scripts/jtool.js',
   'eslint.config.js',
 ]);
+step('nothing newer than Node 8.12 and Chromium 68 (tools/compat.js)', process.execPath, ['tools/compat.js']);
 process.exit(failed ? 1 : 0);

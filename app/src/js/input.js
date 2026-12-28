@@ -49,8 +49,11 @@ document.addEventListener('mousemove', function (ev) {
   if (Math.abs(ev.clientX - lastMX) + Math.abs(ev.clientY - lastMY) < 24) return;
   lastMX = ev.clientX;
   lastMY = ev.clientY;
-  var el = ev.target.closest ? ev.target.closest('.tile,.pill') : null,
+  var fav = ev.target.closest ? ev.target.closest('.favs .mc') : null,
+    el = ev.target.closest ? ev.target.closest('.tile,.pill') : null,
     p = el && posOf(el);
+  if (fav) homeFavs.focus(+fav.getAttribute('data-i')); /* the pointer on a favourite over the dock */
+  if (p) homeFavs.close();
   if (p && !(p[0] === r && p[1] === c)) setFocus(p[0], p[1]);
 });
 
@@ -108,6 +111,10 @@ document.addEventListener('keydown', function (e) {
     return;
   }
   if (!rows[r] || !rows[r].length) return;
+  if (homeFavs.key(k)) {
+    e.preventDefault(); /* the favourites over the dock */
+    return;
+  }
   if ((TH.overlay || TH.push) && r >= 2 && (k === 461 || k === 27 || k === 8)) {
     setFocus(1, Math.min(c, rows[1].length - 1));
     e.preventDefault();
@@ -149,9 +156,21 @@ document.addEventListener('keydown', function (e) {
   e.preventDefault();
 });
 document.addEventListener('keyup', function (e) {
+  if (LIVE.on) {
+    lastKey = Date.now();
+    downEnter = false;
+    LIVE.keyup(e);
+    return;
+  }
   if (e.keyCode !== 13) return;
   lastKey = Date.now();
   clearTimeout(downT);
+  if (homeFavs.ok) {
+    homeFavs.ok = false;
+    downEnter = false;
+    if (homeFavs.on) homeFavs.open(homeFavs.i);
+    return;
+  }
   var pr = document.querySelector('.press');
   if (pr) pr.classList.remove('press');
   if (menuHold) {
@@ -203,6 +222,7 @@ document.addEventListener('webOSRelaunch', function () {
     return;
   } /* the Guide button while Live TV is open */
   if (LIVE.on) LIVE.exit();
+  homeFavs.close(); /* the Home key: back to the dock */
   load(true);
   wantInputs();
 });

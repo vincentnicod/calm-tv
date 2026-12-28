@@ -58,7 +58,14 @@ function openLiveTv() {
     }
   );
 }
+/* The phone page for Live TV. It is over when the login or the categories were saved after this screen opened (status.saved changes), when the
+   page closed (pairing is gone: time over, five wrong codes) or when the service is silent for a minute. */
+var livePairRun = 0;
 function openLivePair() {
+  var run = ++livePairRun /* an earlier opening of this screen stops asking */,
+    saved = null,
+    code = '',
+    silent = 0;
   shareMode = 'live';
   push('share');
   $('share').style.display = 'block';
@@ -66,43 +73,66 @@ function openLivePair() {
   $('qrbox').style.visibility = 'hidden';
   $('share').querySelector('h2').textContent = 'Set up Live TV';
   $('share').querySelector('ol').innerHTML =
-    '<li>Phone on the <b>same Wi-Fi</b> as the TV.</li><li>Scan the code with the camera.</li><li>Enter the <b>code</b> below and your playlist address.</li>';
+    '<li>Phone on the <b>same Wi-Fi</b> as the TV.</li><li>Scan the code with the camera.</li><li>Enter what your provider gave you, or a playlist address, and choose the categories.</li>';
   $('sharemsg').textContent = 'Preparing\u2026';
-  api('/api/live/pair', {}).then(
-    function (r) {
-      if (view !== 'share') return;
-      drawQr(r.url);
-      $('qrbox').style.visibility = 'visible';
-      $('shareurl').textContent = r.url + '   code ' + r.code;
-      $('sharemsg').textContent =
-        'The page stays open for ten minutes. It is not encrypted: the playlist address, which may hold an access key, travels over your Wi-Fi.';
-      (function poll(n) {
-        if (view !== 'share' || shareMode !== 'live') return;
-        api('/api/live/status').then(
-          function (s2) {
-            if (s2.configured && (!lv || !lv.configured || s2.channels !== lv.channels)) {
-              lv = s2;
-              closeShare();
-              banner('Playlist saved', 'ok');
-              return;
-            }
-            if (n < 300)
-              setTimeout(function () {
-                poll(n + 1);
-              }, 2000);
-          },
-          function () {
-            setTimeout(function () {
-              poll(n + 1);
-            }, 3000);
-          }
-        );
-      })(0);
-    },
-    function () {
-      $('sharemsg').textContent = 'The service did not answer.';
-    }
-  );
+  function here() {
+    return run === livePairRun && view === 'share' && shareMode === 'live';
+  }
+  function over(text) {
+    livePairRun++;
+    $('qrbox').style.visibility = 'hidden';
+    $('shareurl').textContent = '';
+    $('sharemsg').textContent = text;
+  }
+  function show(r) {
+    code = String(r.code);
+    drawQr(r.url + '/#' + code); /* the part after # is never sent over the network */
+    $('qrbox').style.visibility = 'visible';
+    $('shareurl').textContent = r.url + '   code ' + code;
+    $('sharemsg').textContent =
+      'The page stays open for ten minutes, longer while you use it. It is not encrypted: the login or the playlist address you type travels over your Wi-Fi.';
+  }
+  function poll() {
+    if (!here()) return;
+    api('/api/live/status').then(
+      function (s2) {
+        if (!here()) return;
+        silent = 0;
+        if (s2.configured && s2.saved !== saved) {
+          livePairRun++;
+          lv = s2;
+          closeShare();
+          banner('Live TV is set up', 'ok');
+          return;
+        }
+        if (!s2.pairing)
+          return over(
+            'The page has closed: the time was over, or too many wrong codes were typed. Go back and open it again for a new code.'
+          );
+        if (String(s2.pairing.code) !== code) show(s2.pairing);
+        setTimeout(poll, 2000);
+      },
+      function () {
+        if (!here()) return;
+        if (++silent > 20) return over('The service did not answer.');
+        setTimeout(poll, 3000);
+      }
+    );
+  }
+  /* what is saved now is asked first: the list behind this screen may not know it yet */
+  api('/api/live/status')
+    .then(function (s1) {
+      saved = s1.saved;
+      return api('/api/live/pair', {});
+    })
+    .then(function (r) {
+      if (!here()) return;
+      show(r);
+      setTimeout(poll, 2000);
+    })
+    .catch(function () {
+      if (here()) over('The service did not answer.');
+    });
 }
 function openTheme() {
   banner('Loading themes\u2026', 'work');

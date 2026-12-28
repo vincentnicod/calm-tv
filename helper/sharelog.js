@@ -8,7 +8,8 @@ const http = require('http'),
   crypto = require('crypto');
 const P = require('./paths'),
   exec = require('./exec'),
-  web = require('./web');
+  web = require('./web'),
+  mask = require('./mask');
 const D = P.D,
   SVC = P.SERVICE_DIR,
   SETUPLOG = P.SETUP_LOG;
@@ -26,18 +27,7 @@ const read = (f, tail) => {
   }
 };
 
-// ---- masking ----
-function redact(t) {
-  return t
-    .replace(/https?:\/\/[^\s"'<>)]+/g, u => {
-      const m = /^(https?:\/\/)([^\/:?#]+)/.exec(u);
-      if (!m) return '<url>';
-      return m[1] + (m[2] === '127.0.0.1' ? m[2] : /^\d+\.\d+\.\d+\.\d+$/.test(m[2]) ? 'x.x.x.x' : m[2]) + '/…';
-    })
-    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, ip => (ip === '127.0.0.1' || ip === '0.0.0.0' ? ip : 'x.x.x.x'))
-    .replace(/\b[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}\b/g, 'xx:xx:xx:xx:xx:xx')
-    .replace(/("(?:token|key|password|pass|secret|apikey)"\s*:\s*")[^"]*"/gi, '$1…"');
-}
+const redact = mask.text;
 
 function report() {
   const o = [];

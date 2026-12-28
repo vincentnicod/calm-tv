@@ -3,7 +3,7 @@
 const fs = require('fs'),
   path = require('path'),
   cp = require('child_process');
-const { ok, tmp, serve, req, run } = require('./lib');
+const { ok, tmp, serve, guideOf, noMark, req, run } = require('./lib');
 const live = req('live');
 
 /** One process: what it answered, or null when it was killed. */
@@ -90,6 +90,9 @@ run(async () => {
   const key = '0123456789',
     recent = '1234567890',
     now = Date.now();
+  const on = [[Math.floor(now / 1000) - 60, Math.floor(now / 1000) + 3600, 'Now']],
+    guideA = await guideOf(live.ownerOf(A), on),
+    guideB = await guideOf(live.ownerOf(B), on);
   const kept = (a, more) => ({
     'settings.json': JSON.stringify(a),
     'playlist.json': JSON.stringify({
@@ -99,14 +102,7 @@ run(async () => {
       channels: [{ num: 1, key, id: 'a', name: 'Old', url: 'http://made-up:key@127.0.0.1:1/old' }],
       fetchedAt: now,
     }),
-    'epg.json': JSON.stringify({
-      v: 4,
-      of: live.ownerOf(a),
-      count: 1,
-      byId: { a: [[Math.floor(now / 1000) - 60, Math.floor(now / 1000) + 3600, 'Now', '']] },
-      map: {},
-      fetchedAt: now,
-    }),
+    'guide.dat': a === B ? guideB : guideA,
     'state.json': JSON.stringify({ fav: [key], recent: [recent], failed: {} }),
     ...more,
   });
@@ -269,8 +265,8 @@ run(async () => {
 
   // ---- a file that cannot be read at the moment is not a missing one
   const START = [['start']].concat(LOOK),
-    whole = list => list === 'epg.json,playlist.json,settings.json,state.json',
-    unread = (file, times, code) => [{ op: 'readFileSync', file, times, code }];
+    whole = list => list === 'guide.dat,playlist.json,settings.json,state.json',
+    unread = (file, times, code) => [{ op: file === 'guide.dat' ? 'openSync' : 'readFileSync', file, times, code }];
   const HOLDS = 'the TV cannot read the saved playlist at the moment, it tries again';
   const isHeld = v => v.on && v.error === HOLDS && !v.channels && !v.guide && v.board !== 'none' && v.board !== 'Old';
   asked = 0;
@@ -299,7 +295,7 @@ run(async () => {
   r = await visit({ faults: unread('settings.json', 3), steps: [['start'], ['wait', 7000]].concat(LOOK) });
   ok(isAll(seen(r)) && r.refused === 3, 'and finds it by itself (' + r.refused + ')');
   // the other files, each alone
-  for (const file of ['playlist.json', 'epg.json', 'state.json']) {
+  for (const file of ['playlist.json', 'guide.dat', 'state.json']) {
     put(kept(A));
     r = await visit({ faults: unread(file), steps: [['start'], ['GET', '/api/live/status'], ['board']] });
     ok(
@@ -308,7 +304,7 @@ run(async () => {
     );
   }
   put(kept(A));
-  r = await visit({ faults: unread('epg.json', 2), steps: START.concat([['wait', 1100]], LOOK) });
+  r = await visit({ faults: unread('guide.dat', 2), steps: START.concat([['wait', 1100]], LOOK) });
   ok(seen(r).guide === 1 && seen(r).channels === 'Old', 'the guide comes when it can be read');
   // the favourites, and what the viewer does with them meanwhile
   put(kept(A));
@@ -348,7 +344,7 @@ run(async () => {
       'without a mark',
       Object.assign(kept(A), {
         'playlist.json': kept(A)['playlist.json'].replace(/"of":"\w+",/, ''),
-        'epg.json': kept(A)['epg.json'].replace(/"of":"\w+",/, ''),
+        'guide.dat': noMark(guideA),
       }),
     ],
   ]) {
@@ -434,10 +430,7 @@ run(async () => {
           steps: [['start'], ['pairing', B], STATE, ['wait', 1100], ['pairing', B], STATE, ['GET', '/api/live/status']],
         });
         ok(/try again/.test(r.out[0]) && !/key=|EIO|made-up/.test(r.out[0]), 'the page on the phone says so too: ' + r.out[0]);
-        ok(
-          /Saved/.test(r.out[2]) && !r.out[3].j.fav.length && !r.out[4].j.error,
-          'and saves it later, without what was before: ' + r.out[2]
-        );
+        ok(r.out[2] === '' && !r.out[3].j.fav.length && !r.out[4].j.error, 'and saves it later, without what was before: ' + r.out[2]);
         await clean('a reset, then another address from the phone', d);
       },
       // it can never be read again: removing is the way out
