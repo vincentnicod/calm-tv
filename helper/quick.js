@@ -110,14 +110,15 @@ function create(ctx) {
 
   // the panel over what is playing: the Inputs picker app. Where it is kept running hidden (overlay mode) it only wakes; anywhere else
   // it is started for this and closes itself after use, so nothing hidden is left holding the remote
-  async function open(panel) {
+  async function open(panel, more) {
     const ik = ctx.feature && ctx.feature('inputkey');
     let warm = false;
     if (ik && ik.mode() === 'overlay') {
       const run = await luna('luna://com.webos.applicationManager/running', {});
       warm = Array.isArray(run.running) && run.running.some(a => (a.id || a.appId) === PICKER);
     }
-    return luna('luna://com.webos.applicationManager/launch', { id: PICKER, params: warm ? { panel } : { panel, ondemand: true } });
+    const params = Object.assign({ panel }, more, warm ? {} : { ondemand: true });
+    return luna('luna://com.webos.applicationManager/launch', { id: PICKER, params });
   }
 
   // Screen off. LG turns the screen on again at the next button on its own; in case this firmware does not, the service watches the

@@ -6,7 +6,7 @@ const CSS = `
 select{color:inherit;border:none;font:inherit;border-radius:16px;background:#ffffff16;width:100%;min-height:48px;padding:8px 14px;-webkit-appearance:none;appearance:none}
 select option{color:#111}#edit input{margin:0;min-height:48px;font-size:17px;border-radius:16px}
 .item{display:flex;align-items:center;min-height:52px;border-top:1px solid #ffffff14}.item span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.item button{width:46px;min-height:46px;margin-left:6px;border-radius:14px;padding:0}.add{margin-top:10px}
+.item button{width:46px;min-height:46px;margin-left:6px;border-radius:14px;padding:0}.add{margin-top:10px}#ehousehits button{width:68px}
 .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));grid-gap:8px}.chips button{min-height:48px;border-radius:16px}
 .chips .on{background:#f8f6f1;color:#142234}.dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-1px}
 #epics{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));grid-gap:10px;margin:10px 0}
@@ -44,8 +44,10 @@ const HTML = `<section id="edit" hidden><div class="row" style="margin-bottom:18
 <section><h2>Dashboard</h2><p>A page of widgets, opened with its own button above the dock. Move them on the TV: hold OK on one.</p><div id="eboard"></div></section>
 <section><h2>Actions</h2><p>One name for several steps: a scene of Home Assistant, a picture mode, an app. Home lists them behind the button Actions, which you add under Top buttons.</p><div id="eacts"></div>
 <button id="eactnew">New action</button><div id="eactbox" hidden><label for="eactname">Name</label><input id="eactname" maxlength="40" autocomplete="off"><div id="eactsteps"></div>
-<select class="add" id="eactadd" aria-label="Add a step"></select><p id="eactha"></p><label for="eactask">Before it runs</label><select id="eactask"><option value="1">Ask on the TV</option><option value="">Run at once</option></select><p>Scenes, scripts and turning the screen off always ask on the TV.</p>
+<select class="add" id="eactadd" aria-label="Add a step"></select><p id="eactha"></p><label for="eactask">Before it runs</label><select id="eactask"><option value="">Run at once</option><option value="1">Ask on the TV</option></select><p>One with a script asks unless you choose otherwise: a script can do anything in your home. To start an action, give it to a remote button or put it among the top buttons.</p>
 <div class="row" style="margin-top:14px"><button id="eactno">Cancel</button><button id="eactok">Keep on the TV</button></div></div></section>
+<section id="ehousebox"><h2>At home</h2><p>Up to eight things of Home Assistant, seen and switched over the picture. Open them with a button of the remote, or from Switch. Anyone with the remote can use what you choose here. Locks, alarms and garage doors cannot be chosen, and a blind only when Home Assistant knows that it is one.</p><div id="ehouse"></div>
+<label for="ehousefind" id="ehouselabel">Add something</label><input id="ehousefind" type="search" maxlength="60" autocomplete="off" placeholder="Search by name"><div id="ehousehits"></div><p id="ehouseis" role="status" aria-live="polite"></p></section>
 <section id="ekeysbox"><h2>Remote buttons</h2><p>Teach a button on the TV first, under Customise → Remote buttons.</p><div id="ekeys"></div>
 <button id="etry">Try the buttons</button><div id="etrybox" hidden><p id="etryis" role="status" aria-live="polite"></p>
 <label for="etrykey">Without the remote</label><select id="etrykey"></select><label for="etryat">As if this were open</label><select id="etryat"></select>
@@ -63,10 +65,13 @@ const JS = `
   function clone(v){return JSON.parse(JSON.stringify(v))}
   function say(t){el('estatus').textContent=t||''}
   function appName(id){
-    if(id==='__hdmi')return'HDMI';if(id==='__live')return'Live TV';if(id==='__quick')return'Quick settings';if(id==='__switch')return'Switch';
+    if(id==='__hdmi')return'HDMI';if(id==='__live')return'Live TV';if(id==='__quick')return'Quick settings';if(id==='__switch')return'Switch';if(id.indexOf('__act.')===0)return actName(id.slice(6));
     var t=(draft.tiles||{})[id];if(t&&t.label)return t.label;
     for(var i=0;i<ed.apps.length;i++)if(ed.apps[i].id===id)return ed.apps[i].title;return id
   }
+  // named actions, as a button of the remote (__act.id) or at the top of Home (act.id)
+  function actName(id){var a=ed.actions.filter(function(a){return a.id===id})[0];return a?a.name:'Removed action'}
+  function barName(b){return(b.action||'').indexOf('act.')===0?actName(b.action.slice(4)):b.label}
   function same(a,b){return JSON.stringify(a)===JSON.stringify(b)}
   function options(box,list,value){
     box.textContent='';
@@ -120,8 +125,8 @@ const JS = `
     chips(el('ethemes'),ed.themes.map(function(t){return[t.name,t.id]}),theme.id,function(v){c.theme={id:v,accent:''}});
     chips(el('eaccents'),ed.accents.map(function(a){return[a[0],a[1],a[1]]}),theme.accent||'',function(v){c.theme={id:theme.id,accent:v}});
     var bar=shown.slice();
-    rows(el('ebar'),bar,function(b){return b.label},function(){c.topbar=bar});
-    options(el('ebaradd'),[['',bar.length<12?'Add a button…':'The bar is full (12). Remove one first.']].concat(bar.length<12?ed.presets.filter(function(p){return(p.action!=='dashboard'||(c.dashboard||{}).on)&&!bar.some(function(b){return b.action?b.action===p.action:b.app===p.app})}).map(function(p){return['p'+ed.presets.indexOf(p),p.label]}).concat(apps.map(function(a){return['a'+a[0],a[1]]})):[]),'');
+    rows(el('ebar'),bar,barName,function(){c.topbar=bar});
+    options(el('ebaradd'),[['',bar.length<12?'Add a button…':'The bar is full (12). Remove one first.']].concat(bar.length<12?ed.presets.filter(function(p){return(p.action!=='dashboard'||(c.dashboard||{}).on)&&(p.action!=='house'||(ed.house||[]).length>0)&&!bar.some(function(b){return b.action?b.action===p.action:b.app===p.app})}).map(function(p){return['p'+ed.presets.indexOf(p),p.label]}).concat(ed.actions.filter(function(a){return!bar.some(function(b){return b.action==='act.'+a.id})}).map(function(a){return['n'+a.id,'Action: '+a.name]}),apps.map(function(a){return['a'+a[0],a[1]]})):[]),'');
     options(el('ehdmi'),[['auto','The device that is on']].concat([1,2,3,4].map(function(n){return[String(n),'HDMI '+n]})),c.hdmi||'auto');
     el('epins').textContent='';
     ed.inputs.forEach(function(p){
@@ -187,17 +192,19 @@ const JS = `
     })
   }
   // ---- a taught button of the remote: one press, a second quick one, held, and other uses while one app is open
-  var DOES=[['__quick','Quick settings'],['__switch','Switch'],['__inputs','Inputs'],['__network','Network'],['__screen','Screen off, sound on'],['__pointer','Pointer on Home on or off']];
+  var DOES=[['__quick','Quick settings'],['__switch','Switch'],['__inputs','Inputs'],['__network','Network'],['__house','At home'],['__screen','Screen off, sound on'],['__pointer','Pointer on Home on or off']];
   var PRESS={single:'Pressed once',double:'Pressed twice',long:'Held'};
   function placeName(id){return id==='hdmi'?'any HDMI device':id==='live'?'Live TV':appName(id).replace(/^com\.webos\.app\.hdmi/,'HDMI ')}
   function noteText(n){
     var where=n.app?' While '+placeName(n.app)+' is open.':'';
-    return{same:(PRESS[n.slot]||'')+' does the same as pressing once.'+where,gone:n.slot?PRESS[n.slot]+': this app is not on the TV.'+where:placeName(n.app||'')+' is not on the TV.',taken:'Calm uses this button itself now, so it does not open its app.',
+    return{same:(PRESS[n.slot]||'')+' does the same as pressing once.'+where,gone:n.slot?PRESS[n.slot]+': this app or action is no longer on the TV.'+where:placeName(n.app||'')+' is not on the TV.',taken:'Calm uses this button itself now, so it does not open its app.',
       waits:'Pressing once takes a moment longer, in case a second press follows.',cec:'Devices on HDMI no longer get this button.',live:'Live TV no longer gets this button.'}[n.what]||''
   }
   function drawKey(k,apps){
     var c=draft,box=document.createElement('div'),b=document.createElement('b'),all=c.presses=c.presses||{},p=all[k]||{},at=p.apps||{},name='Button '+k;
-    var inputs=ed.inputs.map(function(i){return[i.id,i.label]}),does=DOES.concat(inputs,apps);
+    var inputs=ed.inputs.map(function(i){return[i.id,i.label]}),does=DOES.concat(ed.actions.map(function(a){return['__act.'+a.id,'Action: '+a.name]}),inputs,apps);
+    // one that was removed is still what the button has
+    [c.buttons[k],p.double,p.long].concat(Object.keys(at).map(function(id){return[at[id].single,at[id].double,at[id].long]}).reduce(function(x,y){return x.concat(y)},[])).forEach(function(id){if((id||'').indexOf('__act.')===0&&!does.some(function(o){return o[0]===id}))does.push([id,appName(id)])});
     function keep(){if(p.apps&&!Object.keys(p.apps).length)delete p.apps;if(Object.keys(p).length)all[k]=p;else delete all[k]}
     function put(o,slot,v){if(v)o[slot]=v;else delete o[slot];keep()}
     box.className='key';b.textContent=name;box.appendChild(b);
@@ -284,7 +291,7 @@ const JS = `
   };
   el('ecaloff').onclick=function(){edit({op:'calendar',calendar:null},function(){ed.calendar=null;drawCalendar();say('The calendar is no longer on the TV.')})};
   // ---- the named actions: kept one by one, at once
-  var act=null,offers=null;
+  var act=null,offers=null,asked=false; // asked: somebody chose whether it asks
   function words(v){return String(v).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/_/g,' ').toLowerCase()}
   function stepText(s){
     if(s.do==='ha')return(s.id.indexOf('script.')===0?'Script: ':'Scene: ')+s.name;
@@ -298,17 +305,18 @@ const JS = `
     ed.actions.forEach(function(a){
       var r=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button'),x=document.createElement('button'),p=document.createElement('p');
       r.className='item';s.textContent=a.name;b.textContent='Edit';b.setAttribute('aria-label','Edit '+a.name);x.textContent='×';x.setAttribute('aria-label','Remove '+a.name);
-      b.onclick=function(){openAction(clone(a))};x.onclick=function(){edit({op:'action',drop:a.id},function(r){ed.actions=r.actions;drawActions();say(a.name+' is removed.')})};
+      b.onclick=function(){openAction(clone(a))};x.onclick=function(){edit({op:'action',drop:a.id},function(r){ed.actions=r.actions;draw();drawActions();say(a.name+' is removed.')})};
       r.appendChild(s);r.appendChild(b);r.appendChild(x);box.appendChild(r);
       p.textContent=a.steps.map(stepText).join(' → ')+(a.ask?'. Asks first.':'. Runs at once.');box.appendChild(p)
     });
     if(act)drawAction()
   }
   function openAction(a){
-    act=a;el('eactname').value=a.name;el('eactask').value=(a.chosen===undefined?a.ask:a.chosen)?'1':'';drawActions();
+    act=a;el('eactname').value=a.name;el('eactask').value=a.ask?'1':'';asked=!!a.id;drawActions();
     if(!offers)edit({op:'offers'},function(r){offers=r;if(act)drawAction()})
   }
   function drawAction(){
+    if(!asked)el('eactask').value=act.steps.some(function(s){return s.do==='ha'&&s.id.indexOf('script.')===0})?'1':'';
     var box=el('eactsteps'),list=[['','Add a step...']],o=offers||{picture:[],sound:[],sleep:[],scenes:[]};box.textContent='';
     act.steps.forEach(function(s,i){
       var r=document.createElement('div'),t=document.createElement('span'),x=document.createElement('button');r.className='item';t.textContent=(i+1)+'. '+stepText(s);
@@ -319,16 +327,36 @@ const JS = `
     ['picture','sound','sleep'].forEach(function(k){(o[k]||[]).forEach(function(v){add({do:k,value:v})})});
     add({do:'screen'});ed.apps.forEach(function(a){add({do:'app',id:a.id,name:a.title})});
     options(el('eactadd'),list,'');el('eactadd').disabled=act.steps.length>=6;
-    el('eactha').textContent=!offers?'Reading what the TV offers...':o.ha==='none'?'Scenes appear here once Home Assistant is set up under Voice.':o.ha==='failed'?'Home Assistant does not answer, so its scenes are missing here.':''
+    el('eactha').textContent=!offers?'Reading what the TV offers...':o.ha==='none'?'Scenes appear here once Home Assistant is connected, in the manager on the TV.':o.ha==='failed'?'Home Assistant does not answer, so its scenes are missing here.':''
   }
-  el('eactnew').onclick=function(){openAction({name:'',ask:true,steps:[]})};
+  el('eactnew').onclick=function(){openAction({name:'',ask:false,steps:[]})};
   el('eactadd').onchange=function(){if(this.value){act.steps.push(JSON.parse(this.value));drawAction()}};
+  el('eactask').onchange=function(){asked=true};
   el('eactno').onclick=function(){act=null;drawActions()};
   el('eactok').onclick=function(){
     act.name=el('eactname').value.trim();act.ask=!!el('eactask').value;
     if(!act.name||!act.steps.length)return say('An action needs a name and a step.');
-    edit({op:'action',action:act},function(r){ed.actions=r.actions;act=null;drawActions();say('The action is on the TV.')})
+    edit({op:'action',action:act},function(r){ed.actions=r.actions;act=null;draw();drawActions();say('The action is on the TV.')})
   };
+  // ---- the panel "At home": what is on it, kept one by one, at once. The list of everything is only asked for when somebody searches
+  var things=null,asking=0,KIND={light:'Light',switch:'Switch',fan:'Fan',climate:'Heating',scene:'Scene',script:'Script',sensor:'Sensor',sign:'Sensor',blind:'Blind',speaker:'Speaker'};
+  function drawHouse(){
+    if(!ed)return;
+    var box=el('ehouse'),hits=el('ehousehits'),find=el('ehousefind').value.trim().toLowerCase(),mine=ed.house||[],n=0;box.textContent='';hits.textContent='';el('ehousebox').hidden=!ed.house;
+    function line(to,text,buttons){
+      var r=document.createElement('div'),s=document.createElement('span');r.className='item';s.textContent=text;r.appendChild(s);
+      buttons.forEach(function(b){var x=document.createElement('button');x.textContent=b[0];x.setAttribute('aria-label',b[1]+' '+text);x.onclick=b[2];r.appendChild(x)});to.appendChild(r)
+    }
+    function change(o,said){return function(){o.op='house';edit(o,function(r){ed.house=r.house;draw();drawHouse();say(said)})}}
+    mine.forEach(function(x,i){line(box,x.name,(i?[['↑','Move up',change({do:'up',id:x.id},x.name+' moved up.')]]:[]).concat([['×','Remove',change({do:'drop',id:x.id},x.name+' is off the panel.')]]))});
+    var full=mine.length>=8;el('ehousefind').hidden=el('ehouselabel').hidden=full;
+    if(things&&find&&!full)things.things.filter(function(x){return(x.name+' '+x.id).toLowerCase().indexOf(find)>=0&&!mine.some(function(m){return m.id===x.id})}).forEach(function(x){
+      if(++n<=12)line(hits,x.name+' · '+KIND[x.kind],[['Add','Add',change({do:'add',id:x.id,name:x.name},x.name+' is on the panel.')]])
+    });
+    el('ehouseis').textContent=full?'The panel is full (8). Remove one first.':asking?'Asking Home Assistant…':!things?'':things.ha==='none'?'Connect Home Assistant first: on the TV, in the manager under Home Assistant.':things.ha==='refused'?'Home Assistant refused the access token.':things.ha!=='ok'?'Home Assistant does not answer.':find&&!n?'Nothing with that name.':n>12?(n-12)+' more. Type more of the name.':''
+  }
+  function readThings(){if(Date.now()-asking<20000||things&&things.ha==='ok')return;asking=Date.now();drawHouse();edit({op:'things'},function(r){asking=0;things=r;if(ed)drawHouse()})}
+  el('ehousefind').onfocus=readThings;el('ehousefind').oninput=function(){if(!things)readThings();drawHouse()};
   function choose(title,list,value,act){
     var l=document.createElement('label'),s=document.createElement('select');l.textContent=title;s.setAttribute('aria-label',title);options(s,list,value);
     s.onchange=function(){act(s.value);draw()};l.appendChild(s);return l
@@ -447,7 +475,7 @@ const JS = `
   function openEditor(){
     el('look')&&look(false);status.textContent='';remote.hidden=true;el('edit').hidden=false;say('Reading the settings…');el('bar').hidden=false;scrollTo(0,0);
     copies();
-    edit({op:'get'},function(r){fromFile=false;ed=r;base=r.config;base.dock=base.dock||[];draft=clone(base);showing=false;say('');el('clash').hidden=true;act=offers=null;draw();drawGuest();drawCalendar();drawActions()})
+    edit({op:'get'},function(r){fromFile=false;ed=r;base=r.config;base.dock=base.dock||[];draft=clone(base);showing=false;say('');el('clash').hidden=true;act=offers=things=null;asking=0;el('ehousefind').value='';draw();drawGuest();drawCalendar();drawActions();drawHouse()})
   }
   function closeEditor(){endTry('');if(showing)edit({op:'cancel'},function(){});showing=false;ed=null;el('edit').hidden=true;remote.hidden=false;status.textContent=ready}
   var later=0;
@@ -473,7 +501,7 @@ const JS = `
     });
     box.appendChild(p);box.appendChild(row);say('Not saved yet.');box.scrollIntoView({block:'center'})
   }
-  var ERRORS={bar:'The top bar has room for 12 buttons. Remove one first.',action:'The TV does not know one of these steps.',actions:'There is room for 20 actions.',calendar:'That is not the address of a calendar. It starts with https:// or webcal://.','guest-name':'A network name has 1 to 32 characters.','guest-password':'A Wi-Fi password has 8 to 63 plain characters.',space:'There is no room left on the TV.',unreadable:'The TV cannot read this now. Nothing was changed. Try again.',busy:'Another device is saving. Try again.',large:'This file is too large for Calm settings.',damaged:'This file is damaged. Nothing was changed.',
+  var ERRORS={bar:'The top bar has room for 12 buttons. Remove one first.',action:'The TV does not know one of these steps.',actions:'There is room for 20 actions.',house:'There is room for eight things.','house-kind':'This kind of thing cannot be on the panel.','house-away':'Home Assistant does not answer, so nothing was added.',calendar:'That is not the address of a calendar. It starts with https:// or webcal://.','guest-name':'A network name has 1 to 32 characters.','guest-password':'A Wi-Fi password has 8 to 63 plain characters.',space:'There is no room left on the TV.',unreadable:'The TV cannot read this now. Nothing was changed. Try again.',busy:'Another device is saving. Try again.',large:'This file is too large for Calm settings.',damaged:'This file is damaged. Nothing was changed.',
     newer:'This file was made by a newer version of Calm. Update the TV first.',other:'This is not a file with Calm settings.',gone:'This copy is no longer on the TV.',
     invalid:'Check the design, Live TV and remote buttons, then try again.',
     reverted:'Could not save. Your earlier settings are back.',
@@ -522,7 +550,7 @@ const JS = `
   el('eadd').onchange=function(){if(this.value){draft.dock.push(this.value);draw()}};
   el('ebaradd').onchange=function(){
     var v=this.value,b;if(!v)return;
-    if(v.charAt(0)==='p')b=clone(ed.presets[+v.slice(1)]);else b={label:appName(v.slice(1)),icon:'grid',app:v.slice(1)};
+    if(v.charAt(0)==='p')b=clone(ed.presets[+v.slice(1)]);else if(v.charAt(0)==='n')b={label:actName(v.slice(1)).slice(0,40),icon:'check',action:'act.'+v.slice(1)};else b={label:appName(v.slice(1)),icon:'grid',app:v.slice(1)};
     draft.topbar=(draft.topbar||ed.shown).concat([b]);draw()
   };
   el('eapp').onchange=function(){el('ename').blur();draw()};

@@ -45,6 +45,8 @@ const TAUGHT = `Up,${RIGHT},ok,Down,ok,ok,Down,Down,ok,${'wait,'.repeat(16)}Down
 const STATUS = `Up,${RIGHT},ok,${'Down,'.repeat(20)}Up,ok`;
 const CHANGED = STATUS.replace('ok,', 'ok,Down,Down,Down,Down,Down,ok,');
 const COPIES = ',Down,Down,Down,Down,Down,Down,ok';
+// Customise, Top buttons, Add a button: At home, once something was chosen for it
+const HOUSE = `Up,${RIGHT},ok,${'Down,'.repeat(11)}ok,${'Down,'.repeat(5)}ok${',Down'.repeat(7)}`;
 const VIEWS = {
   home: [],
   dock: ['--play', 'Right,Right'],
@@ -67,6 +69,10 @@ const VIEWS = {
   dashboard: ['--dashboard'],
   actions: ['--actions', '--play', 'ok'],
   weather: ['--sample-weather', '61'],
+  house: ['--house', '--play', HOUSE],
+  'house-button': ['--house', '--play', HOUSE + ',ok'],
+  'action-list': ['--named', '--play', HOUSE + ',Down'],
+  'action-button': ['--named', '--play', HOUSE + ',ok'],
   offline: ['--offline'], // the very first start, without a service
   help: ['--offline', '--play', 'minute,minute'], // and still without one two minutes later
   masked: ['--watched'], // a paired device looks: the dashboard without its private details

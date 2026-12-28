@@ -33,7 +33,7 @@ run(async () => {
   };
   ctx.inputhook = { ...req('inputhook'), ensure() {} };
   ctx.profile = { get: () => ({ pickerMode: 'overlay' }) };
-  for (const name of ['apps', 'theme', 'native', 'inputkey', 'presses', 'actions', 'phone']) f[name] = req(name).create(ctx);
+  for (const name of ['apps', 'theme', 'native', 'inputkey', 'presses', 'actions', 'house', 'phone']) f[name] = req(name).create(ctx);
   const post = b => call(f.phone, '/api/phone', 'POST', b).then(r => r.j);
   // Home on the TV, as far as the service sees it
   const home = { said: [], asking: true };
@@ -273,7 +273,7 @@ run(async () => {
     await p.locator('#eactok').click();
     await p.getByText('needs a name and a step').waitFor();
     await p.locator('#eactname').fill('Movie night');
-    await p.locator('#eactha', { hasText: 'Voice' }).waitFor();
+    await p.locator('#eactha', { hasText: 'Home Assistant' }).waitFor();
     await p.locator('#eactadd').selectOption({ label: 'Screen off, sound on' });
     await p.locator('#eactadd').selectOption({ index: 2 });
     if (shots)
@@ -284,25 +284,99 @@ run(async () => {
     await p.locator('#eactok').click();
     await p.getByText('The action is on the TV.').waitFor();
     const acts = f.actions.list();
-    ok(acts.length === 1 && acts[0].ask && acts[0].steps.length === 2, 'a named action with two steps, which asks first');
-    // the screen off asks anyway; the choice counts again once that step is gone
-    await p.getByLabel('Edit Movie night').click();
-    await p.locator('#eactask').selectOption('');
-    await p.locator('#eactok').click();
-    await until('the choice', () => f.actions.list()[0].chosen === false);
+    ok(acts.length === 1 && !acts[0].ask && acts[0].steps.length === 2, 'a named action with two steps, which runs at once');
     ok(
-      f.actions.list()[0].ask === true && (await p.locator('#eacts').innerText()).includes('Asks first'),
-      'turning the screen off asks, whatever was chosen'
+      home.said.some(r => r.actions && r.actions[0].name === 'Movie night'),
+      'and Home hears its name'
     );
+    ok((await p.locator('#eacts').innerText()).includes('Runs at once'), 'the page says so');
     await p.getByLabel('Edit Movie night').click();
-    ok((await p.locator('#eactask').inputValue()) === '', 'and the choice is still there');
+    await p.locator('#eactask').selectOption('1');
+    await p.locator('#eactok').click();
+    await until('the choice', () => f.actions.list()[0].ask === true);
+    await p.getByLabel('Edit Movie night').click();
+    ok((await p.locator('#eactask').inputValue()) === '1', 'it can ask, and that is kept');
+    await p.locator('#eactname').fill('Film night');
     await p.getByLabel('Remove step 1').click();
     await p.locator('#eactok').click();
-    await p.locator('#eacts', { hasText: 'Runs at once' }).waitFor();
+    await p.locator('#eacts', { hasText: 'Film night' }).waitFor();
     ok(f.actions.list()[0].id === acts[0].id && f.actions.list()[0].steps.length === 1, 'and changed in its place');
-    await p.getByLabel('Remove Movie night').click();
-    await p.getByText('Movie night is removed.').waitFor();
+    // as a button at the top of Home
+    await p.locator('#ebaradd').selectOption({ label: 'Action: Film night' });
+    ok(
+      /Film night/.test(await p.locator('#ebar').innerText()) && !/Film night/.test(await p.locator('#ebaradd').innerText()),
+      'it is offered once as a top button'
+    );
+    await p.locator('#save').click();
+    await until('the button', () =>
+      (f.native.profile().config.topbar || []).some(b => b.action === 'act.' + acts[0].id && b.icon === 'check')
+    );
+    await p.getByLabel('Remove Film night').click();
+    await p.getByText('Film night is removed.').waitFor();
     ok(!f.actions.list().length, 'and removed');
+    ok(/Removed action/.test(await p.locator('#ebar').innerText()), 'its button says that it has nothing to do any more');
+    await p.getByLabel('Removed action out of the list').click();
+    await p.locator('#save').click();
+    await until('the button is gone', () => !f.native.profile().config.topbar.some(b => /^act\./.test(b.action)));
+    // a script asks until somebody says otherwise
+    await p.locator('#eactnew').click();
+    await p.evaluate(() => {
+      const o = document.createElement('option');
+      o.value = JSON.stringify({ do: 'ha', id: 'script.x', name: 'Lock up' });
+      document.querySelector('#eactadd').appendChild(o);
+    });
+    await p.locator('#eactadd').selectOption(JSON.stringify({ do: 'ha', id: 'script.x', name: 'Lock up' }));
+    ok((await p.locator('#eactask').inputValue()) === '1', 'a script asks');
+    await p.locator('#eactask').selectOption('');
+    await p.locator('#eactadd').selectOption({ label: 'Screen off, sound on' });
+    ok((await p.locator('#eactask').inputValue()) === '', 'unless somebody chose otherwise');
+    await p.locator('#eactno').click();
+
+    // what is on the panel "At home"
+    const find = p.locator('#ehousefind'),
+      hits = p.locator('#ehousehits .item');
+    await find.fill('lamp');
+    await p.getByText('Connect Home Assistant first').waitFor();
+    ok(!(await hits.count()), 'without Home Assistant there is nothing to choose');
+    const ha = require('./test/ha').create(),
+      house = await require('./test/lib.js').serve(ha.handle);
+    req('answers').init(() => ({ ha: { url: house.url, token: ha.token } }));
+    await find.fill('');
+    await p.locator('#eback').click();
+    await p.locator('#open').click();
+    await p.waitForFunction(() => !document.querySelector('#estatus').textContent && document.querySelector('#ebar').children.length);
+    await find.fill('fr');
+    await p.locator('#ehousehits', { hasText: 'Front door' }).waitFor();
+    ok((await hits.count()) === 1, 'the front door is found, its lock is not');
+    await find.fill('ga');
+    await p.getByText('Nothing with that name.').waitFor();
+    ok(!(await hits.count()), 'neither the garage nor the garden gate');
+    const presets = () => p.locator('#ebaradd').innerText();
+    ok(!/At home/.test(await presets()), 'no button for an empty panel');
+    await find.fill('l');
+    await p.getByLabel('Add Floor lamp · Light').click();
+    await p.getByText('Floor lamp is on the panel.').waitFor();
+    await p.getByLabel('Add Hall · Light').click();
+    await p.getByText('Hall is on the panel.').waitFor();
+    await p.getByLabel('Move up Hall').click();
+    await p.getByText('Hall moved up.').waitFor();
+    ok(
+      f.house
+        .list()
+        .map(x => x.id)
+        .join() === 'light.hall,light.lamp',
+      'two lamps are on the panel, in the order that was chosen'
+    );
+    ok(/At home/.test(await presets()) && home.said.some(r => r.house === true), 'now Home can have a button for it, and hears of it');
+    if (shots) await p.locator('#ehousebox').screenshot({ path: path.join(shots, 'AtHome.png') });
+    ok(!(await p.content()).includes(ha.token) && !ha.heard.length, 'the page never has the token, and choosing switches nothing');
+    for (const n of ['Hall', 'Floor lamp']) {
+      await p.getByLabel('Remove ' + n).click();
+      await p.getByText(n + ' is off the panel.').waitFor();
+    }
+    ok(!/At home/.test(await presets()), 'and no longer');
+    ok(!f.house.list().length && config.get().house === undefined, 'and off it again');
+    house.server.close();
 
     // the dashboard: off, on with its button, one widget less, off again
     const board = () => f.native.profile().config;

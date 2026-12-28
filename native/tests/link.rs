@@ -1011,6 +1011,60 @@ fn an_open_list_follows_what_the_service_offers() {
     assert_eq!(focus(&tv.home), Some(Command::ButtonApp));
 }
 
+#[test]
+fn a_button_for_the_house_is_offered_once_something_was_chosen() {
+    let folder = Folder::new("house");
+    fs::write(folder.0.join("panels"), "").unwrap();
+    let server = Server::start(&folder, 0, false);
+    let mut tv = Tv::new(server.port, folder.0.join("own"), Platform::default());
+    tv.until("the apps", |h| h.startup.ready);
+    tv.until("the greeting", |h| h.has_actions.is_some());
+    tv.rest();
+    let offered = |h: &Home| {
+        let page = h.menu.page().unwrap();
+        page.items
+            .iter()
+            .any(|i| matches!(&i.command, Some(Command::AddButton(b)) if b["action"] == "house"))
+    };
+    let lamp = |what: &str| {
+        device(
+            &server,
+            json!({"op": "house", "do": what, "id": "light.lamp"}),
+        )
+    };
+    tv.run(Command::Buttons);
+    tv.run(Command::NewButton);
+    assert!(!offered(&tv.home), "Home Assistant is not connected");
+    // Chosen, and still not connected: there is nothing to open yet.
+    assert_eq!(lamp("add")["ok"], true);
+    tv.rest();
+    assert!(!offered(&tv.home));
+    lamp("drop");
+    fs::write(folder.0.join("connected"), "").unwrap();
+    lamp("add");
+    tv.until("the row in the open list", offered);
+    choose(&mut tv, "At home");
+    let bar = tv.home.bar();
+    let button = bar.iter().find(|b| b.icon == "house").expect("the button");
+    assert_eq!(button.label, "Zuhause");
+    let press = button.command.clone();
+    // One press opens the panel over Home, once.
+    let started = || folder.read("started");
+    tv.run(press.clone());
+    tv.until("the panel", |_| started().contains("picker"));
+    tv.rest();
+    assert_eq!(started().lines().count(), 1);
+    assert!(tv.home.toast().is_none());
+    // It is offered once, and a service from before the panel leads to a word, not to nothing.
+    tv.run(Command::Buttons);
+    tv.run(Command::NewButton);
+    assert!(!offered(&tv.home));
+    fs::write(folder.0.join("drop"), "POST /api/house").unwrap();
+    tv.run(press);
+    let none = tv.home.words.t("At home is not available");
+    tv.until("the word", |h| h.toast() == Some(none));
+}
+
 /// The labels of the open list, in German like this made-up TV.
 fn rows(h: &Home) -> Vec<String> {
     let page = h.menu.page().expect("an open list");
@@ -1744,13 +1798,88 @@ fn device(server: &Server, body: Value) -> Value {
     serde_json::from_str(text.split_once("\r\n\r\n").unwrap().1).unwrap()
 }
 #[test]
+fn a_named_action_has_a_button_of_its_own() {
+    use sdl2::keyboard::Keycode;
+    let folder = Folder::new("action-button");
+    let server = Server::start(&folder, 0, false);
+    let set = |name: &str, ask: bool| {
+        let action = json!({"id": "abcdefabcdef", "name": name, "ask": ask, "steps": [
+            {"do": "ha", "id": "scene.evening", "name": "Lamps"}, {"do": "sleep", "value": "30"}]});
+        assert_eq!(
+            device(&server, json!({"op": "action", "action": action}))["ok"],
+            true
+        );
+    };
+    let did = || folder.read("did").replace('\n', ",");
+    let mut tv = Tv::new(server.port, folder.0.join("own"), Platform::default());
+    tv.until("the apps", |h| h.startup.ready);
+    tv.until("the greeting", |h| h.has_actions.is_some());
+    tv.rest();
+    tv.run(Command::Buttons);
+    tv.run(Command::NewButton);
+    let row = |h: &Home| rows(h).iter().any(|r| r == "Evening");
+    assert!(!row(&tv.home), "there is none yet");
+    set("Evening", false);
+    tv.until("the row in the open list", row);
+    choose(&mut tv, "Evening");
+    tv.rest();
+    tv.run(Command::Buttons);
+    tv.run(Command::NewButton);
+    assert!(!row(&tv.home), "it is offered once");
+    tv.home.menu.close();
+    let button = |h: &Home| {
+        let bar = h.bar();
+        let one = bar.iter().find(|b| b.icon == "check");
+        one.map(|b| (b.label.clone(), b.command.clone()))
+    };
+    let (label, press) = button(&tv.home).expect("the button");
+    assert_eq!(label, "Evening");
+
+    // One that runs at once does.
+    tv.run(press.clone());
+    let steps = "scene.evening,sleep 30,";
+    tv.until("the steps", |_| did() == steps);
+    tv.rest();
+    assert_eq!((did().as_str(), tv.home.menu.depth()), (steps, 0));
+
+    // Renamed, and now it asks: the button follows, and Cancel comes first.
+    set("Night", true);
+    tv.until("the new name", |h| {
+        button(h).is_some_and(|b| b.0 == "Night")
+    });
+    tv.run(press.clone());
+    tv.until("the question", |h| h.menu.depth() == 1);
+    assert_eq!(rows(&tv.home).len(), 4);
+    tv.press(Keycode::Return);
+    tv.rest();
+    assert_eq!((did().as_str(), tv.home.menu.depth()), (steps, 0));
+    tv.run(press.clone());
+    tv.until("the question", |h| h.menu.depth() == 1);
+    tv.press(Keycode::Down);
+    tv.press(Keycode::Return);
+    tv.until("the steps again", |_| did() == steps.repeat(2));
+
+    // A button of the remote names it too.
+    assert_eq!(tv.home.target_name("__act.abcdefabcdef"), "Night");
+
+    // Removed: the button is hidden, and one that is still pressed does nothing.
+    device(&server, json!({"op": "action", "drop": "abcdefabcdef"}));
+    tv.until("no button", |h| button(h).is_none());
+    tv.run(press);
+    tv.rest();
+    assert_eq!(did(), steps.repeat(2));
+    let gone = tv.home.words.t("Removed action");
+    assert_eq!(tv.home.target_name("__act.abcdefabcdef"), gone);
+}
+
+#[test]
 fn a_yes_counts_for_the_steps_that_were_on_the_screen() {
     use sdl2::keyboard::Keycode;
     let folder = Folder::new("consent");
     let mut server = Server::start(&folder, 0, false);
     let port = server.port;
     let edit = |server: &Server, app: &str| {
-        let action = json!({"id": "abcdefabcdef", "name": "Evening", "ask": false, "steps": [
+        let action = json!({"id": "abcdefabcdef", "name": "Evening", "ask": true, "steps": [
             {"do": "app", "id": app, "name": app}, {"do": "ha", "id": "scene.evening", "name": "Lamps"},
             {"do": "sleep", "value": "30"}]});
         let r = device(server, json!({"op": "action", "action": action}));

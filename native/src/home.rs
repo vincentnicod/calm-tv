@@ -185,6 +185,7 @@ pub enum Ask {
     PowerOff,
     Switch,
     Quick,
+    House,
     Remote(About),
     Vpn(vpn::About),
     /// For the panel with this number.
@@ -195,6 +196,8 @@ pub enum Ask {
     /// The named actions, and one of them carried out.
     Actions,
     Action(String),
+    /// One pressed on a button of its own.
+    Pressed(String),
     Phone,
     /// The earlier settings the service keeps, and one put back.
     Copies,
@@ -258,6 +261,10 @@ pub struct Home {
     pub lost_pictures: Vec<String>,
     /// There is a Wi-Fi for guests, and it is on the screen.
     pub has_guest: bool,
+    /// Something was chosen for the panel At home (helper/house.js).
+    pub has_house: bool,
+    /// The named actions, by id and name. None: this service does not say them.
+    pub named: Option<Vec<(String, String)>>,
     /// What a newer version keeps beside the settings. It is carried along.
     pub(crate) extra: Extra,
     pub guest: Option<Guest>,
@@ -340,6 +347,8 @@ impl Home {
             picture: None,
             lost_pictures: vec![],
             has_guest: false,
+            has_house: false,
+            named: None,
             extra: Extra::new(),
             guest: None,
             guests_gone: vec![],
@@ -583,6 +592,11 @@ impl Home {
                     self.say(self.words.t("Quick settings are not available"), now);
                 }
             }
+            Ask::House => {
+                if reply.is_none_or(|r| r["ok"] != true) {
+                    self.say(self.words.t("At home is not available"), now);
+                }
+            }
             Ask::Remote(about) => self.remote_answer(about, reply, now),
             Ask::Vpn(about) => self.vpn_answer(about, reply, now),
             Ask::Wanted => self.heard(reply, now),
@@ -609,6 +623,7 @@ impl Home {
             Ask::Widgets => self.got_widgets(reply, sent, now),
             Ask::Actions => self.got_actions(reply),
             Ask::Action(id) => self.action_done(&id, reply, now),
+            Ask::Pressed(id) => self.action_pressed(&id, reply, now),
             Ask::Copy => self.copy_back(reply, now),
             Ask::Health => self.health_answer(reply, sent, now),
             Ask::Compare => self.compared(reply, now),
@@ -823,11 +838,15 @@ impl Home {
                 "find" => self.show_find("", false, false, now),
                 "switch" => self.open_switch(false, now),
                 "quick" => self.open_quick(now),
+                "house" => self.open_house(now),
                 "dashboard" => self.run_board(Do::Open, now),
                 "actions" => self.open_actions(now),
                 "live" => self.open_live(false, now),
                 "vpn" => self.run_vpn(vpn::Do::Button, now),
-                _ => self.effects.push(Effect::Action(name)),
+                _ => match name.strip_prefix(actions::BUTTON) {
+                    Some(id) => self.run_action(actions::Do::Button(id.into()), now),
+                    None => self.effects.push(Effect::Action(name)),
+                },
             },
         }
     }

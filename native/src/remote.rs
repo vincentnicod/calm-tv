@@ -2,6 +2,7 @@
 //! anywhere (RB, buttonMenu and targetMenu in calm.js). The service binds them and waits
 //! for the press itself, since the button still does its own thing that once.
 use crate::{
+    actions,
     home::{Ask, Command, Home},
     menu::{Item, Page},
     navigation::Position,
@@ -64,6 +65,8 @@ pub struct Remote {
     /// The service can try the buttons. An older one cannot.
     pub tries: bool,
     pub tryout: Tryout,
+    /// Something was chosen for the panel At home (helper/house.js).
+    pub house: bool,
     /// The apps and devices with a rule of their own for a button.
     pub places: Vec<String>,
     /// Whether a change can be taken back.
@@ -115,6 +118,7 @@ impl Remote {
             list.iter().map(one).collect()
         });
         self.tries = self.extras.is_some() && reply["tries"] == true;
+        self.house = self.extras.is_some() && reply["house"] == true;
         self.places = vec![];
         for b in reply["buttons"].as_array().into_iter().flatten() {
             for place in b["apps"].as_object().into_iter().flat_map(|a| a.keys()) {
@@ -175,9 +179,13 @@ impl Home {
                 "__quick" => self.words.t("Quick settings").into(),
                 "__inputs" => self.words.t("Inputs").into(),
                 "__network" => self.words.t("Network").into(),
+                "__house" => self.words.t("At home").into(),
                 "__screen" => self.words.t("Screen off, sound on").into(),
                 "__pointer" => self.words.t("Pointer on Home on or off").into(),
-                _ => self.title(id),
+                _ => match id.strip_prefix(actions::TARGET) {
+                    Some(action) => self.action_name(action),
+                    None => self.title(id),
+                },
             };
         };
         let named = self.memory.inputs.iter().find(|d| d.port == port);
@@ -204,6 +212,13 @@ impl Home {
         if self.remote.extras.is_some() {
             for id in ["__inputs", "__network", "__screen", "__pointer"] {
                 add(id, self.target_name(id), String::new());
+            }
+            if self.remote.house {
+                add("__house", self.target_name("__house"), String::new());
+            }
+            for (id, name) in self.named.iter().flatten() {
+                let id = format!("{}{id}", actions::TARGET);
+                add(&id, name.clone(), w.t("Action").into());
             }
         }
         for card in &self.catalog().dock {
@@ -483,6 +498,13 @@ impl Home {
         if !self.asked.iter().any(|a| a.2 == Ask::Quick) {
             let call = Call::post("/api/quick", json!({"open": "quick"}));
             self.ask(call, Ask::Quick, now);
+        }
+    }
+    /// The chosen things of Home Assistant, over the screen.
+    pub(crate) fn open_house(&mut self, now: u64) {
+        if !self.asked.iter().any(|a| a.2 == Ask::House) {
+            let call = Call::post("/api/house", json!({"open": true}));
+            self.ask(call, Ask::House, now);
         }
     }
 }

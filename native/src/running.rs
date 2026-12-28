@@ -2,6 +2,7 @@
 //! The service lists only the user's apps, and closes only what it lists.
 //! Also what Home was opened for: Switch asks for Find, a button for the inputs.
 use crate::{
+    actions,
     home::{Ask, Command, Effect, Home},
     menu::{Item, Page},
     service::{self, Call},
@@ -161,6 +162,13 @@ impl Home {
         }
         if let Some(there) = reply["guest"].as_bool() {
             self.guest_changed(there);
+        }
+        if let Some(there) = reply["house"].as_bool() {
+            self.has_house = there;
+            self.refresh_lists();
+        }
+        if let Some(list) = actions::names(&reply["actions"]) {
+            self.name_actions(Some(list));
         }
         if reply["widgetsChanged"] == true {
             self.invalidate_widgets();

@@ -37,18 +37,24 @@ pub struct Named {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Do {
     Press(String),
+    /// A button of its own at the top. What it does now is only known to the service.
+    Button(String),
     /// What it would do, with a way to do it.
     Show(String),
     /// Somebody saw the steps of this version and agreed.
     Run(String, Option<String>),
 }
 
-impl Named {
-    /// Scenes, scripts and the screen off ask whatever the action's maker said.
-    fn asks(&self) -> bool {
-        let sensitive = |s: &Step| matches!(s, Step::Ha { .. } | Step::Screen);
-        self.ask || self.steps.iter().any(sensitive)
-    }
+/// What a button that runs one is called in the settings, before the id: at the top of Home.
+pub const BUTTON: &str = "act.";
+/// And on the remote.
+pub const TARGET: &str = "__act.";
+
+/// The ids and names the service said with its greeting or since.
+pub(crate) fn names(list: &Value) -> Option<Vec<(String, String)>> {
+    let text = |v: &Value| v.as_str().map(str::to_owned);
+    let one = |a: &Value| Some((text(&a["id"])?, text(&a["name"])?));
+    Some(list.as_array()?.iter().filter_map(one).collect())
 }
 
 impl Step {
@@ -104,7 +110,7 @@ impl Home {
             .iter()
             .map(|a| {
                 Item::new(a.name.clone(), Command::Act(Do::Press(a.id.clone())))
-                    .detail(if a.asks() { w.t("Asks first") } else { "" })
+                    .detail(if a.ask { w.t("Asks first") } else { "" })
                     .hold(Command::Act(Do::Show(a.id.clone())))
                     .stay()
             })
@@ -123,7 +129,10 @@ impl Home {
         }
     }
     pub(crate) fn run_action(&mut self, what: Do, now: u64) {
-        let (Do::Press(id) | Do::Show(id) | Do::Run(id, _)) = &what;
+        if let Do::Button(id) = what {
+            return self.press_action(id, now);
+        }
+        let (Do::Button(id) | Do::Press(id) | Do::Show(id) | Do::Run(id, _)) = &what;
         let Some(action) = self.actions.iter().find(|a| a.id == *id).cloned() else {
             return;
         };
@@ -135,16 +144,64 @@ impl Home {
         }
         let (agreed, version) = match what {
             Do::Run(_, seen) => (true, seen),
-            Do::Press(_) if !action.asks() => (false, action.version),
+            Do::Press(_) if !action.ask => (false, action.version),
             _ => return self.show_action(action),
         };
-        if self.asked.iter().any(|a| matches!(a.2, Ask::Action(_))) {
+        if self.action_runs() {
             return self.say(w.t("Another action is still running"), now);
         }
         self.menu.close();
         self.say(format!("{}...", action.name), now);
         let body = json!({"id": action.id, "confirmed": agreed, "version": version});
         self.ask(Call::post(PATH, body), Ask::Action(action.id), now);
+    }
+    /// True when it says something new. Buttons and lists that name them follow.
+    pub(crate) fn name_actions(&mut self, list: Option<Vec<(String, String)>>) -> bool {
+        if self.named == list {
+            return false;
+        }
+        self.named = list;
+        self.refresh_lists();
+        true
+    }
+    fn action_runs(&self) -> bool {
+        let one = |a: &Ask| matches!(a, Ask::Action(_) | Ask::Pressed(_));
+        self.asked.iter().any(|a| one(&a.2))
+    }
+    /// Sent without a yes: the service runs it at once, or answers with the steps to ask about.
+    fn press_action(&mut self, id: String, now: u64) {
+        let w = self.words;
+        if self.has_actions == Some(false) {
+            return self.say(w.t("Actions are not available"), now);
+        }
+        if self.action_runs() {
+            return self.say(w.t("Another action is still running"), now);
+        }
+        self.say(format!("{}...", self.action_name(&id)), now);
+        let body = json!({"id": id, "confirmed": false});
+        self.ask(Call::post(PATH, body), Ask::Pressed(id), now);
+    }
+    pub(crate) fn action_pressed(&mut self, id: &str, reply: Option<&Value>, now: u64) {
+        let asks = reply.filter(|r| r["error"] == "confirm");
+        let action = asks.and_then(|r| serde_json::from_value::<Named>(r["action"].clone()).ok());
+        let Some(action) = action else {
+            return self.action_done(id, reply, now);
+        };
+        if self.nothing_open() {
+            self.actions.retain(|a| a.id != action.id);
+            self.actions.push(action.clone());
+            self.show_action(action);
+        }
+    }
+    /// The name it has now. One that is gone keeps no name.
+    pub(crate) fn action_name(&self, id: &str) -> String {
+        let named = self.named.iter().flatten().find(|a| a.0 == id);
+        named.map_or_else(|| self.words.t("Removed action").into(), |a| a.1.clone())
+    }
+    /// True when the service said its actions and this is none of them.
+    pub(crate) fn action_gone(&self, id: &str) -> bool {
+        let list = self.named.as_ref();
+        list.is_some_and(|l| !l.iter().any(|a| a.0 == id))
     }
     fn show_action(&mut self, action: Named) {
         let w = self.words;
@@ -161,7 +218,7 @@ impl Home {
     pub(crate) fn action_done(&mut self, id: &str, reply: Option<&Value>, now: u64) {
         let w = self.words;
         let name = self.actions.iter().find(|a| a.id == id);
-        let name = name.map_or(String::new(), |a| a.name.clone());
+        let name = name.map_or_else(|| self.action_name(id), |a| a.name.clone());
         let text = match reply {
             Some(r) if r["ok"] == true => format!("{name}: {}", w.t("Done")),
             // Changed on a paired device since it was on the screen: the steps as they are now.

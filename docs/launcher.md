@@ -38,7 +38,8 @@ With the default style, **Paysage**:
 - **All apps.** One press down: the line of logos moves up, the clock steps aside and every other app appears, sorted by how often
   you use each one (or A to Z). The focused app's name shows under it.
 - **Top buttons.** The default row includes Switch, Find, Inputs, Quick settings, Settings and Customise. Existing custom rows stay as saved. There is room for twelve besides Customise; one more
-  asks which button it replaces.
+  asks which button it replaces. **At home** opens the panel of your [Home Assistant](home-assistant.md); the new Home offers it once you chose
+  something for it.
 
 ## Switch and Find
 
@@ -48,7 +49,7 @@ With the default style, **Paysage**:
 
 For a saved row, add either control under **Customise → Top buttons → Add a button**. Switch requires the matching service and picker.
 
-**Shortcuts on Switch.** Switch them on in the manager under **Input key** and three more buttons appear beside Find: Inputs, Quick settings and Network. They are off by default, and the previous app keeps the first focus either way. **Network** says how the TV is connected, turns the VPN on or off when a server was added, and opens LG's settings. The paired phone moves around on Switch itself; the panels opened from it answer to the TV remote only.
+**Shortcuts on Switch.** Switch them on in the manager under **Input key** and three more buttons appear beside Find: Inputs, Quick settings and Network, and a fourth, **At home**, once something was chosen for that [panel](home-assistant.md#the-at-home-panel). They are off by default, and the previous app keeps the first focus either way. **Network** says how the TV is connected, turns the VPN on or off when a server was added, and opens LG's settings. The paired phone moves around on Switch itself; the panels opened from it answer to the TV remote only.
 
 ## Styles
 
@@ -154,7 +155,7 @@ back, open **Calm TV** from LG's app list and choose **Back to Calm TV**, or res
 button to your TV provider's app, or another one straight to the set-top box. It works from anywhere, not only on Home. The screen shows the taught
 buttons as cards beside a drawing of the remote.
 
-1. **Teach a button...**, then choose what it should open: Switch and [Quick settings](#quick-settings) come first, then the dock's apps, the HDMI
+1. **Teach a button...**, then choose what it should open: Switch and [Quick settings](#quick-settings) come first, then your [named actions](#named-actions), the dock's apps, the HDMI
    inputs by their device and every app.
 2. Press the button: the remote's app buttons pulse on the drawing while it waits. The first time, the button still does what LG made it
    do (Netflix opens): come back to Home, it is saved and the screen says so. From then on it opens your choice.
@@ -287,14 +288,23 @@ A settings file moved to another TV carries the buttons without those arguments.
 ## Named actions
 
 One name for several steps, for example *Movie night*: a scene of Home Assistant, a picture mode, the sleep timer and an app. Make them on a
-paired device, under **Actions**, and add the button **Actions** to the top bar (Customise > Top buttons, or on the same device). A step is a
-scene or script of [Home Assistant](voice.md), a picture or sound mode, the sleep timer, the screen off, or an app; an action has up to six,
-carried out in their order until one does not work.
+paired device, under **Actions**. A step is a scene or script of [Home Assistant](home-assistant.md), a picture or sound mode, the sleep timer,
+the screen off, or an app; an action has up to six, carried out in their order until one does not work.
 
-A new action **asks first**: Home shows its steps, with **Cancel** in front, and nothing happens before **Yes, run it**. Choose **Run at once**
-for those that need no question; a scene, a script and turning the screen off ask anyway. When somebody changes an action while its steps are
-on the screen, **Yes, run it** does nothing: Home shows the new steps and asks again. Holding OK on any action shows the same page as a
-preview: it sends nothing, neither to Home Assistant nor to the TV. Actions are kept on the TV, not in the settings file or its copies.
+Start one with
+
+- a **button of the remote**: [Remote buttons](#remote-buttons), then its name. It works over whatever is playing,
+- a **button at the top of Home**: Customise > Top buttons > Add a button, then its name, or **Top buttons** on the paired device,
+- the list: the top button **Actions**.
+
+**Run at once** or **Ask on the TV** is your choice for each action. A new one runs at once, but one with a script asks until you choose
+otherwise, because a script can do anything in your home. One that asks shows its steps first: on Home with **Cancel** in front, from a button of
+the remote in a panel where OK runs it and Back leaves. When somebody changes an action while its steps are on the screen, the yes does nothing:
+the new steps are shown and it asks again. Holding OK on any action of the list shows the same page as a preview: it sends nothing, neither to
+Home Assistant nor to the TV.
+
+A button keeps the action when it is renamed or changed. After it was removed, its button at the top is hidden, and one on the remote says so. When
+a step does not work, a panel or a line says which. Actions are kept on the TV, not in the settings file or its copies.
 
 ## Dashboard
 
@@ -409,7 +419,7 @@ Settings are stored on the TV in `/media/developer/calmtv/config.json`:
 | `hdmi` | The HDMI card: `auto` or a port, `"1"` to `"8"`. |
 | `idle`, `night`, `weather` | The idle screen (`3`, `10` or `off`), night mode (`on` or `off`), the weather's city (`brussels`, ...) or `off`. |
 | `place` | The city for the sun's times (`brussels`, ...) or `none`. When it is missing, the weather's city is used. |
-| `remap` | Remote buttons given to apps: `{"<button code>": "<app id>"}` (an input is `com.webos.app.hdmi1`, Quick settings is `__quick`). Set in Customise > Remote buttons. |
+| `remap` | Remote buttons given to apps: `{"<button code>": "<app id>"}` (an input is `com.webos.app.hdmi1`, Quick settings is `__quick`, a named action `__act.<id>`). Set in Customise > Remote buttons. |
 
 See [`config.example.json`](https://github.com/vincentnicod/calm-tv/blob/main/config.example.json). Change settings in
 the launcher; the file is read and written by the service.

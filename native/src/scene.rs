@@ -69,7 +69,7 @@ pub(crate) fn line_icon(name: &str) -> (&'static str, &'static [u8]) {
     }
     table!(
         "switch", "search", "inputs", "settings", "quick", "edit", "tv", "hdmi", "power", "shield",
-        "restore", "check", "delete"
+        "restore", "check", "delete", "house"
     )
 }
 /// What a text belongs to, for the report of tools/matrix.mjs.

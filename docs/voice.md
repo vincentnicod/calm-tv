@@ -93,7 +93,7 @@ recognition; **Switch off LG's voice assistant** pauses it while voice is on.
 The recognised text can go to [Home Assistant's Assist](https://www.home-assistant.io/voice_control/) (`POST /api/conversation/process`),
 which turns on lights, answers questions about your home and so on. Its answer is shown as text on the card. Answers are not spoken.
 
-In **Voice**, **Set up from your phone** also asks for:
+The connection is shared with the [At home panel and the scenes](home-assistant.md). In **Voice** or **Home Assistant**, **Set up from your phone** also asks for:
 
 - the **address** of Home Assistant, for example `http://homeassistant.local:8123`,
 - a **long-lived access token** (your Home Assistant profile page, under Security),

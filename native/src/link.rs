@@ -6,6 +6,7 @@
 //! Classic's settings that Home only shows. A service without the native part (an older
 //! one) works too. It only cannot say why Home was started.
 use crate::{
+    actions,
     client::{Client, Key, Reply},
     customise::Offers,
     home::{Effect, Home},
@@ -456,9 +457,11 @@ impl Link {
                     board: can("widgets"),
                     actions: can("actions"),
                     guest: can("guest") && b["guest"] == true,
+                    house: can("house") && b["house"] == true,
                     copies: copies.unwrap_or(0) as usize,
                     masks: can("masks"),
                 });
+                let changed = home.name_actions(actions::names(&b["actions"])) || changed;
                 home.guests_guarded(&b["guarded"], now);
                 let changed = home.details_guarded(&b["details"], now) || changed;
                 if !self.able {

@@ -41,6 +41,7 @@ pub struct Offers {
     pub actions: bool,
     /// There is a Wi-Fi for guests.
     pub guest: bool,
+    pub house: bool,
     /// Earlier settings it keeps.
     pub copies: usize,
     /// It waits for Home to hide private details before a picture of the screen.
@@ -234,6 +235,7 @@ impl Home {
             board: self.has_board,
             actions: self.has_actions == Some(true),
             guest: self.has_guest,
+            house: self.has_house,
             copies: self.copies,
             masks: self.masks.able,
         };
@@ -246,6 +248,7 @@ impl Home {
             self.close_board();
         }
         self.has_guest = now.guest;
+        self.has_house = now.house;
         self.copies = now.copies;
         self.masks.able = now.masks;
         if !now.guest {

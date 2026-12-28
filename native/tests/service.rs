@@ -446,10 +446,13 @@ fn the_buttons_are_tried_without_doing_anything() {
         };
         let mut reply = tv.send(json!({"call": call.path}));
         reply.as_object_mut().unwrap().remove("tries");
+        // Something was chosen for the panel of Home Assistant.
+        reply["house"] = json!(true);
         tv.home.answer(token, Some(&reply), tv.now);
     }
     assert_eq!(tv.home.remote.buttons.len(), 2);
     assert!(!tv.home.remote.can_try());
+    assert!(tv.home.remote.house && tv.home.target_name("__house") == "At home");
 }
 
 #[test]
@@ -504,6 +507,7 @@ fn a_button_is_taught_through_the_app_it_still_opens() {
     tv.key(Keycode::Down);
     tv.key(Keycode::Return);
     assert_eq!(tv.rows()[0], "Nothing");
+    assert!(!tv.rows().contains(&"At home"), "nothing was chosen for it");
     let row = tv.rows().iter().position(|r| *r == "Network").unwrap();
     tv.home.menu.select(row);
     tv.key(Keycode::Return);

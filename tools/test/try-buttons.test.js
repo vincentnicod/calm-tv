@@ -59,7 +59,7 @@ run(async () => {
   };
   f.quick = { open: async p => did.push('__' + p), screenOff: async () => did.push('__screen'), set: async () => did.push('set') };
   f.native = { pointer: () => did.push('__pointer') };
-  f.actions = { run: async () => did.push('scene') };
+  f.actions = { run: async () => did.push('scene'), press: async () => did.push('scene'), names: () => [] };
   f.inputkey = req('inputkey').create(ctx);
   f.presses = req('presses').create(ctx);
   f.inputkey.start();

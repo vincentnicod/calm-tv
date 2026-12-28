@@ -68,6 +68,10 @@ svg='<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0
 # A tick for menu rows: the bundled typefaces have none.
 (OUT / "bar-check.png").write_bytes(resvg_py.svg_to_bytes(svg_string=svg.replace("M6 9l6 6 6-6", "M5 13l4.5 4.5L19 7")))
 
+# At home: the same drawing as in picker/app/index.html.
+house='M4 11l8-7 8 7M6.5 9.5V20h11V9.5M10 20v-5.5h4V20'
+(OUT / "bar-house.png").write_bytes(resvg_py.svg_to_bytes(svg_string=svg.replace("M6 9l6 6 6-6", house).replace('stroke-width="2"', 'stroke-width="1.8"')))
+
 # The delete key of Find, as in find.js.
 svg='<svg xmlns="http://www.w3.org/2000/svg" width="192" height="144" viewBox="0 0 32 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M2 12 10 3H30V21H10Z M15 8L23 16 M23 8L15 16"/></svg>'
 (OUT / "bar-delete.png").write_bytes(resvg_py.svg_to_bytes(svg_string=svg))

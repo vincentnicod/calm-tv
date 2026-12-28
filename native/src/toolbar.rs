@@ -2,11 +2,10 @@
 //! addButtonMenu in app/src/js). Saved buttons are kept as they are, so one from a
 //! newer version survives.
 use crate::{
-    dashboard,
+    actions, dashboard,
     home::{Button, Command, Home},
     layout::{self, Button as Kind},
     menu::{Item, Page},
-    words::Words,
 };
 use serde_json::{Value, json};
 
@@ -45,6 +44,7 @@ fn presets() -> Vec<Value> {
         preset("VPN", "shield", "vpn"),
         preset("Dashboard", "grid", "dashboard"),
         preset("Actions", "check", "actions"),
+        preset("At home", "house", "house"),
     ]
 }
 fn kind(o: &Value) -> Kind<'_> {
@@ -61,14 +61,20 @@ fn named(o: &Value) -> String {
     name.chars().take(LETTERS).collect()
 }
 /// Built-in buttons are translated, others keep the name they were given.
-fn label(o: &Value, w: &Words) -> String {
+fn label(o: &Value, home: &Home) -> String {
+    let w = &home.words;
     let key = match kind(o) {
+        // The name it has now. While the service has not said any, the one it was saved with.
+        Kind::Action(name) if name.starts_with(actions::BUTTON) && home.named.is_some() => {
+            return home.action_name(&name[actions::BUTTON.len()..]);
+        }
         Kind::Action("find") => "Find",
         Kind::Action("switch") => "Switch",
         Kind::Action("inputs") => "Inputs",
         Kind::Action("live") => "Live TV",
         Kind::Action("dashboard") => "Dashboard",
         Kind::Action("actions") => "Actions",
+        Kind::Action("house") => "At home",
         Kind::Action("quick") => "Quick settings",
         Kind::Action("poweroff") => "Power off",
         Kind::App(LG_SETTINGS) => "Settings",
@@ -91,6 +97,13 @@ impl Home {
         layout::visible_buttons(&kinds, self.config().live_on(), switch)
             .into_iter()
             .filter(|&i| board || kinds[i] != Kind::Action("dashboard"))
+            // One that was removed on a paired device.
+            .filter(|&i| match kinds[i] {
+                Kind::Action(name) => name
+                    .strip_prefix(actions::BUTTON)
+                    .is_none_or(|id| !self.action_gone(id)),
+                Kind::App(_) => true,
+            })
             .map(|i| (i, saved[i].clone()))
             .collect()
     }
@@ -101,7 +114,7 @@ impl Home {
             .shown_bar()
             .iter()
             .map(|(_, o)| Button {
-                label: label(o, w),
+                label: label(o, self),
                 icon: o["icon"].as_str().unwrap_or("grid").into(),
                 command: match kind(o) {
                     Kind::Action(name) => Command::Action(name.into()),
@@ -123,7 +136,7 @@ impl Home {
         };
         let w = self.words;
         self.menu.open(Page::new(
-            label(&o, &w),
+            label(&o, self),
             vec![Item::new(w.t("Remove this button"), Command::DropButton(o))],
         ));
         true
@@ -158,7 +171,7 @@ impl Home {
                 "Hidden now, OK to replace"
             };
             let new = new.clone();
-            Item::new(label(&old, &w), Command::SwapButton { old, new }).detail(w.t(state))
+            Item::new(label(&old, self), Command::SwapButton { old, new }).detail(w.t(state))
         }));
         self.menu.open(Page::new(w.t("The top bar is full"), items));
     }
@@ -187,7 +200,8 @@ impl Home {
             .shown_bar()
             .iter()
             .map(|(_, o)| {
-                Item::new(label(o, &w), Command::DropButton(o.clone())).detail(w.t("OK to remove"))
+                Item::new(label(o, self), Command::DropButton(o.clone()))
+                    .detail(w.t("OK to remove"))
             })
             .collect();
         items.push(Item::new(w.t("Add a button..."), Command::NewButton).stay());
@@ -211,6 +225,10 @@ impl Home {
                 Kind::Action(once @ "actions") => {
                     self.has_actions == Some(true) && !saved.iter().any(|o| o["action"] == once)
                 }
+                // Only once something was chosen for it.
+                Kind::Action(once @ "house") => {
+                    self.has_house && !saved.iter().any(|o| o["action"] == once)
+                }
                 Kind::Action(once @ ("switch" | "find")) => {
                     (once == "find" || self.snapshot.switch_available)
                         && !saved.iter().any(|o| o["action"] == once)
@@ -219,9 +237,22 @@ impl Home {
             })
             .map(|p| {
                 let icon = crate::menu::icon(p["icon"].as_str().unwrap_or(""));
-                Item::new(label(&p, &w), Command::AddButton(p)).icon(icon)
+                Item::new(label(&p, self), Command::AddButton(p)).icon(icon)
             })
             .collect();
+        for (id, name) in self.named.iter().flatten() {
+            let action = format!("{}{id}", actions::BUTTON);
+            if saved.iter().any(|o| o["action"] == action) {
+                continue;
+            }
+            let button = preset(
+                &name.chars().take(LETTERS).collect::<String>(),
+                "check",
+                &action,
+            );
+            let row = Item::new(name.clone(), Command::AddButton(button)).detail(w.t("Action"));
+            items.push(row.icon(crate::menu::icon("check")));
+        }
         items.push(Item::new(w.t("An app..."), Command::ButtonApp).stay());
         items
     }

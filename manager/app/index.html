@@ -488,6 +488,10 @@ function build() {
     rows.push({ label: 'Back', fn: pop });
     return;
   }
+  if (view === 'house') {
+    houseRows();
+    return;
+  }
   if (view === 'agents') {
     var ca = ((vo || {}).ha || {}).agent || '';
     rows.push({
@@ -1135,6 +1139,7 @@ function build() {
       );
     },
   });
+  rows.push({ label: 'Home Assistant', sub: 'voice, scenes, the At home panel', fn: openHouse });
   rows.push({ label: 'Phone remote', sub: 'pair or revoke', fn: openPhone });
   rows.push({
     label: 'Network notifications',
@@ -1463,6 +1468,10 @@ function draw() {
   }
   if (view === 'models') {
     $('sub').textContent = 'Choose the model that answers';
+    return;
+  }
+  if (view === 'house') {
+    $('sub').textContent = 'Home Assistant';
     return;
   }
   if (view === 'agents') {
@@ -1854,6 +1863,84 @@ function haTest() {
       banner('The service did not answer', 'err');
     }
   );
+}
+// Home Assistant: one place for its address and token (kept with Voice, which need not be installed) and for the "At home" panel
+var house = null,
+  houseOff = 0;
+function openHouse() {
+  houseOff = 0;
+  Promise.all([api('/api/voice/status'), api('/api/house')]).then(
+    function (r) {
+      vo = r[0];
+      house = r[1];
+      push('house');
+    },
+    function () {
+      banner('The service did not answer', 'err');
+    }
+  );
+}
+function houseRows() {
+  var ha = (vo && vo.ha) || {},
+    on = !!ha.configured,
+    n = (house && house.things && house.things.length) || 0;
+  rows.push({
+    label: 'Connection',
+    sub: on
+      ? ha.url.replace(/^https?:\/\//, '').replace(/\/.*/, '') + ' \u00B7 OK to test it'
+      : 'not connected \u00B7 set up from your phone',
+    fn: on ? haTest : openPair,
+  });
+  rows.push({ label: 'Set up from your phone', sub: 'address and access token', fn: openPair });
+  rows.push({
+    label: 'At home panel',
+    sub: n
+      ? n + (n === 1 ? ' thing' : ' things') + ' \u00B7 OK to open it'
+      : on
+        ? 'choose what it shows on a paired phone'
+        : 'connect Home Assistant first',
+    dim: !on,
+    fn: function () {
+      if (!on) return;
+      if (!n) return openPhone();
+      api('/api/house', { open: true }).then(
+        function (r) {
+          if (!r.ok) banner('The panel did not open', 'err');
+        },
+        function () {
+          banner('The service did not answer', 'err');
+        }
+      );
+    },
+  });
+  if (on)
+    rows.push({
+      label: 'Disconnect',
+      sub: 'forgets the address and the token',
+      fn: function () {
+        if (Date.now() - houseOff > 8000) {
+          houseOff = Date.now();
+          banner('OK again to disconnect Home Assistant', 'work');
+          return;
+        }
+        houseOff = 0;
+        api('/api/voice/set', { ha: { clear: true } }).then(
+          function (x) {
+            if (x.error) return banner(x.error, 'err');
+            vo = x;
+            banner('Home Assistant is disconnected', 'ok');
+            build();
+            idx = 0;
+            draw();
+          },
+          function () {
+            banner('The service did not answer', 'err');
+          }
+        );
+      },
+    });
+  rows.push({ sep: true });
+  rows.push({ label: 'Back', fn: pop });
 }
 function openAgents() {
   banner('Asking Home Assistant\u2026', 'work');

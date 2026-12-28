@@ -42,7 +42,7 @@ const P = require('./paths'),
 const PROTOCOLS = { from: 2, to: 2 };
 // What Home may offer, by name. The first ones are this file's own, the others are parts of the service that can be missing.
 const OWN = ['settings', 'copies', 'guest', 'pictures', 'masks'],
-  PARTS = ['actions', 'widgets', 'quick', 'network', 'presses'];
+  PARTS = ['actions', 'widgets', 'quick', 'network', 'presses', 'house'];
 const HOLD = 50000; // below the 2 minutes after which Node 8 closes a silent connection
 const FRESH = 8000; // a request nobody fetched in this time is forgotten: Home must not open a list long after the key
 const MAX = 256 * 1024; // UTF-8 bytes per profile or merge base, as in native/src/keep.rs
@@ -281,6 +281,8 @@ function create(ctx) {
       // what there is now, whatever the settings are: neither changes their revision
       copies: (copies.list() || []).length,
       guest: !!guest.about(),
+      house: !!(ctx.feature('house') && ctx.feature('house').available()) || undefined, // something was chosen for the panel "At home"
+      actions: ctx.feature('actions') ? ctx.feature('actions').names() : undefined, // their names, for the buttons that run one
       // guest screens still protected from a preview. Home ends those it does not show, so that one it lost does not count for ever
       guarded: guest.guarded().length ? guest.guarded() : undefined,
       // the same for the details of the dashboard. An older Home must not end these

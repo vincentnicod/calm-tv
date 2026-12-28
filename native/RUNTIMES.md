@@ -18,7 +18,7 @@ This Mac has no virtual machine or container program either. The modern browser 
 |---|---|---|---|
 | Launcher (Classic) | `tools/test/pages.test.js` | `tools/calm-check.mjs`, `tools/theme-preview.mjs` | [tools/oldchrome.js](../tools/oldchrome.js) |
 | Manager | the same | `tools/c4-check.mjs`, `tools/removal-check.mjs` | the same |
-| Picker: Inputs, Quick settings | the same | `tools/switch-check.mjs`, `tools/c4-check.mjs` | the same |
+| Picker: Inputs, Quick settings | the same | `tools/switch-check.mjs`, `tools/house-check.mjs`, `tools/c4-check.mjs` | the same |
 | Notification card | the same | `native/tests/pages.mjs` | the same |
 | Live TV app, built by [live/build.mjs](live/build.mjs) | ES5 only, by its build | `native/tests/live.mjs`, `native/tests/pages.mjs` | the same, built on the spot |
 | Native Home | is no page | is no page | not needed |

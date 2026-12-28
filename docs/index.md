@@ -18,6 +18,8 @@ on-device voice recognition, and an optional debloat of LG's ads and telemetry.
   Home Assistant. [More](notifications.md).
 - **Voice (optional).** Speech recognition on the TV (Moonshine), with answers from Home Assistant's Assist, a language model through
   OpenRouter or your own server, shown as text. [More](voice.md).
+- **Home Assistant (optional).** See and switch chosen lights, heating and scenes over the picture, talk to Assist, and get messages on the TV.
+  [More](home-assistant.md).
 - **Debloat.** Stops LG's ad and telemetry services and blocks a few ad servers. [More](debloat.md).
 - **VPN.** The TV's internet traffic through a WireGuard server (Proton VPN and others), with a kill switch and a pause for chosen apps.
   [More](vpn.md).

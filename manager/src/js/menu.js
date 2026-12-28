@@ -137,6 +137,10 @@ function build() {
     rows.push({ label: 'Back', fn: pop });
     return;
   }
+  if (view === 'house') {
+    houseRows();
+    return;
+  }
   if (view === 'agents') {
     var ca = ((vo || {}).ha || {}).agent || '';
     rows.push({
@@ -784,6 +788,7 @@ function build() {
       );
     },
   });
+  rows.push({ label: 'Home Assistant', sub: 'voice, scenes, the At home panel', fn: openHouse });
   rows.push({ label: 'Phone remote', sub: 'pair or revoke', fn: openPhone });
   rows.push({
     label: 'Network notifications',

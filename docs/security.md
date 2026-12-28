@@ -116,10 +116,24 @@ install it. The notes of a version are shown as plain text without links.
 
 They can only be made or changed on a paired device that may change Home's settings; Home sends the id of one, never its steps. A step is one
 of a fixed list: there is no command, no address and no service of Home Assistant other than turning on a scene or a script. Those use the
-address and token entered under Voice, which never leave the service. What a script does is up to your Home Assistant, so an action with a scene
-or a script always asks on the TV first, and so does one that turns the screen off. The yes is for the steps that were on the screen: Home
-sends their version, and the service compares it before the first step. The list of scenes is read only when an action is edited. The log
+address and token entered for Home Assistant, which never leave the service. What a script does is up to your Home Assistant, so an action with one
+asks on the TV first unless its maker chose **Run at once**. That choice is made on the paired device and counts for every step. Whoever holds the
+remote can press a button that runs an action. A yes is for the steps that were on the screen: Home and the panel send their version, and the service
+compares it before the first step. A button knows only the id of its action. The list of scenes is read only when an action is edited. The log
 has the kind of a step that failed, not its name.
+
+## Home Assistant
+
+Off until an address and a token are entered. The **At home** panel reaches only what was chosen on a paired device that may change Home's
+settings, eight things at most, and only lights, switches, fans, heating, blinds, speakers, scenes, scripts and sensors. The service refuses every other
+kind, also when it is written into the settings by hand: locks, alarms, cameras and people cannot be read or changed. Home Assistant has
+blinds, garage doors and gates in one group (`cover`). Only an awning, a blind, a curtain, a shade or a shutter is taken. The service asks for
+the type when it is chosen, each time it is shown and right before it moves, and one without a type stays out. What a speaker plays is not told. For each kind there
+is a fixed list of requests: on, off, stop, a brightness, a position, a volume, a temperature within the limits of the heating, running a scene, and running a script after
+a second OK. The panel has no password, so whoever holds the remote can use it.
+
+The address and the token never leave the service, neither to a page nor into the log or Share log. The names of the things you chose are in
+`config.json`, for root only. The log has the kind of a thing that changed, not its name.
 
 ## Quick settings
 

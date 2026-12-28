@@ -335,6 +335,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       'network',
       'widgets',
       'actions',
+      'house',
       'preload',
       'zram',
       'fstrim',

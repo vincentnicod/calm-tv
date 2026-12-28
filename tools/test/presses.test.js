@@ -4,7 +4,8 @@ const fs = require('fs');
 const { ok, req, run, call, sleep, memoryConfig, tmp } = require('./lib');
 const hook = req('inputhook');
 const P = req('paths');
-const { clean, notes } = req('presses');
+const presses = req('presses'),
+  { clean, notes } = presses;
 
 run(async () => {
   const did = [];
@@ -255,6 +256,26 @@ run(async () => {
       (await call(f.presses, '/api/press', 'POST', { code: '1;x' })).code === 400,
     'and no others'
   );
+  // a named action
+  const act = '__act.0123456789ab';
+  f.actions = { names: () => [{ id: '0123456789ab', name: 'Evening' }], press: async id => did.push('act ' + id) };
+  ok(
+    presses.target(act) && !presses.target('__act.') && !presses.target('__act.0123456789AB') && !presses.target('__act.0123456789ab;x'),
+    'only the id of an action'
+  );
+  await call(f.presses, '/api/press', 'POST', { run: act });
+  ok((await done(20)) === 'act 0123456789ab', 'a named action comes through appkey.sh');
+  ok((await call(f.presses, '/api/press', 'POST', { run: '__act.x' })).code === 400, 'and nothing that only looks like one');
+  await post({ code: '435', slot: 'double', id: act });
+  await tap(435);
+  await tap(435);
+  ok((await done()) === 'act 0123456789ab', 'also pressed twice');
+  const gone = async () =>
+    (await f.presses.state()).buttons.find(b => b.code === '435').notes.some(n => n.what === 'gone' && n.slot === 'double');
+  ok(!(await gone()), 'an action that is there is fine');
+  f.actions.names = () => [];
+  ok(await gone(), 'one that was removed is said');
+  await post({ code: '435', slot: 'double', id: 'news' });
   refuse = true;
   await post({ code: '435', slot: 'double', id: 'news' });
   await tap(435);

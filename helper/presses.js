@@ -33,7 +33,8 @@ const CODE = /^\d{1,4}$/,
   ID = /^[A-Za-z0-9][\w.\-]{0,119}$/,
   HDMI = /^com\.webos\.app\.hdmi\d+$/,
   LIVE = 'com.calmtv.live',
-  ACTIONS = ['__quick', '__switch', '__network', '__inputs', '__screen', '__pointer'];
+  ACTIONS = ['__quick', '__switch', '__network', '__house', '__inputs', '__screen', '__pointer'];
+const ACT = /^__act\.([0-9a-f]{12})$/; // a named action (actions.js)
 const MOST_APPS = 8;
 // What a connected device may be sent over HDMI-CEC: play, pause, stop, rewind, forward, record, colours, channels, guide, info, exit, digits
 const CEC = [119, 128, 163, 164, 165, 166, 167, 168, 174, 200, 201, 207, 208, 358, 362, 365, 398, 399, 400, 401, 402, 403].concat(digits());
@@ -44,7 +45,8 @@ function digits() {
 }
 
 const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
-const target = id => typeof id === 'string' && (ACTIONS.indexOf(id) >= 0 || ID.test(id));
+const ours = id => ACTIONS.indexOf(id) >= 0 || ACT.test(id);
+const target = id => typeof id === 'string' && (ours(id) || ID.test(id));
 
 // what can be kept: only for buttons that have an app, only known slots and places
 function clean(p, remap) {
@@ -119,12 +121,13 @@ function defaults(code) {
 }
 
 // Things worth knowing about a button, as words for the settings pages: {what, slot?, app?}
-//   same  a press does what the single one does anyway      gone  the app is not installed
+//   same  a press does what the single one does anyway      gone  the app is not installed, the action was removed
 //   taken Calm TV uses this button itself now           waits one press takes a moment longer: a second one could follow
 //   cec   a connected device never gets this button         live  Live TV never gets this button
 function notes(code, app, b, o) {
   const out = [],
-    has = id => !ID.test(id) || HDMI.test(id) || !o.apps.length || o.apps.indexOf(id) >= 0,
+    has = id =>
+      (ACT.test(id) ? !o.acts || o.acts.indexOf(id) >= 0 : !ID.test(id)) || HDMI.test(id) || !o.apps.length || o.apps.indexOf(id) >= 0,
     at = (b && b.apps) || {};
   if (o.taken.indexOf(code) >= 0) out.push({ what: 'taken' });
   const look = (set, single, where) => {
@@ -158,7 +161,9 @@ function create(ctx) {
   async function act(id) {
     const quick = part('quick'),
       apps = part('apps');
-    if (id === '__quick' || id === '__network') return quick.open(id.slice(2));
+    if (id === '__quick' || id === '__network' || id === '__house') return quick.open(id.slice(2));
+    const named = ACT.exec(id);
+    if (named) return part('actions') && part('actions').press(named[1]);
     if (id === '__screen') return quick.screenOff();
     if (id === '__switch') return apps.openSwitch();
     if (id === '__inputs') return new Promise(done => exec.execFile('sh', [P.D + '/inputkey.sh'], { timeout: 8000 }, done));
@@ -366,16 +371,22 @@ function create(ctx) {
   async function state() {
     const ik = part('inputkey'),
       apps = part('apps') ? (await part('apps').apps()).map(a => a.id) : [],
+      acts = part('actions')
+        ? part('actions')
+            .names()
+            .map(a => '__act.' + a.id)
+        : [],
       remap = ik.buttons(),
       b = kept();
     return {
       buttons: Object.keys(remap).map(code =>
         Object.assign({ code, app: remap[code], double: '', long: '', apps: {} }, b[code], {
-          notes: notes(code, remap[code], b[code], { apps, taken: ik.taken() }),
+          notes: notes(code, remap[code], b[code], { apps, acts, taken: ik.taken() }),
         })
       ),
       undo: ik.undoable(),
       tries: true, // this service can try the buttons
+      house: !!(part('house') && part('house').available()) || undefined, // something was chosen for the panel "At home"
     };
   }
   function set(b) {
@@ -418,7 +429,7 @@ function create(ctx) {
     if (u === '/api/press') {
       if (req.method !== 'POST') return web.notFound(res);
       const b = (await body(req)) || {};
-      if (ACTIONS.indexOf(b.run) >= 0) test || act(b.run).catch(e => console.error('remote buttons: ' + e.message));
+      if (typeof b.run === 'string' && ours(b.run)) test || act(b.run).catch(e => console.error('remote buttons: ' + e.message));
       else if (CODE.test(String(b.code || ''))) press(String(b.code)).catch(e => console.error('remote buttons: ' + e.message));
       else return web.json(res, { error: 'bad request' }, 400);
       return web.json(res, { ok: true });

@@ -82,6 +82,7 @@ load('presses', () => require('./presses').create(ctx));
 load('network', () => require('./network').create(ctx));
 load('widgets', () => require('./widgets').create(ctx));
 load('actions', () => require('./actions').create(ctx));
+load('house', () => require('./house').create(ctx));
 load('preload', () => require('./preload').create(ctx));
 load('zram', () => require('./zram').create(ctx));
 load('fstrim', () => require('./fstrim').create(ctx));

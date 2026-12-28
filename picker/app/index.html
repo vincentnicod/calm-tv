@@ -54,8 +54,10 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;colo
 #qs{position:absolute;right:64px;top:64px;width:640px;padding:44px 28px 36px;border-radius:44px;background:rgba(18,20,26,.95);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 40px 90px rgba(0,0,0,.55);display:flex;flex-direction:column;opacity:0;transform:translateX(48px);
   transition:opacity .15s linear,transform .18s ease-out}
-.v-network #qdim,.v-quick #qdim{opacity:1}
-.v-network #qs,.v-quick #qs{opacity:1;transform:none;pointer-events:auto}
+.as{padding:14px 24px 0;font-size:26px;font-weight:500;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qr+.as{padding-top:26px}
+.v-act #qdim,.v-network #qdim,.v-quick #qdim,.v-house #qdim{opacity:1}
+.v-act #qs,.v-network #qs,.v-quick #qs,.v-house #qs{opacity:1;transform:none;pointer-events:auto}
 .qh{font-size:40px;font-weight:700;padding:0 24px 28px;letter-spacing:-.01em}
 .qr{display:flex;align-items:center;height:124px;padding:0 24px;border-radius:30px;color:var(--ink)}
 .qr+.qr{margin-top:8px}
@@ -71,6 +73,9 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:transparent;colo
 .qr.f .qa{opacity:.5}
 .qr.act .qa,.qr.na .qa{display:none}
 .qr.na:not(.f){opacity:.5}
+.many .qr{height:84px;border-radius:24px}
+.many .ql{font-size:21px}
+.many .qv{margin-top:0;font-size:28px}
 .qf{margin-top:28px;padding:0 24px;font-size:22px;font-weight:500;color:var(--ink2)}
 #sw{position:absolute;right:64px;bottom:64px;width:780px;padding:40px 44px 44px;border-radius:40px;background:rgba(18,20,26,.95);
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 40px 90px rgba(0,0,0,.55);opacity:0;transform:translateY(32px);transition:opacity .15s linear,transform .18s ease-out}
@@ -159,7 +164,7 @@ function launch(id,params){
 var ondemand=false,idleT=0;
 function closeSoon(){log('close');try{if(window.webOS&&webOS.platformBack)webOS.platformBack()}catch(e){}try{window.close()}catch(e){}}
 function idle(){clearTimeout(idleT);if(ondemand&&shown)idleT=setTimeout(function(){if(shown)hide()},10000)}
-function hide(){stopSwitch();log('hide');var wait=view==='quick'&&qBusy();if(wait)qFlush();shown=false;clearTimeout(idleT);clearTimeout(q.hideT);clearInterval(sw.t);
+function hide(){stopSwitch();log('hide');var wait=view==='quick'&&qBusy()||view==='house'&&hBusy();if(wait){if(view==='quick')qFlush();else hFlush()}shown=false;clearTimeout(idleT);clearTimeout(q.hideT);clearInterval(sw.t);
   document.body.className='';try{webOSSystem.hide()}catch(e){}
   if(ondemand){if(wait)setTimeout(closeSoon,2500);else closeSoon()}}   // a change still on its way is sent before the app closes
 function cur(){return row===0?apps:inputs}
@@ -252,24 +257,24 @@ var QI={picture:'<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1
   screen:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8.5 20.5h7M4 3.5l16 16"/>'};
 var CHEV='<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 var QLAB={picture:'Picture',sound:'Sound',sleep:'Sleep',screen:'Screen'};
-var EQ={Network:'Network',Connection:'Connection',Cable:'Cable',NotConnected:'Not connected',NotKnown:'Not known',Online:'online',NoInternet:'no internet',VpnOn:'On',VpnStarting:'Starting…',VpnOff:'Off',LgSettings:'LG’s settings',OpenIt:'Open',NetHint:'OK to choose · Back to close',NetFail:'The connection cannot be read',
+var EQ={House:'At home',On:'On',Off:'Off',Open:'Open',Closed:'Closed',Opening:'Opening…',Closing:'Closing…',Playing:'Playing',Paused:'Paused',Ready:'Ready',Scene:'Scene',Script:'Script',OpenApp:'Open',ActHint:'OK to run · Back to leave',ActStep:'Step % did not work',ActBusy:'Another action is still running',ActGone:'This action was removed',ActNot:'It could not be run',ActNew:'It was changed. Look at it again',Unsure:'Unknown',Wet:'Wet',Dry:'Dry',Seen:'Detected',Clear:'Clear',Low:'Low',Fine:'Fine',Linked:'Connected',Unlocked:'Unlocked',Locked:'Locked',Trouble:'Problem',HaBlind:'Its position is not known · ◀ closes · ▶ opens',HaOther:'It does not say if it is on · ◀ off · ▶ on',Away:'Not available',RunIt:'Run',Now:'now %',HaOff:'Connect Home Assistant in the manager first',HaEmpty:'Nothing chosen yet. Choose it on your paired phone',HaAway:'Home Assistant does not answer',HaRefused:'Home Assistant refused the access token',HaSure:'OK again to run it',HaSent:'Sent',HaNot:'It did not change',HaHint:'OK to switch · ◀ ▶ to set · Back to close',Network:'Network',Connection:'Connection',Cable:'Cable',NotConnected:'Not connected',NotKnown:'Not known',Online:'online',NoInternet:'no internet',VpnOn:'On',VpnStarting:'Starting…',VpnOff:'Off',LgSettings:'LG’s settings',OpenIt:'Open',NetHint:'OK to choose · Back to close',NetFail:'The connection cannot be read',
   Quick:'Quick settings',Picture:'Picture',Sound:'Sound',Sleep:'Sleep timer',SleepOff:'Off',OffAt:'off at %',Screen:'Screen',ScreenOff:'Turn off',
   SoundOn:'the sound plays on',Hint:'◀ ▶ to change · Back to close',Refused:'The TV did not take it',NoService:'Quick settings are not available',
   Soon:'The TV turns off soon',In:'in % s',InMin:'in % min',More:'20 more minutes',LetOff:'Let it turn off'};
 var TQ={
-  fr:{Network:'Réseau',Connection:'Connexion',Cable:'Câble',NotConnected:'Non connecté',NotKnown:'Inconnue',Online:'en ligne',NoInternet:'pas d’internet',VpnOn:'Activé',VpnStarting:'Démarrage…',VpnOff:'Désactivé',LgSettings:'Paramètres LG',OpenIt:'Ouvrir',NetHint:'OK pour choisir · Retour pour fermer',NetFail:'Connexion illisible',
+  fr:{House:'À la maison',On:'Allumé',Off:'Éteint',Open:'Ouvert',Closed:'Fermé',Opening:'Ouverture…',Closing:'Fermeture…',Playing:'Lecture',Paused:'En pause',Ready:'Prêt',Scene:'Scène',Script:'Script',OpenApp:'Ouvrir',ActHint:'OK pour lancer · Retour pour quitter',ActStep:'L’étape % n’a pas fonctionné',ActBusy:'Une autre action est en cours',ActGone:'Cette action a été supprimée',ActNot:'Impossible de la lancer',ActNew:'Elle a été modifiée. Vérifiez-la',Unsure:'Inconnu',Wet:'Mouillé',Dry:'Sec',Seen:'Détecté',Clear:'Rien',Low:'Faible',Fine:'Bon',Linked:'Connecté',Unlocked:'Déverrouillé',Locked:'Verrouillé',Trouble:'Problème',HaBlind:'Position inconnue · ◀ ferme · ▶ ouvre',HaOther:'État inconnu · ◀ éteint · ▶ allume',Away:'Indisponible',RunIt:'Lancer',Now:'% actuellement',HaOff:'Connectez d’abord Home Assistant dans le gestionnaire',HaEmpty:'Choisissez sur votre téléphone associé ce qui apparaît ici',HaAway:'Home Assistant ne répond pas',HaRefused:'Home Assistant a refusé le jeton d’accès',HaSure:'Encore OK pour lancer',HaSent:'Envoyé',HaNot:'Rien n’a changé',HaHint:'OK pour changer · ◀ ▶ pour régler',Network:'Réseau',Connection:'Connexion',Cable:'Câble',NotConnected:'Non connecté',NotKnown:'Inconnue',Online:'en ligne',NoInternet:'pas d’internet',VpnOn:'Activé',VpnStarting:'Démarrage…',VpnOff:'Désactivé',LgSettings:'Paramètres LG',OpenIt:'Ouvrir',NetHint:'OK pour choisir · Retour pour fermer',NetFail:'Connexion illisible',
     Quick:'Réglages rapides',Picture:'Image',Sound:'Son',Sleep:'Arrêt programmé',SleepOff:'Désactivé',OffAt:'s’éteint à %',Screen:'Écran',ScreenOff:'Éteindre',
     SoundOn:'le son continue',Hint:'◀ ▶ pour changer · Retour pour fermer',Refused:'Le téléviseur n’a pas accepté',NoService:'Réglages rapides indisponibles',
     Soon:'Le téléviseur va s’éteindre',In:'dans % s',InMin:'dans % min',More:'Encore 20 minutes',LetOff:'Laisser s’éteindre'},
-  de:{Network:'Netzwerk',Connection:'Verbindung',Cable:'Kabel',NotConnected:'Nicht verbunden',NotKnown:'Unbekannt',Online:'online',NoInternet:'kein Internet',VpnOn:'An',VpnStarting:'Startet…',VpnOff:'Aus',LgSettings:'LG-Einstellungen',OpenIt:'Öffnen',NetHint:'OK zum Wählen · Zurück zum Schließen',NetFail:'Verbindung nicht lesbar',
+  de:{House:'Zuhause',On:'An',Off:'Aus',Open:'Offen',Closed:'Geschlossen',Opening:'Öffnet…',Closing:'Schließt…',Playing:'Spielt',Paused:'Pause',Ready:'Bereit',Scene:'Szene',Script:'Skript',OpenApp:'Öffnen',ActHint:'OK zum Ausführen · Zurück zum Verlassen',ActStep:'Schritt % hat nicht funktioniert',ActBusy:'Eine andere Aktion läuft noch',ActGone:'Diese Aktion wurde entfernt',ActNot:'Sie konnte nicht ausgeführt werden',ActNew:'Sie wurde geändert. Bitte noch einmal ansehen',Unsure:'Unbekannt',Wet:'Nass',Dry:'Trocken',Seen:'Erkannt',Clear:'Nichts',Low:'Schwach',Fine:'Gut',Linked:'Verbunden',Unlocked:'Entriegelt',Locked:'Verriegelt',Trouble:'Problem',HaBlind:'Stellung unbekannt · ◀ schließt · ▶ öffnet',HaOther:'Zustand unbekannt · ◀ aus · ▶ an',Away:'Nicht verfügbar',RunIt:'Ausführen',Now:'jetzt %',HaOff:'Zuerst Home Assistant in der Verwaltung verbinden',HaEmpty:'Auf dem gekoppelten Handy wählen, was hier erscheint',HaAway:'Home Assistant antwortet nicht',HaRefused:'Home Assistant hat das Zugriffstoken abgelehnt',HaSure:'Nochmals OK zum Ausführen',HaSent:'Gesendet',HaNot:'Es hat sich nicht geändert',HaHint:'OK zum Schalten · ◀ ▶ zum Einstellen',Network:'Netzwerk',Connection:'Verbindung',Cable:'Kabel',NotConnected:'Nicht verbunden',NotKnown:'Unbekannt',Online:'online',NoInternet:'kein Internet',VpnOn:'An',VpnStarting:'Startet…',VpnOff:'Aus',LgSettings:'LG-Einstellungen',OpenIt:'Öffnen',NetHint:'OK zum Wählen · Zurück zum Schließen',NetFail:'Verbindung nicht lesbar',
     Quick:'Schnelleinstellungen',Picture:'Bild',Sound:'Ton',Sleep:'Sleep-Timer',SleepOff:'Aus',OffAt:'aus um %',Screen:'Bildschirm',ScreenOff:'Ausschalten',
     SoundOn:'der Ton läuft weiter',Hint:'◀ ▶ zum Ändern · Zurück zum Schließen',Refused:'Der Fernseher hat es nicht übernommen',NoService:'Schnelleinstellungen nicht verfügbar',
     Soon:'Der Fernseher schaltet sich gleich aus',In:'in % s',InMin:'in % Min.',More:'Noch 20 Minuten',LetOff:'Ausschalten lassen'},
-  nl:{Network:'Netwerk',Connection:'Verbinding',Cable:'Kabel',NotConnected:'Niet verbonden',NotKnown:'Onbekend',Online:'online',NoInternet:'geen internet',VpnOn:'Aan',VpnStarting:'Start…',VpnOff:'Uit',LgSettings:'Instellingen van LG',OpenIt:'Openen',NetHint:'OK om te kiezen · Terug om te sluiten',NetFail:'Verbinding niet leesbaar',
+  nl:{House:'Thuis',On:'Aan',Off:'Uit',Open:'Open',Closed:'Dicht',Opening:'Gaat open…',Closing:'Gaat dicht…',Playing:'Speelt',Paused:'Gepauzeerd',Ready:'Klaar',Scene:'Scène',Script:'Script',OpenApp:'Openen',ActHint:'OK om uit te voeren · Terug om te sluiten',ActStep:'Stap % is niet gelukt',ActBusy:'Er loopt nog een andere actie',ActGone:'Deze actie is verwijderd',ActNot:'Uitvoeren is niet gelukt',ActNew:'De actie is gewijzigd. Bekijk hem opnieuw',Unsure:'Onbekend',Wet:'Nat',Dry:'Droog',Seen:'Gezien',Clear:'Niets',Low:'Zwak',Fine:'Goed',Linked:'Verbonden',Unlocked:'Ontgrendeld',Locked:'Vergrendeld',Trouble:'Probleem',HaBlind:'Stand onbekend · ◀ dicht · ▶ open',HaOther:'Stand onbekend · ◀ uit · ▶ aan',Away:'Niet beschikbaar',RunIt:'Uitvoeren',Now:'nu %',HaOff:'Verbind eerst Home Assistant in het beheer',HaEmpty:'Kies op je gekoppelde telefoon wat hier verschijnt',HaAway:'Home Assistant antwoordt niet',HaRefused:'Home Assistant weigerde het toegangstoken',HaSure:'Nog eens OK om uit te voeren',HaSent:'Verstuurd',HaNot:'Het is niet veranderd',HaHint:'OK om te schakelen · ◀ ▶ om in te stellen',Network:'Netwerk',Connection:'Verbinding',Cable:'Kabel',NotConnected:'Niet verbonden',NotKnown:'Onbekend',Online:'online',NoInternet:'geen internet',VpnOn:'Aan',VpnStarting:'Start…',VpnOff:'Uit',LgSettings:'Instellingen van LG',OpenIt:'Openen',NetHint:'OK om te kiezen · Terug om te sluiten',NetFail:'Verbinding niet leesbaar',
     Quick:'Snelle instellingen',Picture:'Beeld',Sound:'Geluid',Sleep:'Slaaptimer',SleepOff:'Uit',OffAt:'uit om %',Screen:'Scherm',ScreenOff:'Uitzetten',
     SoundOn:'het geluid speelt door',Hint:'◀ ▶ om te wijzigen · Terug om te sluiten',Refused:'De tv nam het niet over',NoService:'Snelle instellingen niet beschikbaar',
     Soon:'De tv gaat zo uit',In:'over % s',InMin:'over % min',More:'Nog 20 minuten',LetOff:'Laten uitgaan'},
-  es:{Network:'Red',Connection:'Conexión',Cable:'Cable',NotConnected:'Sin conexión',NotKnown:'Desconocida',Online:'en línea',NoInternet:'sin internet',VpnOn:'Activada',VpnStarting:'Iniciando…',VpnOff:'Desactivada',LgSettings:'Ajustes de LG',OpenIt:'Abrir',NetHint:'OK para elegir · Atrás para cerrar',NetFail:'No se puede leer la conexión',
+  es:{House:'En casa',On:'Encendido',Off:'Apagado',Open:'Abierto',Closed:'Cerrado',Opening:'Abriendo…',Closing:'Cerrando…',Playing:'Reproduciendo',Paused:'En pausa',Ready:'Listo',Scene:'Escena',Script:'Script',OpenApp:'Abrir',ActHint:'OK para ejecutar · Atrás para salir',ActStep:'El paso % no funcionó',ActBusy:'Otra acción sigue en curso',ActGone:'Esta acción se ha eliminado',ActNot:'No se pudo ejecutar',ActNew:'Ha cambiado. Revísala de nuevo',Unsure:'Desconocido',Wet:'Mojado',Dry:'Seco',Seen:'Detectado',Clear:'Nada',Low:'Baja',Fine:'Bien',Linked:'Conectado',Unlocked:'Abierta',Locked:'Cerrada',Trouble:'Problema',HaBlind:'Posición desconocida · ◀ cierra · ▶ abre',HaOther:'Estado desconocido · ◀ apaga · ▶ enciende',Away:'No disponible',RunIt:'Ejecutar',Now:'ahora %',HaOff:'Conecta primero Home Assistant en el gestor',HaEmpty:'Elige en tu teléfono vinculado lo que aparece aquí',HaAway:'Home Assistant no responde',HaRefused:'Home Assistant rechazó el token de acceso',HaSure:'OK otra vez para ejecutar',HaSent:'Enviado',HaNot:'No ha cambiado',HaHint:'OK para cambiar · ◀ ▶ para ajustar',Network:'Red',Connection:'Conexión',Cable:'Cable',NotConnected:'Sin conexión',NotKnown:'Desconocida',Online:'en línea',NoInternet:'sin internet',VpnOn:'Activada',VpnStarting:'Iniciando…',VpnOff:'Desactivada',LgSettings:'Ajustes de LG',OpenIt:'Abrir',NetHint:'OK para elegir · Atrás para cerrar',NetFail:'No se puede leer la conexión',
     Quick:'Ajustes rápidos',Picture:'Imagen',Sound:'Sonido',Sleep:'Temporizador',SleepOff:'Desactivado',OffAt:'se apaga a las %',Screen:'Pantalla',ScreenOff:'Apagar',
     SoundOn:'el sonido sigue',Hint:'◀ ▶ para cambiar · Atrás para cerrar',Refused:'El televisor no lo aceptó',NoService:'Ajustes rápidos no disponibles',
     Soon:'El televisor se apagará pronto',In:'en % s',InMin:'en % min',More:'20 minutos más',LetOff:'Dejar que se apague'}};
@@ -395,6 +400,7 @@ function switchShow(){
     d.items.forEach(switchCard);
     $('switchNow').textContent=!d.items.length?labels[8]:r.home?labels[5]:r.current?labels[4].replace('%',function(){return r.current}):'';
     if(r&&r.more===true)MORE.forEach(function(m,j){
+      if(m==='house'&&r.house!==true)return;
       var b=document.createElement('div');b.setAttribute('data-dest',-2-j);b.className='more';
       b.innerHTML='<svg viewBox="0 0 24 24">'+MI[m]+'</svg><span></span>';b.lastChild.textContent=t(ML[m]);$('under').appendChild(b)});
     d.busy=false;switchFocus(back||!d.items.length?-1:0);
@@ -421,10 +427,11 @@ function switchKey(k){
   else if(k===37||k===39)switchFocus(Math.max(0,Math.min(d.items.length-1,d.i+(k===37?-1:1))))}
 /* The shortcuts beside Find (switched on in the manager), and the Network panel: how the TV is connected, the VPN when a server was
    added, and LG's own network settings. It is read when it opens (helper/network.js). */
-var MORE=['inputs','quick','network'],ML={inputs:'Inputs',quick:'Quick',network:'Network'};
+var MORE=['inputs','quick','network','house'],ML={inputs:'Inputs',quick:'Quick',network:'Network',house:'House'};   // house: only once something was chosen for it
 var MI={inputs:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8.5 20.5h7M7.5 11h8M12.5 8l3 3-3 3"/>',
   quick:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
-  network:'<path d="M3.5 9.5a12 12 0 0 1 17 0M6.5 13a7.6 7.6 0 0 1 11 0"/><circle cx="12" cy="17.5" r="1.6"/>'};
+  network:'<path d="M3.5 9.5a12 12 0 0 1 17 0M6.5 13a7.6 7.6 0 0 1 11 0"/><circle cx="12" cy="17.5" r="1.6"/>',
+  house:'<path d="M4 11l8-7 8 7M6.5 9.5V20h11V9.5M10 20v-5.5h4V20"/>'};
 var NI={link:MI.network,vpn:'<path d="M12 3.5l7 2.8v5.2c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.3z"/>',
   lg:'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9L18 18M18 6l-2.1 2.1M8.1 15.9L6 18"/>'};
 var n={rows:[],i:0,data:null,want:null,busy:false,msg:'',t:0};
@@ -462,6 +469,106 @@ function nKey(k){nIdle();
   if(k===38){if(n.i>0){n.i--;nPaint()}}else if(k===40){if(n.i<n.rows.length-1){n.i++;nPaint()}}
   else if(k===13)nChoose();
   else if(k===461||k===27||k===8||k===10009)hide()}
+/* At home (panel "house"): the things chosen on a paired phone, read and switched through Home Assistant by the service (helper/house.js),
+   which has the address and the token. What was pressed shows at once; it counts only when Home Assistant says the same. */
+var HI={light:'<path d="M9 18h6M10 21h4M8.5 14.8a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2h-5c0-.8-.4-1.5-1-2z"/>',switch:'<rect x="3" y="7.5" width="18" height="9" rx="4.5"/><circle cx="16.5" cy="12" r="2.2"/>',
+  fan:'<circle cx="12" cy="12" r="1.8"/><path d="M12 10.200c-3-3-1.5-6.7 1-6.700s3 4-1 6.700zM13.8 12c3-3 6.7-1.5 6.7 1s-4 3-6.7-1zM12 13.800c3 3 1.5 6.7-1 6.700s-3-4 1-6.700zM10.2 12c-3 3-6.7 1.5-6.7-1s4-3 6.7 1z"/>',
+  climate:'<path d="M14 14.200V5.500a2 2 0 0 0-4 0v8.700a4 4 0 1 0 4 0z"/><path d="M12 9v7.5"/>',scene:'<path d="M12 3.500l2.3 5.2 5.7.6-4.3 3.8 1.2 5.600L12 15.800l-4.9 2.9 1.2-5.600L4 9.300l5.7-.6z"/>',
+  script:'<path d="M8 5.500l10 6.5-10 6.500z"/>',sensor:'<path d="M4 16a8 8 0 1 1 16 0M12 16l3.5-5"/>',sign:'<circle cx="12" cy="12" r="3"/><path d="M6.5 17.5a7.8 7.8 0 0 1 0-11M17.5 6.5a7.8 7.8 0 0 1 0 11"/>',
+  blind:'<path d="M4 4h16M6 4v11h12V4M6 7.7h12M6 11.4h12M12 15v4"/><circle cx="12" cy="20" r="1"/>',speaker:'<rect x="6" y="3" width="12" height="18" rx="2.5"/><circle cx="12" cy="14" r="3.2"/><path d="M12 7h.01"/>'};
+var hs={i:0,data:null,want:{},rows:'',sure:'',busy:false,msg:'',said:0,key:0,held:'',heldAt:0,t:0};
+var SAYS={open:['Open','Closed'],wet:['Wet','Dry'],seen:['Seen','Clear'],low:['Low','Fine'],linked:['Linked','NotConnected'],unlocked:['Unlocked','Locked'],problem:['Trouble','Fine']};
+function hSay(m){hs.msg=m;hs.said=Date.now()}
+// a moment as people say it: only the time when it is today
+function hWhen(x){
+  var d=new Date(x.when==='date'?x.text+'T12:00:00':x.text),now=new Date(),at={hour:'numeric',minute:'2-digit'},day={weekday:'short',day:'numeric',month:'short'};
+  if(isNaN(d))return x.text;
+  if(x.when==='date')return d.toLocaleDateString(LOCALE,day);
+  return d.toDateString()===now.toDateString()?d.toLocaleTimeString(LOCALE,at):d.toLocaleDateString(LOCALE,day)+' · '+d.toLocaleTimeString(LOCALE,at)}
+function hNum(v){v=String(v);return LANG==='en'||/CH$/i.test(LOCALE)?v:v.replace(/^(-?\d+)\.(\d+)/,'$1,$2')}
+function hGet(x,k){var w=hs.want[x.id];return w&&k in w.b?w.b[k]:k==='on'&&w&&'value' in w.b&&x.kind!=='speaker'?w.b.value>0:x[k]}
+function hText(x){
+  if(hs.data&&hs.data.wait)return'…';
+  if(!x.live)return t('Away');
+  if(x.unsure)return t('Unsure');
+  if(x.kind==='scene'||x.kind==='script')return t('RunIt');
+  if(x.kind==='sensor')return x.when?hWhen(x):hNum(x.text);
+  if(x.kind==='climate'){var low=hGet(x,'value');
+    return!x.on?t('Off'):typeof low==='number'?hNum(low)+(x.span===undefined?'':'–'+hNum(Math.round((low+x.span)*100)/100))+'°':typeof x.now==='number'?hNum(x.now)+'°':t('On')}
+  var on=hGet(x,'on');
+  if(x.kind==='speaker'){var vol=hGet(x,'value');
+    return(x.off&&!on?t('Off'):t(on?x.off?'On':'Playing':x.paused||x.on?'Paused':'Ready'))+(typeof vol==='number'?' · '+vol+' %':'')}
+  if(x.kind==='blind'&&x.moving&&!hs.want[x.id])return t(x.moving==='opening'?'Opening':'Closing')+(typeof x.value==='number'?' · '+x.value+' %':'');
+  if(x.kind==='blind')return t(on?'Open':'Closed')+(on&&hGet(x,'value')?' · '+hGet(x,'value')+' %':'');
+  if(x.kind==='sign'&&SAYS[x.says])return t(SAYS[x.says][on?0:1]);
+  return t(on?'On':'Off')+(on&&hGet(x,'value')?' · '+hGet(x,'value')+' %':'')}
+function hRender(){
+  var h='<div class="qh"></div>',d=(hs.data&&hs.data.things)||[];
+  d.forEach(function(x,i){h+='<div class="qr" data-q="'+i+'"><svg viewBox="0 0 24 24">'+(HI[x.kind]||'')+'</svg><div class="qt"><span class="ql"></span><span class="qv"></span></div><i class="qa">'+CHEV+'</i></div>'});
+  $('qs').innerHTML=h+'<div class="qf"></div>';$('qs').className=d.length>5?'many':'';$('qs').querySelector('.qh').textContent=t('House');
+  hs.rows=d.map(function(x){return x.id}).join();hs.i=Math.max(0,Math.min(hs.i,d.length-1));hPaint()}
+function hPaint(){
+  var el=$('qs').querySelectorAll('.qr'),d=hs.data,st=d&&d.state;
+  ((d&&d.things)||[]).forEach(function(x,i){
+    el[i].querySelector('.ql').textContent=x.name+(x.kind==='climate'&&x.live&&typeof x.now==='number'&&(!x.on||typeof x.value==='number')?' · '+t('Now').replace('%',hNum(x.now)+'°'):'');
+    el[i].querySelector('.qv').textContent=hText(x);
+    el[i].className='qr'+(i===hs.i?' f':'')+(x.live?'':' na')+(typeof x.value==='number'||x.kind==='blind'||x.unsure?'':' act')});
+  var f=((d&&d.things)||[])[hs.i],way=f&&f.unsure?t(f.kind==='blind'?'HaBlind':'HaOther'):t('HaHint');
+  $('qs').querySelector('.qf').textContent=!d?hs.msg||'…':st==='off'?t('HaOff'):st==='empty'?t('HaEmpty'):st==='refused'?t('HaRefused'):st==='away'?t('HaAway'):hs.msg||(d.wait?'…':way)}
+function hTake(x){
+  if(!x||!Array.isArray(x.things))return false;
+  hs.data=x;var now=Date.now();
+  if(hs.msg&&!hs.sure&&x.state==='ok'&&now-hs.said>4000)hs.msg='';   // it was about a moment ago
+  x.things.forEach(function(o){
+    var w=hs.want[o.id],k;if(!w||!w.sent)return;
+    var same=true;for(k in w.b)if(o[k]!==w.b[k]&&!(k==='value'&&Math.abs(o[k]-w.b[k])<(o.kind==='light'?2:o.step/2))&&!(k==='on'&&w.woke&&!o.off))same=false;   // brightness comes back from 255 steps
+    if(same||o.moving)delete hs.want[o.id];   // a blind on its way takes its time: it says so itself
+    else if(now-w.sent>(o.kind==='blind'?45000:10000)){delete hs.want[o.id];hSay(t('HaNot'))}});
+  if(x.things.map(function(o){return o.id}).join()!==hs.rows)hRender();else hPaint();return true}
+function hLoad(){
+  if(hs.busy)return;hs.busy=true;
+  var on=function(){hs.busy=false;return shown&&view==='house'};
+  get('/api/house',function(x){if(on()&&!hTake(x)){hSay(t('HaAway'));hPaint()}},function(){if(on()){hSay(t('HaAway'));hPaint()}})}
+function hShow(){hs.i=0;hs.data=null;hs.want={};hs.sure='';hs.msg='';hs.busy=false;hs.held='';hRender();
+  get('/api/house?names=1',function(x){if(shown&&view==='house'&&!hs.data&&x&&Array.isArray(x.things)){hs.data=x;hRender()}});hLoad();clearInterval(hs.t);
+  hs.t=setInterval(function(){if(shown&&view==='house')hLoad();else clearInterval(hs.t)},2500);hIdle()}
+// it stays while a blind moves, so that OK can still stop it: two minutes at most, for one that never says it has arrived
+function hIdle(more){if(!more)hs.key=Date.now();clearTimeout(q.hideT);
+  q.hideT=setTimeout(function(){if(!shown||view!=='house')return;
+    if(Date.now()-hs.key<120000&&((hs.data&&hs.data.things)||[]).some(function(x){return x.moving}))hIdle(5000);else hide()},more||20000)}
+function hSend(id){
+  var w=hs.want[id],b={id:id};if(!w||w.sent)return;clearTimeout(w.t);
+  for(var k in w.b)b[k]=w.b[k];w.sent=Date.now();
+  hPost(b,function(){if(hs.want[id]===w)delete hs.want[id]})}
+function hPost(b,undo){
+  var no=function(x){if(undo)undo();if(!shown||view!=='house')return;hSay(t(x&&x.error==='refused'?'HaRefused':x&&x.error!=='away'?'HaNot':'HaAway'));hPaint()};
+  post('/api/house',b,function(x){if(!x||!x.ok)return no(x);if(b.run||b.stop||!hs.want[b.id])hSay(t('HaSent'));if(shown&&view==='house'){hPaint();hLoad()}},no)}
+function hWant(x,b,wait){var w=hs.want[x.id];if(w){clearTimeout(w.t);if(x.kind==='speaker'&&!w.sent&&'value' in w.b!=='value' in b)hSend(x.id)}w=hs.want[x.id]={b:b,sent:0,t:0,woke:x.kind==='speaker'&&x.off};hs.msg='';hPaint();w.t=setTimeout(function(){if(hs.want[x.id]===w)hSend(x.id)},wait)}
+function hBusy(){for(var id in hs.want)return true;return false}
+function hFlush(){for(var id in hs.want)hSend(id)}
+function hStep(x,dir){
+  if(x.unsure||x.kind==='blind'&&typeof x.value!=='number'){
+    var held=x.id+dir,again=hs.held===held&&Date.now()-hs.heldAt<700;hs.held=held;hs.heldAt=Date.now();if(again)return;   // a held arrow is one command
+    if(x.unsure){hSay('…');return hPost({id:x.id,on:dir>0})}   // it never says that it did it
+    return hWant(x,{on:dir>0},0)}
+  if(typeof x.value!=='number')return;
+  var v=hGet(x,'value')||0,to;
+  if(x.kind==='light'){if(!hGet(x,'on')&&dir<0)return;to=hGet(x,'on')?Math.max(10,Math.min(100,dir>0?Math.floor(v/10)*10+10:Math.ceil(v/10)*10-10)):10}
+  else if(x.kind!=='climate')to=Math.max(x.min,Math.min(x.max,dir>0?Math.floor(v/x.step)*x.step+x.step:Math.ceil(v/x.step)*x.step-x.step));
+  else to=Math.max(x.min,Math.min(x.max,Math.round((v+dir*x.step)*100)/100));
+  if(to!==v)hWant(x,{value:to},600)}
+function hKey(k){hIdle();
+  var d=(hs.data&&hs.data.things)||[],x=d[hs.i],sure=hs.sure;hs.sure='';if(sure&&k!==13)hs.msg='';
+  if(k===461||k===27||k===8||k===10009)return hide();
+  if(k===38){if(hs.i>0)hs.i--;hPaint()}else if(k===40){if(hs.i<d.length-1)hs.i++;hPaint()}
+  else if(!x||!x.live)return;
+  else if(k===37||k===39){hStep(x,k===37?-1:1);hPaint()}
+  else if(k===13){
+    if(x.kind==='scene'||x.kind==='script'){
+      if(x.kind==='scene'||sure===x.id){hSay('…');hPaint();hPost({id:x.id,run:true,sure:true})}else{hs.sure=x.id;hs.msg=t('HaSure');hPaint()}}
+    else if(x.unsure){if(x.halts)hPost({id:x.id,stop:true})}   // OK cannot know which way: only the arrows do
+    else if(x.kind==='blind'&&x.moving&&x.halts)hPost({id:x.id,stop:true});
+    else if(x.kind==='light'||x.kind==='switch'||x.kind==='fan'||x.kind==='blind'||x.kind==='speaker')hWant(x,{on:!hGet(x,'on')},0)}}
 function switchWait(d){
   if(dest!==d||d.wait)return;d.phone=true;if(document.hidden)return;
   var x=d.wait=new XMLHttpRequest();x.open('GET',API+'/api/phone/wait?surface=switch');x.timeout=30000;
@@ -491,18 +598,56 @@ document.addEventListener('wheel',function(e){
   d.delta=0;d.at=now;
   var len=d.items.length,i=(d.i<0?len:d.i)+dir;
   switchFocus(i>=len?-1:Math.max(0,i))},{passive:false});
+/* A named action on a button of the remote (helper/actions.js): what it would do and OK to do it, or why it did not work. One that runs at once
+   only comes here when something went wrong */
+var ac={id:'',data:null,msg:'',busy:false,asked:0};
+function aStep(s){
+  var v=String(s.value||'');
+  return s.do==='ha'?t(s.id.indexOf('script.')===0?'Script':'Scene')+': '+s.name:s.do==='app'?t('OpenApp')+': '+s.name:
+    s.do==='picture'||s.do==='sound'?t(QLAB[s.do])+': '+modeName(v):s.do==='sleep'?t('Sleep')+': '+sleepName(v):t('Screen')+': '+t('ScreenOff').toLowerCase()}
+function aPaint(){
+  var a=ac.data,h='<div class="qh"></div>';
+  if(a)h+='<div class="qr act f" data-q="0"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><div class="qt"><span class="qv"></span></div></div>';
+  ((a&&a.steps)||[]).forEach(function(){h+='<div class="as"></div>'});
+  $('qs').innerHTML=h+'<div class="qf"></div>';
+  $('qs').querySelector('.qh').textContent=a?a.name:'…';
+  if(a)$('qs').querySelector('.qv').textContent=t('RunIt');
+  [].forEach.call($('qs').querySelectorAll('.as'),function(e,i){e.textContent=(i+1)+'. '+aStep(a.steps[i])});
+  $('qs').querySelector('.qf').textContent=ac.msg||(a?t('ActHint'):'…')}
+function aIdle(){clearTimeout(q.hideT);q.hideT=setTimeout(function(){if(shown&&view==='act')hide()},20000)}
+function aShow(p){
+  var mine=++ac.asked,here=function(){return shown&&view==='act'&&ac.asked===mine};
+  ac.id=String(p.act||'');ac.data=null;ac.busy=false;ac.msg=p.busy?t('ActBusy'):p.step?t('ActStep').replace('%',+p.step):'';
+  aPaint();aIdle();
+  get('/api/native/actions',function(x){if(!here())return;
+    ac.data=((x&&x.actions)||[]).filter(function(a){return a.id===ac.id})[0]||null;if(!ac.data)ac.msg=t('ActGone');aPaint()},
+    function(){if(here()){ac.msg=t('ActNot');aPaint()}})}
+function aKey(k){aIdle();
+  if(k===461||k===27||k===8||k===10009)return hide();
+  if(k!==13||!ac.data||ac.busy)return;
+  var mine=ac.asked,no=function(x){if(!shown||view!=='act'||ac.asked!==mine)return;ac.busy=false;
+    if(x&&x.error==='confirm'&&x.action){ac.data=x.action;ac.msg=t('ActNew')}
+    else{ac.msg=t(x&&x.error==='busy'?'ActBusy':x&&x.error==='gone'?'ActGone':'ActNot');if(x&&x.error==='gone')ac.data=null}
+    aPaint()};
+  ac.busy=true;log('action');
+  // it goes on without this panel: a step can open an app
+  post('/api/native/actions',{id:ac.id,confirmed:true,version:ac.data.version,leave:true},function(x){if(!x||!x.ok)return no(x);if(shown&&view==='act'&&ac.asked===mine)hide()},no)}
+var PANELS=['quick','sleep','switch','network','house','act'];
 function showPanel(p){
+  if(view==='house')hFlush();$('qs').className='';
   stopSwitch();shown=true;shownAt=Date.now();view=p;log('show '+p);clearTimeout(idleT);clearTimeout(q.hideT);clearInterval(sw.t);
   if(p==='quick'){q.i=0;q.pend={};q.msg='';try{q.data=JSON.parse(localStorage.getItem(QKEY)||'null')}catch(e){}qRender();qLoad();qIdle()}
   else if(p==='switch')switchShow();
   else if(p==='network')nShow();
+  else if(p==='house')hShow();
+  else if(p==='act')aShow(params());
   else swShow();
   document.body.className='on v-'+p}
 document.addEventListener('keydown',function(e){
   if(!shown)return;
   var k=e.keyCode;
   if(view==='switch'){if(k!==13||!e.repeat)switchKey(k);e.preventDefault();return}
-  if(view!=='inputs'){if(view==='quick')qKey(k);else if(view==='network')nKey(k);else swKey(k);e.preventDefault();return}
+  if(view!=='inputs'){if(view==='quick')qKey(k);else if(view==='network')nKey(k);else if(view==='house'){if(!e.repeat||k!==13)hKey(k)}else if(view==='act'){if(!e.repeat)aKey(k)}else swKey(k);e.preventDefault();return}
   idle();
   if(k===37)move(0,-1);else if(k===39)move(0,1);else if(k===38)move(-1,0);else if(k===40)move(1,0);
   else if(k===13)choose();
@@ -512,12 +657,16 @@ document.addEventListener('click',function(e){if(!shown)return;var c=function(s)
   if(view==='switch'){var card=c('[data-dest]');if(card){switchFocus(+card.getAttribute('data-dest'));switchChoose()}else if(!c('#deck'))hide();return}
   if(view==='quick'){qIdle();var qr=c('[data-q]');if(qr){q.i=+qr.getAttribute('data-q');qPaint();qKey(13)}else if(!c('#qs'))hide();return}
   if(view==='network'){var nr=c('[data-q]');if(nr){n.i=+nr.getAttribute('data-q');nPaint();nKey(13)}else if(!c('#qs'))hide();return}
+  if(view==='act'){if(c('[data-q]'))aKey(13);else if(!c('#qs'))hide();return}
+  if(view==='house'){var hr=c('[data-q]');if(hr){var hi=+hr.getAttribute('data-q');if(hi!==hs.i){hs.i=hi;hs.sure=''}hPaint();hKey(13)}else if(!c('#qs'))hide();return}
   if(view==='sleep'){var sb=c('[data-s]');if(sb){sw.i=+sb.getAttribute('data-s');swChoose()}return}
   idle();var r=e.target.closest&&e.target.closest('[data-r]');if(r){row=+r.getAttribute('data-r');col[row]=+r.getAttribute('data-i');paint();choose()}else hide()});
 document.addEventListener('mousemove',function(e){if(!shown)return;
   if(view==='switch'){var card=e.target.closest&&e.target.closest('[data-dest]');if(card&&+card.getAttribute('data-dest')!==dest.i)switchFocus(+card.getAttribute('data-dest'));return}
   if(view==='quick'){var qr=e.target.closest&&e.target.closest('[data-q]');if(qr&&+qr.getAttribute('data-q')!==q.i){q.i=+qr.getAttribute('data-q');qPaint();qIdle()}return}
   if(view==='network'){var nr=e.target.closest&&e.target.closest('[data-q]');if(nr&&+nr.getAttribute('data-q')!==n.i){n.i=+nr.getAttribute('data-q');nPaint();nIdle()}return}
+  if(view==='act')return aIdle();
+  if(view==='house'){var hr=e.target.closest&&e.target.closest('[data-q]');if(hr&&+hr.getAttribute('data-q')!==hs.i){hs.i=+hr.getAttribute('data-q');if(hs.sure)hs.msg='';hs.sure='';hPaint();hIdle()}return}
   if(view==='sleep'){var sb=e.target.closest&&e.target.closest('[data-s]');if(sb&&+sb.getAttribute('data-s')!==sw.i){sw.i=+sb.getAttribute('data-s');swPaint()}return}
   var r=e.target.closest&&e.target.closest('[data-r]');if(!r)return;var a=+r.getAttribute('data-r'),i=+r.getAttribute('data-i');if(a!==row||i!==col[row]){moved=true;row=a;col[row]=i;paint()}});
 document.addEventListener('webOSRelaunch',function(){
@@ -525,8 +674,8 @@ document.addEventListener('webOSRelaunch',function(){
   log('relaunch shown='+shown+' view='+view+' panel='+(p.panel||''));
   if(p.prewarm)return;
   if(p.ondemand)ondemand=true;
-  if(p.panel==='quick'||p.panel==='sleep'||p.panel==='switch'||p.panel==='network'){
-    if(shown&&view===p.panel){if(p.panel!=='sleep'&&Date.now()-shownAt>700)hide()}   // its button pressed again closes it
+  if(PANELS.indexOf(p.panel)>=0){
+    if(shown&&view===p.panel&&(p.panel!=='act'||p.act===ac.id&&!p.step&&!p.busy)){if(p.panel!=='sleep'&&Date.now()-shownAt>700)hide()}   // its button pressed again closes it
     else showPanel(p.panel);
     return}
   idle();
@@ -538,6 +687,6 @@ if(params().prewarm){
   refresh();   // built and filled while hidden
   var done=false,go=function(){if(done)return;done=true;setTimeout(function(){if(!shown)hide()},150)};
   window.addEventListener('focus',go);setTimeout(go,12000);
-}else if(params().panel==='quick'||params().panel==='sleep'||params().panel==='switch'||params().panel==='network')showPanel(params().panel);
+}else if(PANELS.indexOf(params().panel)>=0)showPanel(params().panel);
 else show();
 </script></body></html>

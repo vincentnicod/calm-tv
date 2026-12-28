@@ -180,6 +180,7 @@ impl Simulator {
                     json!({"error": "confirm"})
                 });
             }
+            "/api/house" if body["open"] == true => return Some(json!({"ok": true})),
             "/api/quick" => {
                 let ok = body["open"] == "quick";
                 return Some(if ok {

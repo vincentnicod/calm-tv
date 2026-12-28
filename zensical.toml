@@ -24,6 +24,7 @@ nav = [
     { "The Input key" = "input-key.md" },
     { "Picture notifications" = "notifications.md" },
     { "Voice (optional)" = "voice.md" },
+    { "Home Assistant" = "home-assistant.md" },
     { "Debloat" = "debloat.md" },
     { "VPN" = "vpn.md" },
     { "The manager app" = "manager.md" },

@@ -7,6 +7,7 @@
 | Row | Function |
 |---|---|
 | Back to Calm TV | Only while LG's Home is showing for now (the launcher's **LG Home** button): puts the launcher back as Home without a restart. |
+| Home Assistant | Its address and token, a test of the connection, and the **At home** panel. See [Home Assistant](home-assistant.md). |
 | Phone remote | Pair a phone to control Calm over the private network or revoke access. See [Phone remote](security.md#phone-remote). |
 | Launcher, Service | Installed version; offers an update when the latest release is newer. |
 | The last update failed | Only after one that did: which, and why. The previous version is running. |

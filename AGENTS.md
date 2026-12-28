@@ -32,6 +32,7 @@ disk, and a reboot without the boot scripts brings LG's Home back.
 | The trial of the native Home on a TV: candidate, steps, undo, worksheet | `native/TRIAL.md`, `native/candidate.sh`, `native/trial/trial.sh`, `native/tests/trial.mjs`, `native/audit.py` |
 | What a build has passed, and whether it can be accepted | `native/accept.mjs`, `native/acceptance.json`, `native/verify.py` |
 | Named actions and Home Assistant scenes | `helper/actions.js`, `native/src/actions.rs`, `helper/answers.js` (haScenes, haRun) |
+| Home Assistant: the connection, the At home panel, what may be chosen | `helper/answers.js` (haCfg, haCall), `helper/house.js`, `picker/app/` (panel `house`), `helper/editorpage.js`, `manager/src/js/screens.js` (houseRows), `tools/house-check.mjs` |
 | The Network panel and the optional shortcuts on Switch | `helper/network.js`, `picker/app/` (panel `network`), `tools/switch-check.mjs` |
 | Quick settings (picture, sound, sleep timer, screen off) and remote buttons given to apps | `helper/quick.js`, `picker/app/` (panels `quick` and `sleep`), `helper/inputkey.js` (`/api/remap`), `scripts/appkey.sh` |
 | Home takeover at boot, rollback, undo | `scripts/10-calmtv-home` (log `/tmp/calmtv-boot.log`), `scripts/rescan-home.sh` (no sam restart), `scripts/after-sam.sh`, `scripts/stage-home.sh`, `scripts/undo-home.sh`, `scripts/bootstrap.sh`; tests in `tools/test/boot.test.js` |

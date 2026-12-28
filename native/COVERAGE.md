@@ -18,9 +18,11 @@ One row for each way into the native Home. All of it ran on a Mac with a made-up
 | Button `inputs` | The list of inputs | `POST /api/inputs` | "Could not read the inputs" | `inputs_match_classic` `a_late_or_second_reading_of_the_inputs_opens_nothing` keys |
 | Button `switch` | Classic's overlay over Home | `POST /api/switch/open` | "Switch is unavailable" | `the_overlay_takes_the_remote_and_gives_it_back` keys |
 | Button `quick` | Classic's panel over Home | `POST /api/quick` | "Quick settings are not available" | `the_quick_panel_opens_over_home_and_warns_before_the_tv_sleeps` `quick_settings_and_remote_buttons_match_classic` keys |
+| Button `house` | The At home panel over Home. Offered once something was chosen on a paired device | `POST /api/house` | "At home is not available" | `a_button_for_the_house_is_offered_once_something_was_chosen` `tools/house-check.mjs` |
 | Button `live`, the Guide button | The Live TV app, with the guide when asked | `POST /api/launch` | "Could not open Live TV". Switched off: no tile, and nothing starts | `live_tv_opens_in_its_own_app_unless_it_is_switched_off` `tests/live.mjs` |
 | Button `vpn` | On or off, or the menu to add a server | `/api/vpn` and the paths below it | "Could not change the VPN" | `the_vpn_matches_classic` `a_vpn_server_is_added_used_paused_and_removed` |
-| Button `actions` | The list of actions, the steps before a sensitive one | `/api/native/actions` | "Actions are not available" | `a_sensitive_action_shows_its_steps_and_a_preview_sends_nothing` `a_yes_counts_for_the_steps_that_were_on_the_screen` keys |
+| Button `actions` | The list of actions, the steps before one that asks | `/api/native/actions` | "Actions are not available" | `a_sensitive_action_shows_its_steps_and_a_preview_sends_nothing` `a_yes_counts_for_the_steps_that_were_on_the_screen` keys |
+| Button `act.<id>` | One named action: runs at once, or its steps and a question. Offered by name, hidden once the action was removed | `/api/native/actions` | "Could not run it" | `a_named_action_has_a_button_of_its_own` |
 | Button `dashboard` | The widgets | `/api/native/widgets` | Each widget says so itself | `every_way_out_of_the_dashboard_ends_on_home` `data_is_asked_only_for_the_widgets_of_an_open_dashboard` keys |
 | Button `lghome` | LG Home, Luma, Home Chooser | `POST /api/launch` | Through LG's own launcher | `another_home_can_be_reached_without_the_service` `visits_to_another_home_never_change_the_chosen_one` |
 | Button `poweroff` | A question first | `POST /api/power/off` | "Could not power off" | `toolbar_and_customise_match_classic` |
@@ -42,7 +44,7 @@ One row for each way into the native Home. All of it ran on a Mac with a made-up
 
 | What | Checked in | Tool |
 |---|---|---|
-| Overlap, cut text and contrast | 2386 views: Home, dock, grid, toolbar, menus, designs, Find, Remote buttons with a lesson and its result, System, Dashboard, Actions, weather, Status and copies and the idle screen in every design, most of them again with everything that is easier to see, and more languages and names | `tools/matrix.mjs` |
+| Overlap, cut text and contrast | 2602 views: Home, dock, grid, toolbar, menus, designs, Find, Remote buttons with a lesson and its result, System, Dashboard, Actions, weather, Status and copies and the idle screen in every design, most of them again with everything that is easier to see, and more languages and names | `tools/matrix.mjs` |
 | Repeat, likeness to Classic, readable text, reaction to keys | 21 cases, 4 views each | `tools/parity.py` |
 | Focus of the first and second dock item against Classic | 15 designs | `tools/designs.py` |
 | Languages against Classic | Six locales: short names on Lin, long ones on Calm. De-CH with long names on Paysage, Verre and Aurore | `tools/languages.py` |

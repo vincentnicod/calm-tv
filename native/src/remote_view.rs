@@ -184,6 +184,7 @@ fn badge(s: &Scene, p: &mut Painter, home: &Home, id: Option<&str>, r: Rect, ink
         let (key, bytes) = line_icon(match name {
             "network" => "settings",
             "screen" => "tv",
+            _ if name.starts_with("act.") => "check",
             _ => name,
         });
         return p.picture(&format!("line/{key}"), bytes, inside, Color::WHITE);

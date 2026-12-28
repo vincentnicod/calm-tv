@@ -313,6 +313,9 @@ function create(ctx) {
     return Object.assign(
       { items, current: active ? active.title : '', home: home.isHome(current) },
       config.options().switchMore === true ? { more: true } : {},
+      config.options().switchMore === true && ctx.feature && ctx.feature('house') && ctx.feature('house').available()
+        ? { house: true }
+        : {},
       phoneFlag()
     );
   }

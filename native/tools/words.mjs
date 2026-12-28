@@ -106,6 +106,13 @@ const own = {
   'Held': { fr: 'Appui long', de: 'Lang gedrückt', nl: 'Lang ingedrukt', es: 'Pulsación larga' },
   'Nothing': { fr: 'Rien', de: 'Nichts', nl: 'Niets', es: 'Nada' },
   'Network': { fr: 'Réseau', de: 'Netzwerk', nl: 'Netwerk', es: 'Red' },
+  'At home is not available': {
+    fr: 'À la maison n’est pas disponible',
+    de: 'Zuhause ist nicht verfügbar',
+    nl: 'Thuis is niet beschikbaar',
+    es: 'En casa no está disponible',
+  },
+  'At home': { fr: 'À la maison', de: 'Zuhause', nl: 'Thuis', es: 'En casa' },
   'Screen off, sound on': {
     fr: 'Écran éteint, son actif',
     de: 'Bildschirm aus, Ton an',
@@ -418,6 +425,8 @@ const own = {
     nl: 'Maak ze op een gekoppeld apparaat',
     es: 'Créalas en un dispositivo vinculado',
   },
+  'Action': { fr: 'Action', de: 'Aktion', nl: 'Actie', es: 'Acción' },
+  'Removed action': { fr: 'Action supprimée', de: 'Entfernte Aktion', nl: 'Verwijderde actie', es: 'Acción eliminada' },
   'Yes, run it': { fr: 'Oui, lancer', de: 'Ja, ausführen', nl: 'Ja, uitvoeren', es: 'Sí, ejecutar' },
   'It was changed. Look at it again': {
     fr: 'Elle a été modifiée. Vérifiez-la',

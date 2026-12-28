@@ -79,6 +79,10 @@ function draw() {
     $('sub').textContent = 'Choose the model that answers';
     return;
   }
+  if (view === 'house') {
+    $('sub').textContent = 'Home Assistant';
+    return;
+  }
   if (view === 'agents') {
     $('sub').textContent = 'Choose the Home Assistant agent';
     return;

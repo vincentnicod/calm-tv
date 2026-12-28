@@ -5,9 +5,12 @@
 //                                               changes nothing. ask: it asks first; chosen: its maker said so. `version` names exactly this
 //                                               definition: any change gives another one, and so does an id that was removed and made again
 //   POST /api/native/actions {id, confirmed, version}   carry it out, step by step, up to the first that fails: {ok, done} | {error, done, step}
+//   POST /api/native/actions {id, confirmed, version, leave: true}   the same from the panel over an app (picker/app): it hears {ok} when the
+//                                               action has begun, and closes. A failure opens the panel again
 // An action marked "ask" is refused with {error: 'confirm', action} until Home says that the viewer saw the steps and agreed (confirmed:
-// true). A new action asks, until its maker says otherwise. A scene, a script and the screen off always ask, whatever its maker said, and
-// need the version the viewer saw. A version that is no longer the kept one is refused for every action. `action` is what is kept now.
+// true). An action asks unless its maker said otherwise, and then none of its steps does. One that asks and has a scene, a script or the
+// screen off needs the version the viewer saw. A version that is no longer the kept one is refused for every action. `action` is what is
+// kept now. On a button of the remote (presses.js, '__act.<id>') one that asks opens the panel with its steps, over whatever is on.
 // When Home closes the connection, the step that has begun is the last one. Home only does that when it gives up waiting or ends: an app
 // opened by a step does not make it.
 //   steps: {do: 'ha', id: 'scene.x' | 'script.x', name}   {do: 'picture' | 'sound' | 'sleep', value}   {do: 'screen'}   {do: 'app', id, name}
@@ -19,7 +22,9 @@ const P = require('./paths'),
   web = require('./web');
 const FILE = () => path.join(P.NATIVE, 'actions.json');
 const MOST = 20,
-  STEPS = 6;
+  STEPS = 6,
+  CLOSING = 1500, // the panel is gone after this long
+  HELD = 700; // two presses closer than this are one
 const ENTITY = /^(?:scene|script)\.[a-z0-9_]{1,120}$/,
   APP = /^[\w.\-]{1,120}$/,
   VALUE = /^[\w.\-]{1,40}$/,
@@ -61,6 +66,7 @@ const version = (a, made) =>
 
 function create(ctx) {
   const answers = ctx.answers || require('./answers');
+  const now = ctx.now || Date.now;
   let running = false;
   // what is in the file; change: to be kept again (store.js). And the actions in it that this version knows
   const file = change => store.read(FILE(), Array.isArray, change) || [];
@@ -76,8 +82,7 @@ function create(ctx) {
     id: a.id,
     version: version(a, a.made || ''),
     name: a.name,
-    ask: a.ask || sensitive(a),
-    chosen: a.ask,
+    ask: a.ask,
     steps: a.steps,
   });
   const list = () => {
@@ -158,12 +163,17 @@ function create(ctx) {
     if (s.do === 'screen') return ctx.feature('quick').screenOff();
     return ctx.feature('quick').set(s.do, s.value);
   }
-  async function run(b, gone) {
-    const a = list().find(x => x.id === b.id);
+  // why it cannot be run now, or null
+  function refusal(a, b) {
     if (!a) return { error: 'gone' };
-    const other = typeof b.version === 'string' ? b.version !== a.version : sensitive(a);
+    const other = typeof b.version === 'string' ? b.version !== a.version : a.ask && sensitive(a);
     if (other || (a.ask && b.confirmed !== true)) return { error: 'confirm', action: a };
-    if (running) return { error: 'busy' };
+    return running ? { error: 'busy' } : null;
+  }
+  async function run(b, gone) {
+    const a = list().find(x => x.id === b.id),
+      no = refusal(a, b);
+    if (no) return no;
     running = true;
     let done = 0;
     try {
@@ -179,15 +189,48 @@ function create(ctx) {
     console.log('action: ' + done + (done === 1 ? ' step' : ' steps') + ' done' + (all ? '' : ', then Home was gone'));
     return all ? { ok: true, done } : { error: 'stopped', done };
   }
+  // the panel over what is on: the steps and the question, or what went wrong
+  const show = (id, more) => ctx.feature('quick').open('act', Object.assign({ act: id }, more));
+  // begun without anybody waiting for its end. A step can open an app over the panel, which would look like somebody who left
+  function leave(b) {
+    const no = refusal(
+      list().find(x => x.id === b.id),
+      b
+    );
+    if (no) return no;
+    const from = Date.now();
+    run(b, () => false)
+      .then(async r => {
+        if (!r.error) return;
+        await new Promise(go => setTimeout(go, Math.max(0, CLOSING - (Date.now() - from)))); // the panel may still be closing
+        await show(b.id, { step: r.done + 1 });
+      })
+      .catch(e => console.error('action: ' + e.message));
+    return { ok: true };
+  }
+  // a button of the remote. While it is held it comes again and again: that is one press
+  let last = { id: '', at: 0 };
+  async function press(id) {
+    const again = last.id === id && now() - last.at < HELD;
+    last = { id, at: now() };
+    if (again) return;
+    const a = list().find(x => x.id === id);
+    if (!a || a.ask) return show(id);
+    const r = leave({ id, version: a.version });
+    if (r.error) return show(id, { busy: true });
+  }
+  // for the lists of what a button can do
+  const names = () => list().map(a => ({ id: a.id, name: a.name }));
   async function handle(req, res, u, body) {
     if (req.method === 'GET') return web.json(res, { actions: list() });
     if (req.method !== 'POST') return web.notFound(res);
     let closed = false;
     if (res.once) res.once('close', () => (closed = true));
-    const r = await run((await body(req)) || {}, () => closed);
+    const b = (await body(req)) || {},
+      r = b.leave === true ? leave(b) : await run(b, () => closed);
     web.json(res, r, r.error === 'gone' ? 404 : 200);
   }
-  return { name: 'actions', paths: ['/api/native/actions'], handle, list, set, drop, offers };
+  return { name: 'actions', paths: ['/api/native/actions'], handle, list, names, press, set, drop, offers };
 }
 
 module.exports = { create, checked };

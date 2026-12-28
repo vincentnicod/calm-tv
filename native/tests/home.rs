@@ -1717,7 +1717,7 @@ fn a_sensitive_action_shows_its_steps_and_a_preview_sends_nothing() {
         {"id": "a1", "version": "v1", "name": "Night", "ask": true, "steps": [
             {"do": "ha", "id": "script.lock", "name": "Lock"}, {"do": "sound", "value": "aiSoundPlus"}]},
         {"id": "a2", "version": "v2", "name": "Quiet", "ask": false, "steps": [{"do": "sleep", "value": "30"}]},
-        {"id": "a4", "name": "Dark", "ask": false, "steps": [{"do": "screen"}]},
+        {"id": "a4", "name": "Dark", "ask": true, "steps": [{"do": "screen"}]},
         {"id": "a3", "name": "Newer", "ask": false, "steps": [{"do": "unheard of"}]}]});
     r.home.answer(token, Some(&list), r.now);
     assert_eq!(
@@ -1769,7 +1769,7 @@ fn a_sensitive_action_shows_its_steps_and_a_preview_sends_nothing() {
     let failed = serde_json::json!({"error": "step", "done": 0});
     r.home.answer(token, Some(&failed), r.now);
 
-    // The screen off asks although its maker said no, also with a service that gives no version.
+    // Also with a service that gives no version.
     let press = |r: &mut Remote, id: &str| {
         let press = calm_home::actions::Do::Press(id.into());
         r.home.run(Command::Act(press), r.now);

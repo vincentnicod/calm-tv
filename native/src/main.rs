@@ -481,6 +481,13 @@ fn run(options: &Options, sdl: &sdl2::Sdl, painter: &mut Painter) -> Result<(), 
         home.looked_at(Some("somebody"), 0);
     }
     home.has_guest |= !ARM && options.on("--guest");
+    home.has_house |= !ARM && options.on("--house");
+    // Named actions of two lengths for the lists of buttons.
+    if !ARM && options.on("--named") {
+        let name = |id: &str, name: &str| (id.to_owned(), name.to_owned());
+        let long = "Everything off before we go to bed tonight";
+        home.named = Some(vec![name("a1", "Movie night"), name("a2", long)]);
+    }
     behind.settle(&mut home, 0)?;
     if options.on("--shot") {
         behind.rest(&mut home, 1)?;

@@ -1,3 +1,10 @@
+aurore-action-button aurore-house-button easier-aurore-action-button easier-aurore-house-button
+  bar, focus: Personnaliser
+  clock: 19:42 | MARDI 22 DÉCEMBRE
+  dock: Stream TV
+aurore-action-list bloom-action-list calm-action-list classic-action-list compact-action-list easier-bloom-action-list easier-calm-action-list easier-compact-action-list easier-fr-FR-lin-action-list easier-horizon-action-list easier-large-action-list easier-lin-action-list easier-midnight-action-list easier-oled-action-list easier-original-action-list easier-still-action-list easier-warm-action-list editorial-action-list fr-FR-classic-action-list fr-FR-lin-action-list horizon-action-list large-action-list lin-action-list midnight-action-list oled-action-list original-action-list still-action-list verre-action-list warm-action-list
+  menu, focus: Action | Everything off before we go to bed tonight
+  menu: Action | Ajouter un bouton | LG Home | Live TV | Movie night | Réglages rapides | Une app... | VPN | Éteindre
 aurore-actions bloom-actions calm-actions classic-actions compact-actions easier-aurore-actions easier-bloom-actions easier-calm-actions easier-classic-actions easier-compact-actions easier-editorial-actions easier-fr-FR-classic-actions easier-fr-FR-lin-actions easier-horizon-actions easier-large-actions easier-lin-actions easier-midnight-actions easier-oled-actions easier-original-actions easier-still-actions easier-verre-actions easier-warm-actions editorial-actions fr-FR-classic-actions fr-FR-lin-actions horizon-actions large-actions lin-actions midnight-actions oled-actions original-actions still-actions verre-actions warm-actions
   menu, focus: Annuler
   menu, off: 1. Scène | 120 min | 2. Image | 3. Arrêt programmé | 4. Ouvrir | Example Films | Example scene | film maker
@@ -45,6 +52,9 @@ aurore-home easier-aurore-home seven-aurore-fr-FR
   clock: 19:42 | MARDI 22 DÉCEMBRE
   dock, focus: YouTube
   dock: Stream TV
+aurore-house bloom-house calm-house classic-house compact-house easier-aurore-house easier-bloom-house easier-calm-house easier-classic-house easier-compact-house easier-editorial-house easier-fr-FR-classic-house easier-fr-FR-lin-house easier-horizon-house easier-large-house easier-lin-house easier-midnight-house easier-oled-house easier-original-house easier-still-house easier-verre-house easier-warm-house editorial-house fr-FR-classic-house fr-FR-lin-house horizon-house large-house lin-house midnight-house oled-house original-house still-house verre-house warm-house
+  menu, focus: À la maison
+  menu: Ajouter un bouton | LG Home | Live TV | Paramètres | Réglages rapides | Une app... | VPN | Éteindre
 aurore-idle aurore-later easier-aurore-idle easier-editorial-idle editorial-idle editorial-later
   dim: not measured
   clock: 19:42 | MARDI 22 DÉCEMBRE
@@ -109,6 +119,10 @@ aurore-weather easier-aurore-weather
   clock: 19:42 | MARDI 22 DÉCEMBRE · 12° PLUIE
   dock, focus: YouTube
   dock: Stream TV
+bloom-action-button bloom-house-button easier-bloom-action-button easier-bloom-house-button
+  bar, focus: Personnaliser
+  clock: 19:42 | mardi 22 décembre
+  dock: HDMI 3 | IPTV | Live TV | Stream TV | Stream TV | YouTube
 bloom-bar easier-bloom-bar
   bar, focus: Basculer
   clock: 19:42 | mardi 22 décembre
@@ -183,6 +197,11 @@ bloom-weather easier-bloom-weather
   clock: 19:42 | mardi 22 décembre · 12° pluie
   dock, focus: YouTube
   dock: HDMI 3 | IPTV | Live TV | Stream TV | Stream TV
+calm-action-button calm-house-button easier-calm-action-button easier-calm-house-button
+  bar, focus: Personnaliser
+  clock: 19:42 | mardi 22 décembre
+  dock: HDMI 3 | Live TV | Stream | Stream TV | TV | YouTube
+  hint: Toutes les apps
 calm-bar easier-calm-bar
   bar, focus: Basculer
   clock: 19:42 | mardi 22 décembre
@@ -274,6 +293,11 @@ calm-weather easier-calm-weather
   dock, focus: YouTube
   dock: HDMI 3 | Live TV | Stream | Stream TV | TV
   hint: Toutes les apps
+classic-action-button easier-classic-action-button easier-fr-FR-classic-action-button fr-FR-classic-action-button
+  bar, focus: Personnaliser
+  bar: Basculer | Entrées | Movie night | Paramètres | Rechercher | Réglages rapides
+  clock: 19:42 | mardi 22 décembre
+  dock: Stream TV
 classic-bar easier-classic-bar easier-fr-FR-classic-bar fr-FR-classic-bar
   bar, focus: Basculer
   bar: Entrées | Paramètres | Personnaliser | Rechercher | Réglages rapides
@@ -300,6 +324,11 @@ classic-home easier-classic-home easier-fr-FR-classic-home fr-FR-classic-home
   bar: Basculer | Entrées | Paramètres | Personnaliser | Rechercher | Réglages rapides
   clock: 19:42 | mardi 22 décembre
   dock, focus: YouTube
+  dock: Stream TV
+classic-house-button easier-classic-house-button easier-fr-FR-classic-house-button fr-FR-classic-house-button
+  bar, focus: Personnaliser
+  bar: Basculer | Entrées | Paramètres | Rechercher | Réglages rapides | À la maison
+  clock: 19:42 | mardi 22 décembre
   dock: Stream TV
 classic-inputs easier-classic-inputs
   bar: Basculer | Entrées | Paramètres | Personnaliser | Rechercher | Réglages rapides
@@ -367,6 +396,13 @@ classic-weather easier-classic-weather fr-FR-classic-weather
   clock: 19:42 | mardi 22 décembre · 12° pluie
   dock, focus: YouTube
   dock: Stream TV
+compact-action-button easier-compact-action-button
+  bar, focus: Personnaliser
+  bar: Basculer | Entrées | Movie night | Paramètres | Rechercher | Réglages rapides
+  clock: 19:42 | mardi 22 décembre
+  dock: Stream TV
+  grid: News
+  title: Personnaliser
 compact-bar easier-compact-bar easier-large-bar easier-midnight-bar easier-oled-bar easier-original-bar easier-still-bar easier-warm-bar large-bar midnight-bar oled-bar original-bar still-bar warm-bar
   bar, focus: Basculer
   bar: Entrées | Paramètres | Personnaliser | Rechercher | Réglages rapides
@@ -401,6 +437,13 @@ compact-home easier-compact-home easier-large-home easier-midnight-home easier-o
   dock: Stream TV
   grid: News
   title: YouTube
+compact-house-button easier-compact-house-button
+  bar, focus: Personnaliser
+  bar: Basculer | Entrées | Paramètres | Rechercher | Réglages rapides | À la maison
+  clock: 19:42 | mardi 22 décembre
+  dock: Stream TV
+  grid: News
+  title: Personnaliser
 compact-inputs easier-compact-inputs easier-large-inputs easier-midnight-inputs easier-oled-inputs easier-original-inputs easier-still-inputs easier-warm-inputs large-inputs
   bar: Basculer | Entrées | Paramètres | Personnaliser | Rechercher | Réglages rapides
   clock: 19:42 | mardi 22 décembre
@@ -486,6 +529,14 @@ compact-weather easier-compact-weather easier-large-weather easier-midnight-weat
   dock: Stream TV
   grid: News
   title: YouTube
+de-DE-classic-action-button easier-de-DE-classic-action-button
+  bar, focus: Anpassen
+  bar: Eingänge | Einstellungen | Movie night | Schnelleinstellungen | Suchen | Wechseln
+  clock: 19:42 | Dienstag, 22. Dezember
+  dock: Stream TV
+de-DE-classic-action-list de-DE-lin-action-list easier-de-DE-lin-action-list
+  menu, focus: Aktion | Everything off before we go to bed tonight
+  menu: Aktion | Ausschalten | Eine App... | LG Home | Live TV | Movie night | Schaltfläche hinzufügen | Schnelleinstellungen | VPN
 de-DE-classic-actions de-DE-lin-actions easier-de-DE-classic-actions easier-de-DE-lin-actions
   menu, focus: Abbrechen
   menu, off: 1. Szene | 120 min | 2. Bild | 3. Sleep-Timer | 4. Öffnen | Example Films | Example scene | film maker
@@ -535,6 +586,14 @@ de-DE-classic-home easier-de-DE-classic-home
   clock: 19:42 | Dienstag, 22. Dezember
   dock, focus: YouTube
   dock: Stream TV
+de-DE-classic-house de-DE-lin-house easier-de-DE-classic-house easier-de-DE-lin-house
+  menu, focus: Zuhause
+  menu: Ausschalten | Eine App... | Einstellungen | LG Home | Live TV | Schaltfläche hinzufügen | Schnelleinstellungen | VPN
+de-DE-classic-house-button easier-de-DE-classic-house-button
+  bar, focus: Anpassen
+  bar: Eingänge | Einstellungen | Schnelleinstellungen | Suchen | Wechseln | Zuhause
+  clock: 19:42 | Dienstag, 22. Dezember
+  dock: Stream TV
 de-DE-classic-idle de-DE-classic-later
   dim: not measured
   clock: 19:42 | Dienstag, 22. Dezember
@@ -578,6 +637,12 @@ de-DE-classic-weather
   clock: 19:42 | Dienstag, 22. Dezember · 12° regen
   dock, focus: YouTube
   dock: Stream TV
+de-DE-lin-action-button easier-de-DE-lin-action-button
+  bar, focus: Anpassen
+  bar: Eingänge | Einstellungen | Movie night | Schnelleinstellungen | Suchen | Wechseln
+  clock: 19:42 | Dienstag, 22. Dezember
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: Alle Apps
 de-DE-lin-bar easier-de-DE-lin-bar
   bar, focus: Wechseln
   bar: Anpassen | Eingänge | Einstellungen | Schnelleinstellungen | Suchen
@@ -598,6 +663,12 @@ de-DE-lin-home easier-de-DE-lin-home
   dock, focus: YouTube
   dock: HDMI 3 | Live TV | Stream TV | Stream TV
   hint: Alle Apps
+de-DE-lin-house-button easier-de-DE-lin-house-button
+  bar, focus: Anpassen
+  bar: Eingänge | Einstellungen | Schnelleinstellungen | Suchen | Wechseln | Zuhause
+  clock: 19:42 | Dienstag, 22. Dezember
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: Alle Apps
 de-DE-lin-row
   page: ANPASSEN | Die App-Tasten (Netflix, Prime Video…) bieten | Eingang. Sie wirkt überall, nicht nur hier. | Fernbedienungstasten | Gib eine Taste der Fernbedienung einer App oder einem | Taste anlernen... | sich an
 de-DE-lin-styles easier-de-DE-lin-styles
@@ -616,6 +687,9 @@ de-DE-lin-weather
   dock, focus: YouTube
   dock: HDMI 3 | Live TV | Stream TV | Stream TV
   hint: Alle Apps
+easier-aurore-action-list easier-classic-action-list easier-editorial-action-list easier-fr-FR-classic-action-list easier-verre-action-list
+  menu, focus: Action | Everything off before we go to bed | tonight
+  menu: Action | Ajouter un bouton | LG Home | Live TV | Movie night | Réglages rapides | Une app... | VPN | Éteindre
 easier-aurore-board easier-editorial-board easier-large-board easier-list-fr-FR-large-board easier-verre-board
   page: 13:42 | 18:42 | 19:17 | 19:42 | Aujourd’hui | Couvert · 1° / 6° | Heures du monde | Horloge | Jeudi | Lever et coucher du soleil | Londres | Mercredi | Mercredi 03:42 | Météo | Neige · -3° / 1° | New York | OK pour choisir une | OK pour choisir une | Pluie · 2° / 5° | Prévisions | Tokyo | Widgets | mardi 22 décembre | ville | ville
 easier-aurore-dashboard easier-editorial-dashboard easier-large-dashboard easier-verre-dashboard
@@ -811,6 +885,9 @@ easier-compact-row
   page: Attribuer une touche... | Attribuez une touche de la télécommande à une app | Les touches des apps (Netflix, Prime | PERSONNALISER | Touches de la | Video…) sont tout indiquées | ou à une entrée. Elle fonctionne partout, pas | seulement ici. | télécommande
 easier-compact-tried editorial-tried
   page: Accueil | CET APPUI MÈNE À | Comme si c’était ouvert | Entrées | Les touches des apps (Netflix, Prime | Retour met fin à l’essai, tout comme une minute sans appui. | Rien ne s’ouvre. L’essai prévoit seulement ce qui est réglé : il ne | Réglages rapides | Terminer l’essai | Touche 1 | Touche 1 · Deux appuis · Règle : Partout | Video…) sont tout indiquées | peut vérifier ni l’autre appareil, ni si une app s’ouvrira.
+easier-de-DE-classic-action-list
+  menu, focus: Aktion | Everything off before we go to bed | tonight
+  menu: Aktion | Ausschalten | Eine App... | LG Home | Live TV | Movie night | Schaltfläche hinzufügen | Schnelleinstellungen | VPN
 easier-de-DE-classic-dashboard easier-de-DE-lin-dashboard
   page: 19:42 | Dienstag, 22. Dezember | OK, um eine Stadt zu | OK, um eine Stadt zu | Sonnenauf- und -untergang | Uhr | Wetter | Widgets | wählen | wählen
 easier-de-DE-classic-lesson
@@ -853,6 +930,12 @@ easier-de-DE-lin-taught
   page: Die App-Tasten (Netflix, Prime Video…) | Die Taste öffnet jetzt YouTube. | Fertig | bieten sich an
 easier-de-DE-lin-tried
   page: Als wäre das geöffnet | Ausprobieren beenden | DIESER TASTENDRUCK FÜHRT ZU | Die App-Tasten (Netflix, Prime Video…) | Eingänge | Home | Nichts wird geöffnet. Das sagt nur voraus, was eingestellt | Schnelleinstellungen | Taste 1 | Taste 1 · Zweimal gedrückt · Regel: Überall | Tastendruck. | Zurück beendet den Test, ebenso eine Minute ohne | bieten sich an | ist: Ob das andere Gerät reagiert oder eine App startet, | lässt sich hier nicht prüfen.
+easier-editorial-action-button editorial-action-button
+  bar, focus: PERSONNALISER
+  bar: BASCULER | ENTRÉES | MOVIE NIGHT | PARAMÈTRES | RECHERCHER | RÉGLAGES RAPIDES
+  clock: 19:42 | MARDI 22 DÉCEMBRE
+  dock: 1 | 2 | 3 | 4 | HDMI 3 | Live TV | Stream TV | YouTube
+  hint: TOUTES LES APPS
 easier-editorial-bar editorial-bar
   bar, focus: BASCULER
   bar: ENTRÉES | PARAMÈTRES | PERSONNALISER | RECHERCHER | RÉGLAGES RAPIDES
@@ -905,6 +988,12 @@ easier-editorial-home editorial-home
   dock, focus: 1 | YouTube
   dock: 2 | 3 | 4 | HDMI 3 | Live TV | Stream TV
   hint: TOUTES LES APPS
+easier-editorial-house-button editorial-house-button
+  bar, focus: PERSONNALISER
+  bar: BASCULER | ENTRÉES | PARAMÈTRES | RECHERCHER | RÉGLAGES RAPIDES | À LA MAISON
+  clock: 19:42 | MARDI 22 DÉCEMBRE
+  dock: 1 | 2 | 3 | 4 | HDMI 3 | Live TV | Stream TV | YouTube
+  hint: TOUTES LES APPS
 easier-editorial-inputs
   bar: BASCULER | ENTRÉES | PARAMÈTRES | PERSONNALISER | RECHERCHER | RÉGLAGES RAPIDES
   clock: 19:42 | MARDI 22 DÉCEMBRE
@@ -940,6 +1029,14 @@ easier-editorial-weather editorial-weather
   dock, focus: 1 | YouTube
   dock: 2 | 3 | 4 | HDMI 3 | Live TV | Stream TV
   hint: TOUTES LES APPS
+easier-en-GB-classic-action-button en-GB-classic-action-button
+  bar, focus: Customise
+  bar: Find | Inputs | Movie night | Quick settings | Settings | Switch
+  clock: 19:42 | Tuesday 22 December
+  dock: Stream TV
+easier-en-GB-classic-action-list easier-en-US-classic-action-list
+  menu, focus: Action | Everything off before we go to bed | tonight
+  menu: Action | Add a button | An app... | LG Home | Live TV | Movie night | Power off | Quick settings | VPN
 easier-en-GB-classic-actions easier-en-GB-lin-actions easier-en-US-classic-actions easier-en-US-lin-actions en-GB-classic-actions en-GB-lin-actions en-US-classic-actions en-US-lin-actions
   menu, focus: Cancel
   menu, off: 1. Scene | 120 min | 2. Picture | 3. Sleep timer | 4. Open | Example Films | Example scene | film maker
@@ -989,6 +1086,14 @@ easier-en-GB-classic-home en-GB-classic-home
   clock: 19:42 | Tuesday 22 December
   dock, focus: YouTube
   dock: Stream TV
+easier-en-GB-classic-house easier-en-GB-lin-house easier-en-US-classic-house easier-en-US-lin-house en-GB-classic-house en-GB-lin-house en-US-classic-house en-US-lin-house
+  menu, focus: At home
+  menu: Add a button | An app... | LG Home | Live TV | Power off | Quick settings | Settings | VPN
+easier-en-GB-classic-house-button en-GB-classic-house-button
+  bar, focus: Customise
+  bar: At home | Find | Inputs | Quick settings | Settings | Switch
+  clock: 19:42 | Tuesday 22 December
+  dock: Stream TV
 easier-en-GB-classic-lesson easier-en-US-classic-lesson
   page: Cancel | It will open YouTube. | Press the button | The app buttons (Netflix, Prime | The first time, LG still does its own thing: then come back | Video...) are the obvious ones to give | to Home.
 easier-en-GB-classic-list
@@ -1027,6 +1132,15 @@ easier-en-GB-classic-taught easier-en-US-classic-taught
   page: Done | The app buttons (Netflix, Prime | The button now opens YouTube. | Video...) are the obvious ones to give
 easier-en-GB-classic-tried easier-en-US-classic-tried
   page: As if this were open | Back ends the test, and so does a minute without a press. | Button 1 | Button 1 · Pressed twice · Rule: Everywhere | Home | Inputs | Nothing opens. This only predicts what is set: it cannot | Quick settings | Stop trying | THIS PRESS LEADS TO | The app buttons (Netflix, Prime | Video...) are the obvious ones to give | check the other device, or whether an app will open.
+easier-en-GB-lin-action-button en-GB-lin-action-button
+  bar, focus: Customise
+  bar: Find | Inputs | Movie night | Quick settings | Settings | Switch
+  clock: 19:42 | Tuesday 22 December
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: All apps
+easier-en-GB-lin-action-list easier-en-US-lin-action-list en-GB-classic-action-list en-GB-lin-action-list en-US-classic-action-list en-US-lin-action-list
+  menu, focus: Action | Everything off before we go to bed tonight
+  menu: Action | Add a button | An app... | LG Home | Live TV | Movie night | Power off | Quick settings | VPN
 easier-en-GB-lin-bar en-GB-lin-bar
   bar, focus: Switch
   bar: Customise | Find | Inputs | Quick settings | Settings
@@ -1053,6 +1167,12 @@ easier-en-GB-lin-home en-GB-lin-home
   dock, focus: YouTube
   dock: HDMI 3 | Live TV | Stream TV | Stream TV
   hint: All apps
+easier-en-GB-lin-house-button en-GB-lin-house-button
+  bar, focus: Customise
+  bar: At home | Find | Inputs | Quick settings | Settings | Switch
+  clock: 19:42 | Tuesday 22 December
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: All apps
 easier-en-GB-lin-lesson easier-en-US-lin-lesson
   page: Cancel | It will open YouTube. | Press the button | The app buttons (Netflix, Prime Video...) | The first time, LG still does its own thing: then come back | are the obvious ones to give | to Home.
 easier-en-GB-lin-list
@@ -1077,6 +1197,11 @@ easier-en-GB-lin-taught easier-en-US-lin-taught
   page: Done | The app buttons (Netflix, Prime Video...) | The button now opens YouTube. | are the obvious ones to give
 easier-en-GB-lin-tried easier-en-US-lin-tried
   page: As if this were open | Back ends the test, and so does a minute without a press. | Button 1 | Button 1 · Pressed twice · Rule: Everywhere | Home | Inputs | Nothing opens. This only predicts what is set: it cannot | Quick settings | Stop trying | THIS PRESS LEADS TO | The app buttons (Netflix, Prime Video...) | are the obvious ones to give | check the other device, or whether an app will open.
+easier-en-US-classic-action-button en-US-classic-action-button
+  bar, focus: Customize
+  bar: Find | Inputs | Movie night | Quick settings | Settings | Switch
+  clock: 7:42 PM | Tuesday, December 22
+  dock: Stream TV
 easier-en-US-classic-back easier-en-US-lin-back en-US-classic-back en-US-lin-back
   menu, focus: Cancel
   menu, off: Your current settings are kept as a copy
@@ -1117,6 +1242,11 @@ easier-en-US-classic-home en-US-classic-home
   clock: 7:42 PM | Tuesday, December 22
   dock, focus: YouTube
   dock: Stream TV
+easier-en-US-classic-house-button en-US-classic-house-button
+  bar, focus: Customize
+  bar: At home | Find | Inputs | Quick settings | Settings | Switch
+  clock: 7:42 PM | Tuesday, December 22
+  dock: Stream TV
 easier-en-US-classic-list
   bar: Customize | Find | Inputs | Quick settings | Settings | Switch
   clock: 7:42 PM | Tuesday, December 22
@@ -1136,6 +1266,12 @@ easier-en-US-classic-styles en-US-classic-styles
   dock: Stream TV
   menu, focus: Paysage
   menu: Aurore | Bloom | Calm | Lin | Original | Style | Verre | Éditorial
+easier-en-US-lin-action-button en-US-lin-action-button
+  bar, focus: Customize
+  bar: Find | Inputs | Movie night | Quick settings | Settings | Switch
+  clock: 7:42 PM | Tuesday, December 22
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: All apps
 easier-en-US-lin-bar en-US-lin-bar
   bar, focus: Switch
   bar: Customize | Find | Inputs | Quick settings | Settings
@@ -1162,6 +1298,12 @@ easier-en-US-lin-home en-US-lin-home
   dock, focus: YouTube
   dock: HDMI 3 | Live TV | Stream TV | Stream TV
   hint: All apps
+easier-en-US-lin-house-button en-US-lin-house-button
+  bar, focus: Customize
+  bar: At home | Find | Inputs | Quick settings | Settings | Switch
+  clock: 7:42 PM | Tuesday, December 22
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: All apps
 easier-en-US-lin-list
   bar: Customize | Find | Inputs | Quick settings | Settings | Switch
   clock: 7:42 PM | Tuesday, December 22
@@ -1183,6 +1325,14 @@ easier-en-US-lin-styles en-US-lin-styles
   hint: All apps
   menu, focus: Lin
   menu: Aurore | Bloom | Calm | Original | Paysage | Style | Verre | Éditorial
+easier-es-ES-classic-action-button es-ES-classic-action-button
+  bar, focus: Personalizar
+  bar: Ajustes | Ajustes rápidos | Buscar | Cambiar | Entradas | Movie night
+  clock: 19:42 | martes, 22 de diciembre
+  dock: Stream TV
+easier-es-ES-classic-action-list
+  menu, focus: Acción | Everything off before we go to bed | tonight
+  menu: Acción | Ajustes rápidos | Apagar | Añadir un botón | LG Home | Live TV | Movie night | Una app... | VPN
 easier-es-ES-classic-actions easier-es-ES-lin-actions es-ES-classic-actions es-ES-lin-actions
   menu, focus: Cancelar
   menu, off: 1. Escena | 120 min | 2. Imagen | 3. Temporizador | 4. Abrir | Example Films | Example scene | film maker
@@ -1232,6 +1382,14 @@ easier-es-ES-classic-home es-ES-classic-home
   clock: 19:42 | martes, 22 de diciembre
   dock, focus: YouTube
   dock: Stream TV
+easier-es-ES-classic-house easier-es-ES-lin-house es-ES-classic-house es-ES-lin-house
+  menu, focus: En casa
+  menu: Ajustes | Ajustes rápidos | Apagar | Añadir un botón | LG Home | Live TV | Una app... | VPN
+easier-es-ES-classic-house-button es-ES-classic-house-button
+  bar, focus: Personalizar
+  bar: Ajustes | Ajustes rápidos | Buscar | Cambiar | En casa | Entradas
+  clock: 19:42 | martes, 22 de diciembre
+  dock: Stream TV
 easier-es-ES-classic-lesson easier-es-ES-lin-lesson
   page: Abrirá YouTube. | Cancelar | La primera vez, LG hace aún lo suyo: luego vuelve a Inicio. | Los botones de apps (Netflix, Prime | Pulsa el botón | Video…) son los indicados
 easier-es-ES-classic-list
@@ -1270,6 +1428,15 @@ easier-es-ES-classic-taught easier-es-ES-lin-taught
   page: El botón ahora abre YouTube. | Listo | Los botones de apps (Netflix, Prime | Video…) son los indicados
 easier-es-ES-classic-tried easier-es-ES-lin-tried
   page: Ajustes rápidos | Atrás termina la prueba, igual que un minuto sin pulsar | Botón 1 | Botón 1 · Dos pulsaciones · Regla: En todas | Como si estuviera abierto | ESTA PULSACIÓN LLEVA A | Entradas | Inicio | Los botones de apps (Netflix, Prime | No se abre nada. Solo predice lo que está configurado: no | Terminar la prueba | Video…) son los indicados | abrirá. | nada. | partes | puede comprobar el otro dispositivo ni si una app se
+easier-es-ES-lin-action-button es-ES-lin-action-button
+  bar, focus: Personalizar
+  bar: Ajustes | Ajustes rápidos | Buscar | Cambiar | Entradas | Movie night
+  clock: 19:42 | martes, 22 de diciembre
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: Todas las apps
+easier-es-ES-lin-action-list es-ES-classic-action-list es-ES-lin-action-list
+  menu, focus: Acción | Everything off before we go to bed tonight
+  menu: Acción | Ajustes rápidos | Apagar | Añadir un botón | LG Home | Live TV | Movie night | Una app... | VPN
 easier-es-ES-lin-bar es-ES-lin-bar
   bar, focus: Cambiar
   bar: Ajustes | Ajustes rápidos | Buscar | Entradas | Personalizar
@@ -1296,6 +1463,12 @@ easier-es-ES-lin-home es-ES-lin-home
   dock, focus: YouTube
   dock: HDMI 3 | Live TV | Stream TV | Stream TV
   hint: Todas las apps
+easier-es-ES-lin-house-button es-ES-lin-house-button
+  bar, focus: Personalizar
+  bar: Ajustes | Ajustes rápidos | Buscar | Cambiar | En casa | Entradas
+  clock: 19:42 | martes, 22 de diciembre
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: Todas las apps
 easier-es-ES-lin-list
   bar: Ajustes | Ajustes rápidos | Buscar | Cambiar | Entradas | Personalizar
   clock: 19:42 | martes, 22 de diciembre
@@ -1312,6 +1485,12 @@ easier-es-ES-lin-styles es-ES-lin-styles
   hint: Todas las apps
   menu, focus: Lin
   menu: Aurore | Bloom | Calm | Estilo | Original | Paysage | Verre | Éditorial
+easier-fr-FR-lin-action-button easier-lin-action-button fr-FR-lin-action-button lin-action-button
+  bar, focus: Personnaliser
+  bar: Basculer | Entrées | Movie night | Paramètres | Rechercher | Réglages rapides
+  clock: 19:42 | mardi 22 décembre
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: Toutes les apps
 easier-fr-FR-lin-bar easier-lin-bar fr-FR-lin-bar lin-bar
   bar, focus: Basculer
   bar: Entrées | Paramètres | Personnaliser | Rechercher | Réglages rapides
@@ -1338,6 +1517,12 @@ easier-fr-FR-lin-home easier-lin-home fr-FR-lin-home lin-home
   dock, focus: YouTube
   dock: HDMI 3 | Live TV | Stream TV | Stream TV
   hint: Toutes les apps
+easier-fr-FR-lin-house-button easier-lin-house-button fr-FR-lin-house-button lin-house-button
+  bar, focus: Personnaliser
+  bar: Basculer | Entrées | Paramètres | Rechercher | Réglages rapides | À la maison
+  clock: 19:42 | mardi 22 décembre
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: Toutes les apps
 easier-fr-FR-lin-list easier-lin-list lin-list-contrast
   bar: Basculer | Entrées | Paramètres | Personnaliser | Rechercher | Réglages rapides
   clock: 19:42 | mardi 22 décembre
@@ -1354,6 +1539,10 @@ easier-fr-FR-lin-styles easier-lin-styles fr-FR-lin-styles lin-styles
   hint: Toutes les apps
   menu, focus: Lin
   menu: Aurore | Bloom | Calm | Original | Paysage | Style | Verre | Éditorial
+easier-horizon-action-button easier-horizon-house-button horizon-action-button horizon-house-button
+  bar, focus: Personnaliser
+  clock: 19:42 | mardi 22 décembre
+  dock: HDMI 3 | IPTV | Live TV | Stream | Stream TV | TV | YouTube
 easier-horizon-bar horizon-bar
   bar, focus: Basculer
   bar: Entrées | Paramètres | Personnaliser | Rechercher | Réglages rapides
@@ -1429,6 +1618,12 @@ easier-horizon-weather horizon-weather
   clock: 19:42 | mardi 22 décembre · 12° pluie
   dock, focus: YouTube
   dock: HDMI 3 | IPTV | Live TV | Stream | Stream TV | TV
+easier-large-action-button easier-large-house-button easier-midnight-action-button easier-midnight-house-button easier-oled-action-button easier-oled-house-button easier-original-action-button easier-original-house-button easier-still-action-button easier-still-house-button easier-warm-action-button easier-warm-house-button large-action-button large-house-button midnight-action-button midnight-house-button oled-action-button oled-house-button original-action-button original-house-button still-action-button still-house-button warm-action-button warm-house-button
+  bar, focus: Personnaliser
+  clock: 19:42 | mardi 22 décembre
+  dock: Stream TV
+  grid: News
+  title: Personnaliser
 easier-large-customise large-customise
   menu, focus: Large print | Style
   menu: 22:00–6:00 | Accueil | Ajouter un serveur | Aucune (heures fixes) | Entrées sur l’accueil | LG Home · Luma · Home Chooser | Mode nuit | Personnaliser | Touches de la télécommande | VPN | Ville | après 3 min | Écran de repos
@@ -1759,6 +1954,14 @@ easier-midnight-styles midnight-styles
   menu, focus: Midnight
   menu: Bloom | Compact | Horizon | Large print | OLED black | Still | Style | Warm
   title: Personnaliser
+easier-nl-NL-classic-action-button nl-NL-classic-action-button
+  bar, focus: Aanpassen
+  bar: Ingangen | Instellingen | Movie night | Snelle instellingen | Wisselen | Zoeken
+  clock: 19:42 | dinsdag 22 december
+  dock: Stream TV
+easier-nl-NL-classic-action-list
+  menu, focus: Actie | Everything off before we go to bed | tonight
+  menu: Actie | Een app... | Knop toevoegen | LG Home | Live TV | Movie night | Snelle instellingen | Uitschakelen | VPN
 easier-nl-NL-classic-actions easier-nl-NL-lin-actions nl-NL-classic-actions nl-NL-lin-actions
   menu, focus: Annuleren
   menu, off: 1. Scène | 120 min | 2. Beeld | 3. Slaaptimer | 4. Openen | Example Films | Example scene | film maker
@@ -1804,6 +2007,14 @@ easier-nl-NL-classic-home nl-NL-classic-home
   clock: 19:42 | dinsdag 22 december
   dock, focus: YouTube
   dock: Stream TV
+easier-nl-NL-classic-house easier-nl-NL-lin-house nl-NL-classic-house nl-NL-lin-house
+  menu, focus: Thuis
+  menu: Een app... | Instellingen | Knop toevoegen | LG Home | Live TV | Snelle instellingen | Uitschakelen | VPN
+easier-nl-NL-classic-house-button nl-NL-classic-house-button
+  bar, focus: Aanpassen
+  bar: Ingangen | Instellingen | Snelle instellingen | Thuis | Wisselen | Zoeken
+  clock: 19:42 | dinsdag 22 december
+  dock: Stream TV
 easier-nl-NL-classic-lesson
   page: Annuleren | De app-knoppen (Netflix, Prime | De eerste keer doet LG nog zijn eigen ding: ga daarna | Druk op de knop | Hij opent YouTube. | Video…) liggen voor de hand | terug naar Home.
 easier-nl-NL-classic-list
@@ -1842,6 +2053,15 @@ easier-nl-NL-classic-taught easier-nl-NL-lin-taught
   page: De app-knoppen (Netflix, Prime | De knop opent nu YouTube. | Klaar | Video…) liggen voor de hand
 easier-nl-NL-classic-tried
   page: Alsof dit open is | DEZE DRUK OP DE KNOP LEIDT NAAR | De app-knoppen (Netflix, Prime | Er gaat niets open. Dit voorspelt alleen wat is ingesteld: | Home | Ingangen | Knop 1 | Knop 1 · Twee keer gedrukt · Regel: Overal | Snelle instellingen | Stoppen met uitproberen | Terug stopt de test, net als een minuut zonder druk op | Video…) liggen voor de hand | een knop. | het kan het andere apparaat niet controleren, en ook niet | of een app opengaat.
+easier-nl-NL-lin-action-button nl-NL-lin-action-button
+  bar, focus: Aanpassen
+  bar: Ingangen | Instellingen | Movie night | Snelle instellingen | Wisselen | Zoeken
+  clock: 19:42 | dinsdag 22 december
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
+  hint: Alle apps
+easier-nl-NL-lin-action-list nl-NL-classic-action-list nl-NL-lin-action-list
+  menu, focus: Actie | Everything off before we go to bed tonight
+  menu: Actie | Een app... | Knop toevoegen | LG Home | Live TV | Movie night | Snelle instellingen | Uitschakelen | VPN
 easier-nl-NL-lin-bar nl-NL-lin-bar
   bar, focus: Wisselen
   bar: Aanpassen | Ingangen | Instellingen | Snelle instellingen | Zoeken
@@ -1867,6 +2087,12 @@ easier-nl-NL-lin-home nl-NL-lin-home
   clock: 19:42 | dinsdag 22 december
   dock, focus: YouTube
   dock: HDMI 3 | Live TV | Stream TV | Stream TV
+  hint: Alle apps
+easier-nl-NL-lin-house-button nl-NL-lin-house-button
+  bar, focus: Aanpassen
+  bar: Ingangen | Instellingen | Snelle instellingen | Thuis | Wisselen | Zoeken
+  clock: 19:42 | dinsdag 22 december
+  dock: HDMI 3 | Live TV | Stream TV | Stream TV | YouTube
   hint: Alle apps
 easier-nl-NL-lin-lesson
   page: Annuleren | De app-knoppen (Netflix, Prime | De eerste keer doet LG nog zijn eigen ding: ga daarna terug | Druk op de knop | Hij opent YouTube. | Video…) liggen voor de hand | naar Home.
@@ -1924,6 +2150,10 @@ easier-still-styles still-styles
   menu, focus: Still
   menu: Bloom | Compact | Horizon | Large print | Midnight | OLED black | Style | Warm
   title: Personnaliser
+easier-verre-action-button easier-verre-house-button verre-action-button verre-house-button
+  bar, focus: Personnaliser
+  clock: 19:42
+  dock: Stream TV
 easier-verre-bar verre-bar
   bar, focus: Basculer
   clock: 19:42

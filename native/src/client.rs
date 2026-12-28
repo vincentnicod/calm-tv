@@ -30,7 +30,7 @@ const LIMIT: usize = 4 * 1024 * 1024;
 const CONNECT: Duration = Duration::from_millis(1500);
 
 /// What may be changed through the service. Everything else is read only.
-const WRITES: [&str; 16] = [
+const WRITES: [&str; 17] = [
     "/api/native/actions",
     "/api/presses",
     "/api/native/guest",
@@ -39,6 +39,7 @@ const WRITES: [&str; 16] = [
     "/api/switch/open",
     "/api/power/off",
     "/api/uninstall",
+    "/api/house",
     "/api/quick",
     "/api/remap",
     "/api/running/close",

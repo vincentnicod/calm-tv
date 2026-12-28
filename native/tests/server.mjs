@@ -95,7 +95,8 @@ const ctx = {
   noStartup: true,
   profile: { get: () => ({}) },
   inputhook: { status: () => ({}), ensure() {} },
-  answers: { haCfg: () => ({}), haReady: () => false, haRun: async id => did(id) },
+  // FOLDER/connected: as if Home Assistant had an address and a token
+  answers: { haCfg: () => ({}), haReady: () => fs.existsSync(at('connected')), haRun: async id => did(id) },
   // the widgets never ask the internet in a test
   read: async url => {
     if (!text('private')) throw new Error('no network');
@@ -104,6 +105,12 @@ const ctx = {
   feature: name => parts[name] || (name === 'quick' ? quick : null),
 };
 for (const name of old ? ['apps', 'theme'] : ['apps', 'theme', 'native', 'actions', 'widgets']) parts[name] = load(name).create(ctx);
+// not in a service from before it (tests/pairs.mjs)
+try {
+  if (!old) parts.house = load('house').create(ctx);
+} catch (e) {
+  if (e.code !== 'MODULE_NOT_FOUND') throw e;
+}
 if (panels) {
   parts.inputkey = { name: 'inputkey', paths: [], mode: () => 'ondemand' };
   for (const name of ['quick', 'running']) parts[name] = load(name).create(ctx);
@@ -153,6 +160,11 @@ const desk = {
       parts.native.tell({ widgetsChanged: true });
       return res.end('{}');
     }
+    if (b.op === 'house') {
+      const r = await parts.house.edit(b, 'phone');
+      parts.native.tell({ house: parts.house.available() });
+      return res.end(JSON.stringify(r));
+    }
     const guest = parts.native.guest;
     if (b.op === 'guest') parts.native.tell({ guest: !!guest.set(b.guest).guest });
     const reply =
@@ -169,6 +181,7 @@ const desk = {
               : b.op === 'save'
                 ? await backup.save(b, 'Phone')
                 : editor.preview(b.config ?? null);
+    if (b.op === 'action' && parts.actions.names) parts.native.tell({ actions: parts.actions.names() });
     res.end(JSON.stringify(reply));
   },
 };

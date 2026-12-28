@@ -60,6 +60,8 @@ curl -X POST http://192.168.1.50:8767/notify \
 
 ## Home Assistant
 
+Everything else it can do with the TV is on [its own page](home-assistant.md).
+
 Add a `rest_command` (in `configuration.yaml`; keep the token in `secrets.yaml`, for example `calmtv_bearer: "Bearer <token>"`):
 
 ```yaml

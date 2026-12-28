@@ -77,6 +77,7 @@ const parts = [
   'apps',
   'native',
   'running',
+  'house',
   'quick',
   'inputkey',
   'presses',

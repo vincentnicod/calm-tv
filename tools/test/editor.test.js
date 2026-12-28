@@ -104,6 +104,19 @@ run(async () => {
     p.topbar.length === 2 && !p.topbar[0].params && p.topbar[1].action === 'find',
     'a new button cannot carry parameters or unknown actions'
   );
+  parts.actions = { names: () => [{ id: '0123456789ab', name: 'Evening' }], list: () => [] };
+  const buttons = ['act.0123456789ab', 'act.ffffffffffff'].map(action => ({ label: 'Evening', icon: 'check', action }));
+  p = editor.checked({ topbar: buttons }, {});
+  ok(
+    p.topbar.length === 1 && p.topbar[0].action === 'act.0123456789ab',
+    'a named action can be a top button, one that is not there cannot'
+  );
+  ok(
+    editor.checked({ topbar: buttons }, { topbar: buttons }).topbar.length === 2,
+    'one that is there already is not lost when its action goes'
+  );
+  delete parts.actions;
+  p = editor.checked(bad, s.config);
   ok(p.pinnedInputs.length === 1 && p.pinnedInputs[0].port === 2, 'only inputs can be pinned');
   ok(
     !p.voice && !p.options && conf.get().voice.key === 'made-up-secret' && conf.get().options.debloat === false,

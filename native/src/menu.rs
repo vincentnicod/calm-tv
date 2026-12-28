@@ -6,7 +6,7 @@ pub const ROWS: usize = 8;
 pub fn icon(name: &str) -> &'static str {
     [
         "switch", "search", "inputs", "settings", "quick", "edit", "tv", "hdmi", "power", "shield",
-        "restore", "check",
+        "restore", "check", "house",
     ]
     .into_iter()
     .find(|i| *i == name)

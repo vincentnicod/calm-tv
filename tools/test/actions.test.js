@@ -49,10 +49,13 @@ run(async () => {
         if (v === 'bad') throw new Error('not offered');
       },
       screenOff: async () => did.push('screen'),
+      open: async (panel, more) => panels.push(panel + ' ' + JSON.stringify(more)),
     },
     apps: { openApp: async id => did.push('app ' + id) },
   };
-  const a = create({ feature: n => parts[n] });
+  const panels = [];
+  let clock = Date.now();
+  const a = create({ feature: n => parts[n], now: () => clock });
 
   // what is kept
   const scene = { do: 'ha', id: 'scene.a', name: 'Evening', extra: 1 };
@@ -154,24 +157,78 @@ run(async () => {
   );
   a.drop(film.id);
 
-  // what always asks, although its maker chose to run it at once
+  // its maker decides whether it asks, whatever the steps are
   did.length = heard.length = 0;
   for (const s of [scene, { do: 'ha', id: 'script.b', name: 'Lock up' }, { do: 'screen' }]) {
-    const quick = a.set({ id: film.id, name: 'At once', ask: false, steps: [{ do: 'sleep', value: '30' }, s] }).actions.pop(),
+    const steps = [{ do: 'sleep', value: '30' }, s],
       kind = s.id || s.do;
-    ok(quick.ask === true && quick.chosen === false, kind + ': asks, and the choice of its maker is kept');
-    r = await send({ version: quick.version });
-    const r3 = await send({});
+    const asks = a.set({ id: film.id, name: 'Asks', steps }).actions.pop();
+    ok(asks.ask === true && !('chosen' in asks), kind + ': asks when nobody said otherwise');
+    r = await send({ version: asks.version });
     ok(
-      r.error === 'confirm' && r3.error === 'confirm' && !did.length && !heard.length,
-      kind + ': without a yes not even the step before it'
+      r.error === 'confirm' && (await send({ confirmed: true })).error === 'confirm' && !did.length && !heard.length,
+      kind + ': without a yes to these steps not even the step before it'
     );
-    r = await send({ confirmed: true, version: quick.version });
-    ok(r.ok && r.done === 2 && did.length + heard.length === 2, kind + ': once, after a yes');
+    const quick = a.set({ id: film.id, name: 'At once', ask: false, steps }).actions.pop();
+    ok(
+      quick.ask === false && (await send({ version: asks.version })).error === 'confirm' && !did.length,
+      kind + ': not the version before'
+    );
+    r = await send({});
+    ok(r.ok && r.done === 2 && did.length + heard.length === 2, kind + ': "Run at once" does, once');
     did.length = heard.length = 0;
   }
-  const calm = a.set({ id: film.id, name: 'At once', ask: false, steps: [{ do: 'sleep', value: '30' }] }).actions.pop();
-  ok(calm.ask === false && (await send({})).ok, 'without that step one press is enough again');
+
+  // on a button of the remote
+  const rest = () => sleep(20);
+  let quick = a.set({ id: film.id, name: 'At once', ask: false, steps: [{ do: 'sleep', value: '30' }, scene] }).actions.pop();
+  await a.press(film.id);
+  await rest();
+  ok(did.join() === 'sleep 30' && heard.length === 1 && !panels.length, 'one that runs at once does, without a panel');
+  for (let i = 0; i < 5; i++) {
+    clock += 300;
+    await a.press(film.id);
+  }
+  await rest();
+  ok(did.length === 1 && heard.length === 1, 'the button held down is one press');
+  clock += 5000;
+  a.set({ id: film.id, name: 'Asks', steps: quick.steps });
+  await a.press(film.id);
+  ok(panels.pop() === 'act {"act":"' + film.id + '"}' && did.length === 1, 'one that asks opens its steps and does nothing yet');
+  r = await send({ leave: true });
+  ok(r.error === 'confirm' && r.action.steps.length === 2 && did.length === 1, 'the panel needs a yes to these steps too');
+  r = await send({ leave: true, confirmed: true, version: r.action.version });
+  await rest();
+  ok(r.ok && did.length === 2 && heard.length === 2 && !panels.length, 'a yes runs it, and nobody waits for the end');
+  clock += 5000;
+  a.set({
+    id: film.id,
+    name: 'Breaks',
+    ask: false,
+    steps: [
+      { do: 'sleep', value: '30' },
+      { do: 'sound', value: 'bad' },
+    ],
+  });
+  await a.press(film.id);
+  await sleep(1700);
+  ok(panels.join() === 'act {"act":"' + film.id + '","step":2}', 'a step that does not work is said over what is on');
+  panels.length = 0;
+  slow = new Promise(res => (go = res));
+  clock += 5000;
+  await a.press(film.id);
+  clock += 5000;
+  await a.press(film.id);
+  ok(panels.pop() === 'act {"act":"' + film.id + '","busy":true}', 'pressed again while it runs: said, not run twice');
+  go();
+  slow = null;
+  await sleep(1700);
+  panels.length = did.length = 0;
+  a.drop(film.id);
+  clock += 5000;
+  await a.press(film.id);
+  ok(panels.pop() === 'act {"act":"' + film.id + '"}' && !did.length, 'one that was removed does nothing, and the panel says so');
+  ok(a.names().every(x => Object.keys(x).join() === 'id,name') && a.names().length === a.list().length, 'their names, without the steps');
 
   // the second step of three does not work
   did.length = 0;

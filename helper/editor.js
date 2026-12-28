@@ -36,8 +36,11 @@ const BUTTONS = [
   { label: 'VPN', icon: 'shield', action: 'vpn' },
   { label: 'Dashboard', icon: 'grid', action: 'dashboard' }, // only while it is on
   { label: 'Actions', icon: 'check', action: 'actions' }, // actions.js
+  { label: 'At home', icon: 'house', action: 'house' }, // house.js, only once something was chosen
 ];
 const SHOWN = BUTTONS.slice(0, 5); // while none were chosen
+// a named action as a button of its own. Home and the device's page show the name it has now
+const act = a => ({ label: a.name.slice(0, 40), icon: 'check', action: 'act.' + a.id });
 const KEYS = config.LAUNCHER_KEYS.concat([
   'pinnedInputs',
   'theme',
@@ -141,7 +144,9 @@ function create(ctx) {
       // Compare only visible fields. Launch arguments can include private app data.
       // Preserve them in the local Classic seed and on the original shortcuts via graft().
       const visible = x => ({ label: x.label, app: x.app, icon: x.icon, action: x.action });
-      const known = (clean({ topbar: now && now.topbar }).topbar || []).concat(BUTTONS).map(visible);
+      const known = (clean({ topbar: now && now.topbar }).topbar || [])
+        .concat(BUTTONS, part('actions') ? part('actions').names().map(act) : [])
+        .map(visible);
       out.topbar = out.topbar.filter(x => {
         if (!local) delete x.params;
         return (!x.action && !!x.app) || known.some(o => same(o, visible(x)));
@@ -203,6 +208,7 @@ function create(ctx) {
       guest: part('native').guest.about(),
       calendar: part('native').calendar.about(),
       actions: part('actions') ? part('actions').list() : [],
+      house: part('house') ? part('house').list() : null, // null: a service without the panel
       keys: await keys(),
       widgets: { kinds: widgets.KINDS, shown: widgets.SHOWN, zones: widgets.ZONES, clocks: widgets.CLOCKS },
       pictures: gallery.list(),

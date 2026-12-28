@@ -269,6 +269,7 @@
     "helper.js",
     "home.js",
     "homeconfig.js",
+    "house.js",
     "inputhook.js",
     "inputkey.js",
     "live.js",

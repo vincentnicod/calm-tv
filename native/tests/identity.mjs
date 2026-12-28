@@ -126,7 +126,7 @@ try {
     h.version === 'test' && !('build' in h) && h.can.join() === 'settings,copies,guest,pictures,masks',
     'a part that is missing is not offered'
   );
-  Object.assign(parts, { actions: {}, widgets: {} });
+  Object.assign(parts, { actions: { names: () => [] }, widgets: {} });
   h = await hello();
   ok(h.can.join() === 'settings,copies,guest,pictures,masks,actions,widgets', 'and one that is there is');
   delete parts.actions;

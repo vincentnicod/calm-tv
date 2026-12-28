@@ -26,6 +26,7 @@
 | `pagekey.js` | The key that tells our pages from a sandboxed frame of a web page: puts `key.js` and one line into the installed pages (never into `app/`, only its staged copy), notices when one was replaced, and says when a page without the key can be refused ([Security](../security.md#which-pages-may-use-the-service)). |
 | `apps.js`, `running.js` | The app list, icons, usage, launching and the launcher's own settings; the running apps to close (Back on Home). |
 | `inputkey.js`, `inputhook.js`, `picker.js` | The Input key: the hook in LG's input processes, the key binds, the Inputs picker. |
+| `house.js` | The At home panel: a few chosen things of Home Assistant, read and changed through `answers.js`. |
 | `quick.js` | Quick settings: LG's picture mode, sound mode and sleep timer through LG's settings service, screen off, and the sleep timer's warning a minute before. The panel is the picker app's (`picker/app`, launch parameter `panel`). |
 | `system.js`, `oled.js` | The hidden System panel's readings from `/proc`, LG's own `/proc/lg/pm/temperature`, the flash chip's wear and, read only, the OLED panel's counters (`/mnt/lg/cmn_data/pnwash`, `panelcontroller/getPanelUsageTime` in 10-minute units). Each reading is left out where a TV does not have its source. |
 | `retain.js` | What `uninstall.sh --keep-config` keeps: a fixed list, copied beside the folder with a seal and read back before anything is removed. Its last step puts the copy in the folder's place, and `bootstrap.sh` asks it to settle what an interrupted removal left |

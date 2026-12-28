@@ -18,7 +18,7 @@ function request(url, headers, payload, ms, extra) {
       idleMs: ms || 30000,
       redirects: 0,
       anyStatus: true,
-      maxBytes: 1 << 20,
+      maxBytes: (extra && extra.maxBytes) || 1 << 20,
       bigText: 'the answer is too large',
       insecure: !!(extra && extra.rejectUnauthorized === false),
     })
@@ -127,17 +127,15 @@ function haBase(t) {
   return u.protocol === 'http:' || u.protocol === 'https:' ? u.protocol + '//' + u.host + u.pathname.replace(/\/+$/, '') : '';
 }
 // Assist asks for the same text twice only if it did not understand: error code no_intent_match
-async function haCall(h, path, payload, ms) {
-  const r = await request(
-    h.url + path,
-    { authorization: 'Bearer ' + h.token },
-    payload,
-    ms || 30000,
-    h.selfSigned && /^https:/.test(h.url) ? { rejectUnauthorized: false } : {}
-  );
-  if (r.status === 401 || r.status === 403) throw new Error('Home Assistant refused the access token');
-  if (r.status === 404) throw new Error('that does not look like Home Assistant (' + path + ' was not found)');
-  if (r.status < 200 || r.status >= 300) throw new Error('Home Assistant answered ' + r.status);
+async function haCall(h, path, payload, ms, maxBytes) {
+  const r = await request(h.url + path, { authorization: 'Bearer ' + h.token }, payload, ms || 30000, {
+    rejectUnauthorized: !(h.selfSigned && /^https:/.test(h.url)),
+    maxBytes,
+  });
+  const no = text => Object.assign(new Error(text), { status: r.status });
+  if (r.status === 401 || r.status === 403) throw no('Home Assistant refused the access token');
+  if (r.status === 404) throw no('that does not look like Home Assistant (' + path + ' was not found)');
+  if (r.status < 200 || r.status >= 300) throw no('Home Assistant answered ' + r.status);
   try {
     return JSON.parse(r.text);
   } catch (_) {
@@ -170,20 +168,27 @@ async function haTest() {
   const c = await haCall(h, '/api/config', undefined, 10000);
   return { name: String(c.location_name || ''), version: String(c.version || '') };
 }
+// Everything Home Assistant knows about. A large home has thousands of things, each with half a kilobyte or more
+async function haStates(ms) {
+  const all = await haCall(haCfg(), '/api/states', undefined, ms, 12 << 20);
+  return Array.isArray(all) ? all : [];
+}
 // conversation agents show up as conversation.* entities
 async function haAgents() {
   const h = haCfg();
   if (!haReady(h)) throw new Error('set the Home Assistant address and token first');
-  const all = await haCall(h, '/api/states', undefined, 20000);
-  return (Array.isArray(all) ? all : [])
+  return (await haStates(20000))
     .filter(e => e && /^conversation\.[\w]+$/.test(e.entity_id || ''))
     .map(e => ({ id: e.entity_id, name: String((e.attributes && e.attributes.friendly_name) || e.entity_id).slice(0, 80) }));
 }
 
+// ---- one thing, and one service, for the "At home" panel (house.js), which decides what may be asked for
+const haState = (id, ms) => haCall(haCfg(), '/api/states/' + id, undefined, ms);
+const haService = (domain, service, data, ms) => haCall(haCfg(), '/api/services/' + domain + '/' + service, data, ms);
+
 // ---- scenes and scripts, for the named actions (actions.js)
 async function haScenes() {
-  const all = await haCall(haCfg(), '/api/states', undefined, 8000);
-  return (Array.isArray(all) ? all : [])
+  return (await haStates(8000))
     .filter(e => e && /^(?:scene|script)\.[a-z0-9_]+$/.test(e.entity_id || ''))
     .map(e => ({ id: e.entity_id, name: String((e.attributes && e.attributes.friendly_name) || e.entity_id).slice(0, 60) }))
     .sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
@@ -191,7 +196,7 @@ async function haScenes() {
 async function haRun(id) {
   const h = haCfg();
   if (!haReady(h)) throw new Error('Home Assistant is not set up');
-  await haCall(h, '/api/services/' + id.split('.')[0] + '/turn_on', { entity_id: id }, 10000);
+  await haService(id.split('.')[0], 'turn_on', { entity_id: id }, 10000);
 }
 
 // ---- models of OpenRouter: a short list for the TV, everything for the phone ----
@@ -261,6 +266,9 @@ module.exports = {
   haTest,
   haAgents,
   haScenes,
+  haStates,
+  haState,
+  haService,
   haRun,
   models,
   forget,

@@ -337,6 +337,8 @@ function create(ctx) {
         'calendar',
         'action',
         'offers',
+        'things',
+        'house',
         'try',
       ].includes(b.op)
     )
@@ -367,10 +369,23 @@ function create(ctx) {
     }
     if (b.op === 'try') return ctx.feature('presses') ? ctx.feature('presses').attempt(b) : null;
     if (b.op === 'offers') return ctx.feature('actions') ? ctx.feature('actions').offers() : null;
+    if (b.op === 'things') return ctx.feature('house') ? ctx.feature('house').offers() : null;
+    if (b.op === 'house') {
+      if (!ctx.feature('house') || typeof b.id !== 'string' || ['add', 'drop', 'up'].indexOf(b.do) < 0) return null;
+      const r = await ctx.feature('house').edit(b, 'phone');
+      if (r.ok) {
+        ctx.feature('native').tell({ house: ctx.feature('house').available() });
+        console.log('at home: ' + r.house.length + ' chosen, from ' + device.name);
+      }
+      return r;
+    }
     if (b.op === 'action') {
       if (!ctx.feature('actions') || (typeof b.drop !== 'string' && (!b.action || typeof b.action !== 'object'))) return null;
       const r = b.action ? ctx.feature('actions').set(b.action) : ctx.feature('actions').drop(b.drop);
-      if (r.ok) console.log('action: ' + (b.action ? 'kept' : 'removed') + ' from ' + device.name);
+      if (r.ok) {
+        ctx.feature('native').tell({ actions: ctx.feature('actions').names() });
+        console.log('action: ' + (b.action ? 'kept' : 'removed') + ' from ' + device.name);
+      }
       return r;
     }
     if (b.op === 'copies') {

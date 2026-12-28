@@ -540,13 +540,15 @@ function pairPage(msg, done, list, token) {
     done
       ? ''
       : `<form method=post action="/${token}/save">
+<h2>Home Assistant</h2>
+<label>Home Assistant address <small>(optional: for the voice, scenes and the At home panel)</small></label><input name=haurl type=url placeholder="http://homeassistant.local:8123" value="${esc(ha.url)}">
+<label>Home Assistant access token <small>(a long-lived token from your profile page${ha.token ? '; one is saved, leave empty to keep it' : ''})</small></label><input name=hatoken type=password autocomplete=off>
+<label class=c><input type=checkbox name=hass value=1 ${ha.selfSigned ? 'checked' : ''}> Accept a self-signed certificate</label>
+<h2>AI chat</h2>
 <label>OpenRouter key ${l.key ? '(one is saved; leave empty to keep it)' : ''}</label><input name=key type=password autocomplete=off placeholder="sk-or-...">
 <label>Model <small>choose from the list or type any OpenRouter model name</small></label><input name=model list=ml value="${esc(l.model)}" autocomplete=off><datalist id=ml>${opts}</datalist>
 <label class=c><input type=checkbox name=enabled value=1 ${l.enabled ? 'checked' : ''}> Answer with the AI</label>
 <label>Instructions for the AI <small>(empty: short plain answers)</small></label><textarea name=system rows=3>${esc(l.system)}</textarea>
-<label>Home Assistant address <small>(optional, Assist)</small></label><input name=haurl type=url placeholder="http://homeassistant.local:8123" value="${esc(ha.url)}">
-<label>Home Assistant access token <small>(a long-lived token from your profile page${ha.token ? '; one is saved, leave empty to keep it' : ''})</small></label><input name=hatoken type=password autocomplete=off>
-<label class=c><input type=checkbox name=hass value=1 ${ha.selfSigned ? 'checked' : ''}> Accept a self-signed certificate</label>
 <label>Which answers first</label><select name=haroute>${[
           ['ha-first', 'Home Assistant first, then the AI'],
           ['ha-only', 'Home Assistant only'],
